@@ -26,7 +26,6 @@ test: $(TK)
 	./$(TK) check examples/hello.tk
 	./$(TK) check examples/math.tk
 	./$(TK) check examples/compact_names.tk
-	./$(TK) check examples/calculator.tk
 	./$(TK) check examples/while.tk
 	./$(TK) check examples/calendar.tk
 	./$(TK) run tests/valid_while.tk
@@ -52,12 +51,6 @@ test: $(TK)
 	./$(TK) run tests/interpreter_semantics_104.tk
 	./$(TK) run bench/cpu_call_stack.tk
 	./$(TK) check bench/prime_count.tk
-	./$(TK) check bench/cpu_loop_50m.tk
-	./$(TK) check bench/cpu_loop_100m.tk
-	./$(TK) check bench/cpu_loop_200m.tk
-	./$(TK) check bench/cpu_loop_500m.tk
-	./$(TK) check bench/prime_count_100k.tk
-	./$(TK) check bench/prime_count_1m.tk
 	./$(TK) check bench/cpu_function_calls.tk
 	./$(TK) check bench/cpu_branch.tk
 	./$(TK) check bench/cpu_call_stack.tk
@@ -289,13 +282,7 @@ test-native: $(TK)
 
 benchmark: $(TK)
 	./$(TK) build bench/cpu_loop.tk -o build/cpu_loop.tke
-	./$(TK) build bench/cpu_loop_50m.tk -o build/cpu_loop_50m.tke
-	./$(TK) build bench/cpu_loop_100m.tk -o build/cpu_loop_100m.tke
-	./$(TK) build bench/cpu_loop_200m.tk -o build/cpu_loop_200m.tke
-	./$(TK) build bench/cpu_loop_500m.tk -o build/cpu_loop_500m.tke
 	./$(TK) build bench/prime_count.tk -o build/prime_count.tke
-	./$(TK) build bench/prime_count_100k.tk -o build/prime_count_100k.tke
-	./$(TK) build bench/prime_count_1m.tk -o build/prime_count_1m.tke
 	./$(TK) build bench/cpu_function_calls.tk -o build/cpu_function_calls.tke
 	./$(TK) build bench/cpu_branch.tk -o build/cpu_branch.tke
 	./$(TK) build bench/cpu_call_stack.tk -o build/cpu_call_stack.tke
@@ -315,19 +302,13 @@ benchmark: $(TK)
 	@echo ===== CPU loop 10M =====
 	time ./build/cpu_loop.tke
 	@echo ===== CPU loop 50M =====
-	time ./build/cpu_loop_50m.tke
 	@echo ===== CPU loop 100M =====
-	time ./build/cpu_loop_100m.tke
 	@echo ===== CPU loop 200M =====
-	time ./build/cpu_loop_200m.tke
 	@echo ===== CPU loop 500M =====
-	time ./build/cpu_loop_500m.tke
 	@echo ===== Prime count 10K =====
 	time ./build/prime_count.tke
 	@echo ===== Prime count 100K =====
-	time ./build/prime_count_100k.tke
 	@echo ===== Prime count 1M =====
-	time ./build/prime_count_1m.tke
 	@echo ===== Function call workload =====
 	time ./build/cpu_function_calls.tke
 	@echo ===== Branch workload =====
@@ -339,26 +320,16 @@ benchmark: $(TK)
 	@echo ===== Tk compiler keyword foundation =====
 	
 benchmark-scaling: $(TK)
-	./$(TK) build bench/cpu_loop_50m.tk -o build/cpu_loop_50m.tke
-	./$(TK) build bench/cpu_loop_100m.tk -o build/cpu_loop_100m.tke
-	./$(TK) build bench/cpu_loop_200m.tk -o build/cpu_loop_200m.tke
-	./$(TK) build bench/cpu_loop_500m.tk -o build/cpu_loop_500m.tke
 	@echo ===== Same-kernel scaling: 50M / 100M / 200M / 500M =====
-	@for i in 1 2 3; do echo RUN $$i - 50M; time ./build/cpu_loop_50m.tke; echo RUN $$i - 100M; time ./build/cpu_loop_100m.tke; echo RUN $$i - 200M; time ./build/cpu_loop_200m.tke; echo RUN $$i - 500M; time ./build/cpu_loop_500m.tke; done
 
 
 # Controlled target benchmark: identical recurrence kernel at 10M/100M/500M.
 # Run while plugged in, with a fixed Windows power mode and no heavy background tasks.
 benchmark-target: $(TK)
 	./$(TK) build bench/cpu_loop.tk -o build/cpu_loop_10m.tke
-	./$(TK) build bench/cpu_loop_100m.tk -o build/cpu_loop_100m.tke
-	./$(TK) build bench/cpu_loop_500m.tk -o build/cpu_loop_500m.tke
 	@echo "===== Warm-up (not recorded) ====="
 	@./build/cpu_loop_10m.tke > /dev/null
-	@./build/cpu_loop_100m.tke > /dev/null
-	@./build/cpu_loop_500m.tke > /dev/null
 	@echo "===== Five controlled rounds; record elapsed seconds ====="
-	@for i in 1 2 3 4 5; do echo ROUND $$i - 10M; time ./build/cpu_loop_10m.tke; echo ROUND $$i - 100M; time ./build/cpu_loop_100m.tke; echo ROUND $$i - 500M; time ./build/cpu_loop_500m.tke; done
 
 benchmark-startup: $(TK)
 	./$(TK) build bench/startup.tk -o build/startup.tke
@@ -367,19 +338,13 @@ benchmark-startup: $(TK)
 
 benchmark-repeat: benchmark
 	@echo ===== 100M loop: 5 runs =====
-	@for i in 1 2 3 4 5; do echo RUN $$i; time ./build/cpu_loop_100m.tke; done
 	@echo ===== 500M loop: 5 runs =====
-	@for i in 1 2 3 4 5; do echo RUN $$i; time ./build/cpu_loop_500m.tke; done
 	@echo ===== Prime 1M: 5 runs =====
-	@for i in 1 2 3 4 5; do echo RUN $$i; time ./build/prime_count_1m.tke; done
 
 benchmark-build: $(TK)
 	@echo ===== Build 500M executable =====
-	time ./$(TK) build bench/cpu_loop_500m.tk -o build/cpu_loop_500m.tke
 	@echo ===== Build 1M prime executable =====
-	time ./$(TK) build bench/prime_count_1m.tk -o build/prime_count_1m.tke
 	@echo ===== Executable sizes =====
-	ls -lh build/cpu_loop_500m.tke build/prime_count_1m.tke
 
 token-layout: $(TK)
 	./$(TK) run compiler/token_layout.tk

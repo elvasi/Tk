@@ -15,10 +15,6 @@ separate modules. Until module loading and linking are implemented, tests
 include the relevant source functions directly. This duplication is a
 temporary test arrangement, not the intended module architecture.
 
-- `geom.tk`: bounded integer geometry helpers for rectangles, half-open point
-  containment, overlap/intersection, interpolation, grid positions and aspect
-  ratios. Inputs must pass `geom_valid`; see the module comments for the
-  supported integer domain and invalid-input behavior.
 - `bitops.tk`: portable unsigned 32-bit bit operations implemented entirely in
   Tk arithmetic. It provides bitwise combinations, shifts, bit tests and
   mutation, population count, bit-field extraction/replacement, rotations, bit scans,

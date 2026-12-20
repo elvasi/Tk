@@ -42,7 +42,6 @@ The C compiler is a temporary bootstrap dependency. The long-term goal remains a
 - The current numeric type checker does not enforce exact integer widths, signedness, overflow behavior or all conversion rules.
 - String concatenation is not supported by the native backend yet.
 - `while` is supported; `break`, `continue`, and `for` loops are not implemented.
-- `gui.calculator()` is interpreter-only; GUI programs cannot yet be built as `.tke`.
 - Arrays, structs, loops, generics, modules, ownership, async, GPU and Tk AI libraries are not supported by this backend yet.
 - No independent Tk runtime/standard library is shipped yet.
 
