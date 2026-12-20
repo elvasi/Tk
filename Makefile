@@ -8,16 +8,16 @@ EXEEXT :=
 endif
 
 TK := build/tk$(EXEEXT)
-ifeq ($(OS),Windows_NT)
-LDLIBS += -luser32 -lgdi32
-endif
 
 all: $(TK)
 
 windows-ucrt64:
 	bash tools/windows-ucrt64.sh
 
-$(TK): src/tk.c
+gen: $(TK)
+	./$(TK) run tools/gen_compact_aliases.tk > src/compact_aliases.h
+
+$(TK): src/tk.c src/compact_aliases.h
 	mkdir -p build
 	$(CC) $(CFLAGS) src/tk.c -o $(TK) $(LDLIBS)
 

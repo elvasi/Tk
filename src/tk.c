@@ -13,6 +13,7 @@
 #include <math.h>
 #include <limits.h>
 #include <errno.h>
+#include "compact_aliases.h"
 
 typedef enum {
     TK_EOF, TK_IDENT, TK_INT, TK_FLOAT, TK_STRING,
@@ -67,7 +68,7 @@ typedef enum {ST_BLOCK,ST_VAR,ST_ASSIGN,ST_EXPR,ST_IF,ST_WHILE,ST_RETURN} StmtKi
 struct Stmt{StmtKind kind;Token tok;char*name;char*type;bool mut;Expr*expr;Expr*condition;Stmt*then_branch,*else_branch;Stmt**items;size_t count;};
 struct Function{char*name;char**params;char**types;size_t param_count;char*return_type;Stmt*body;Function*next;};
 typedef struct{const char*src;Tokens*t;size_t p;bool failed;} Parser;
-static Token*cur(Parser*p){return&p->t->v[p->p];}static Token*prev(Parser*p){return&p->t->v[p->p-1];}static bool is(Parser*p,TokenKind k){return cur(p)->kind==k;}static bool word(Parser*p,const char*w){Token*t=cur(p);return t->kind==TK_IDENT&&t->length==strlen(w)&&!memcmp(p->src+t->start,w,t->length);}static bool accept(Parser*p,TokenKind k){if(is(p,k)){p->p++;return true;}return false;}static bool accept_word(Parser*p,const char*w){if(word(p,w)){p->p++;return true;}const char*a=NULL;if(!strcmp(w,"else"))a="els";else if(!strcmp(w,"while"))a="whl";else if(!strcmp(w,"return"))a="ret";if(a&&word(p,a)){p->p++;return true;}return false;}
+static Token*cur(Parser*p){return&p->t->v[p->p];}static Token*prev(Parser*p){return&p->t->v[p->p-1];}static bool is(Parser*p,TokenKind k){return cur(p)->kind==k;}static bool word(Parser*p,const char*w){Token*t=cur(p);return t->kind==TK_IDENT&&t->length==strlen(w)&&!memcmp(p->src+t->start,w,t->length);}static bool accept(Parser*p,TokenKind k){if(is(p,k)){p->p++;return true;}return false;}static bool accept_word(Parser*p,const char*w){if(word(p,w)){p->p++;return true;}for(size_t i=0;i<sizeof(tk_compact_aliases)/sizeof(tk_compact_aliases[0]);i++)if(!strcmp(w,tk_compact_aliases[i].long_form)&&word(p,tk_compact_aliases[i].short_form)){p->p++;return true;}return false;}
 
 /* Tk v0.7 canonical keyword registry. The registry is language metadata;
  * only entries marked active have parser/runtime semantics in this release.
