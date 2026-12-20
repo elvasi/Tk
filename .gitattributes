@@ -1,0 +1,4 @@
+*.tk linguist-detectable=true
+*.tkv linguist-detectable=true
+*.tks linguist-detectable=true
+docs/archive/** linguist-documentation=true
