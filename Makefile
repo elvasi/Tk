@@ -1,0 +1,470 @@
+CC ?= cc
+CFLAGS ?= -std=c11 -O2 -Wall -Wextra -Wpedantic
+
+ifeq ($(OS),Windows_NT)
+EXEEXT := .exe
+else
+EXEEXT :=
+endif
+
+TK := build/tk$(EXEEXT)
+ifeq ($(OS),Windows_NT)
+LDLIBS += -luser32 -lgdi32
+endif
+
+all: $(TK)
+
+windows-ucrt64:
+	bash tools/windows-ucrt64.sh
+
+$(TK): src/tk.c
+	mkdir -p build
+	$(CC) $(CFLAGS) src/tk.c -o $(TK) $(LDLIBS)
+
+test: $(TK)
+	./$(TK) --version
+	./$(TK) check examples/hello.tk
+	./$(TK) check examples/math.tk
+	./$(TK) check examples/compact_names.tk
+	./$(TK) check examples/calculator.tk
+	./$(TK) check examples/while.tk
+	./$(TK) check examples/calendar.tk
+	./$(TK) run tests/valid_while.tk
+	./$(TK) check tests/valid_types.tk
+	./$(TK) keywords > build/keywords.txt
+	! ./$(TK) check tests/invalid_reserved_keyword.tk
+	./$(TK) ast examples/math.tk > build/math.ast.json
+	./$(TK) run examples/hello.tk
+	./$(TK) run examples/math.tk
+	./$(TK) run examples/compact_names.tk
+	./$(TK) run tests/valid_functions.tk
+	./$(TK) run tests/math_stdlib.tk
+	./$(TK) run stdlib/bitops.tk
+	./$(TK) run stdlib/bytecell.tk
+	./$(TK) run stdlib/u128.tk
+	./$(TK) run stdlib/utf8_stream.tk
+	./$(TK) run compiler/token_record.tk
+	./$(TK) run compiler/selfhost_lexer.tk
+	./$(TK) run compiler/win64_codegen.tk
+	./$(TK) run tests/geom_stdlib.tk
+	./$(TK) run tests/compact_registry.tk
+	./$(TK) run tests/logic_values.tk
+	./$(TK) run tests/interpreter_semantics_104.tk
+	./$(TK) run bench/cpu_call_stack.tk
+	./$(TK) check bench/prime_count.tk
+	./$(TK) check bench/cpu_loop_50m.tk
+	./$(TK) check bench/cpu_loop_100m.tk
+	./$(TK) check bench/cpu_loop_200m.tk
+	./$(TK) check bench/cpu_loop_500m.tk
+	./$(TK) check bench/prime_count_100k.tk
+	./$(TK) check bench/prime_count_1m.tk
+	./$(TK) check bench/cpu_function_calls.tk
+	./$(TK) check bench/cpu_branch.tk
+	./$(TK) check bench/cpu_call_stack.tk
+	./$(TK) check bench/startup.tk
+	./$(TK) run compiler/front_end_tables.tk
+	./$(TK) run compiler/status_format.tk
+	./$(TK) run compiler/token_model.tk	
+	./$(TK) run compiler/lexer_core.tk
+	./$(TK) run compiler/lexer_stream.tk
+	./$(TK) run compiler/precedence_model.tk
+	./$(TK) run tests/precedence_model.tk
+	./$(TK) run compiler/parser_model.tk
+	./$(TK) run tests/parser_model.tk
+	./$(TK) run compiler/ast_model.tk
+	./$(TK) run tests/ast_model.tk
+	./$(TK) run compiler/type_rules.tk
+	./$(TK) run tests/type_rules.tk
+	./$(TK) run compiler/ast_validate.tk
+	./$(TK) run tests/ast_validate.tk
+	./$(TK) run compiler/parser_state.tk
+	./$(TK) run tests/parser_state.tk
+	./$(TK) run compiler/token_cursor.tk
+	./$(TK) run tests/token_cursor.tk
+	./$(TK) run compiler/composite_model.tk
+	./$(TK) run tests/composite_model.tk
+	./$(TK) run compiler/type_layout.tk
+	./$(TK) run tests/type_layout.tk
+	./$(TK) run compiler/loop_control.tk
+	./$(TK) run tests/loop_control.tk
+	./$(TK) run compiler/error_model.tk
+	./$(TK) run tests/error_model.tk
+	./$(TK) run compiler/arena_model.tk
+	./$(TK) run tests/arena_model.tk
+	./$(TK) run compiler/capability_model.tk
+	./$(TK) run tests/capability_model.tk
+	./$(TK) run compiler/diagnostic_model.tk
+	./$(TK) run tests/diagnostic_model.tk
+	./$(TK) run compiler/format_rules.tk
+	./$(TK) run tests/format_rules.tk
+	./$(TK) run compiler/token_layout.tk
+	./$(TK) run tests/lexer_core.tk
+	./$(TK) run tests/lexer_stream.tk
+	./$(TK) run tests/status_format.tk
+	./$(TK) run project/status.tks
+	! ./$(TK) check tests/invalid_string.tk
+	! ./$(TK) check tests/invalid_comment.tk
+	! ./$(TK) check tests/invalid_syntax.tk
+	! ./$(TK) check tests/invalid_type.tk
+	! ./$(TK) check tests/invalid_call.tk
+	! ./$(TK) run tests/invalid_immutable.tk
+	./$(TK) run compiler/type_registry_model.tk
+	./$(TK) run tests/type_registry_model.tk
+	./$(TK) run compiler/primitive_types.tk
+	./$(TK) run tests/primitive_types.tk
+	./$(TK) run compiler/postfix_model.tk
+	./$(TK) run tests/postfix_model.tk
+	./$(TK) run compiler/type_semantics.tk
+	./$(TK) run tests/type_semantics.tk
+	./$(TK) run compiler/storage_model.tk
+	./$(TK) run tests/storage_model.tk
+	./$(TK) run compiler/bytes_model.tk
+	./$(TK) run tests/bytes_model.tk
+	./$(TK) run compiler/string_model.tk
+	./$(TK) run tests/string_model.tk
+	./$(TK) run compiler/type_table_storage_model.tk
+	./$(TK) run tests/type_table_storage_model.tk
+	./$(TK) run compiler/region_model.tk
+	./$(TK) run tests/region_model.tk
+
+test-native: $(TK)
+	./$(TK) build examples/math.tk -o build/math.tke
+	./build/math.tke
+	./$(TK) build tests/math_stdlib.tk -o build/math_stdlib.tke
+	./build/math_stdlib.tke
+	./$(TK) build stdlib/bitops.tk -o build/bitops.tke
+	./build/bitops.tke
+	./$(TK) build stdlib/bytecell.tk -o build/bytecell.tke
+	./build/bytecell.tke
+	./$(TK) build stdlib/u128.tk -o build/u128.tke
+	./build/u128.tke
+	./$(TK) build stdlib/utf8_stream.tk -o build/utf8_stream.tke
+	./build/utf8_stream.tke
+	./$(TK) build compiler/token_record.tk -o build/token_record.tke
+	./$(TK) build compiler/selfhost_lexer.tk -o build/selfhost_lexer.tke
+	./$(TK) build compiler/win64_codegen.tk -o build/win64_codegen.tke
+	./build/token_record.tke
+	./build/selfhost_lexer.tke
+	./build/win64_codegen.tke
+	./$(TK) build tests/geom_stdlib.tk -o build/geom_stdlib.tke
+	./build/geom_stdlib.tke
+	./$(TK) build tests/compact_registry.tk -o build/compact_registry.tke
+	./build/compact_registry.tke
+	./$(TK) build tests/logic_values.tk -o build/logic_values.tke
+	./$(TK) build tests/interpreter_semantics_104.tk -o build/interpreter_semantics_104.tke
+	./build/interpreter_semantics_104.tke
+	./build/logic_values.tke
+	./$(TK) build bench/cpu_call_stack.tk -o build/cpu_call_stack.tke
+	./$(TK) build bench/startup.tk -o build/startup.tke
+	./$(TK) build compiler/front_end_tables.tk -o build/compiler_frontend_tables.tke
+	./$(TK) build compiler/status_format.tk -o build/status_format.tke
+	./$(TK) build compiler/token_model.tk -o build/token_model.tke
+	./$(TK) build compiler/operator_model.tk -o build/operator_model.tke
+	./$(TK) build tests/operator_model.tk -o build/operator_model_test.tke
+	./$(TK) build compiler/precedence_model.tk -o build/precedence_model.tke
+	./$(TK) build tests/precedence_model.tk -o build/precedence_model_test.tke
+	./$(TK) build compiler/parser_model.tk -o build/parser_model.tke
+	./$(TK) build tests/parser_model.tk -o build/parser_model_test.tke
+	./$(TK) build compiler/ast_model.tk -o build/ast_model.tke
+	./$(TK) build tests/ast_model.tk -o build/ast_model_test.tke
+	./$(TK) build compiler/type_rules.tk -o build/type_rules.tke
+	./build/type_rules.tke
+	./$(TK) build tests/type_rules.tk -o build/type_rules_test.tke
+	./build/type_rules_test.tke
+	./$(TK) build compiler/ast_validate.tk -o build/ast_validate.tke
+	./build/ast_validate.tke
+	./$(TK) build tests/ast_validate.tk -o build/ast_validate_test.tke
+	./build/ast_validate_test.tke
+	./$(TK) build compiler/parser_state.tk -o build/parser_state.tke
+	./build/parser_state.tke
+	./$(TK) build tests/parser_state.tk -o build/parser_state_test.tke
+	./build/parser_state_test.tke
+	./$(TK) build compiler/token_cursor.tk -o build/token_cursor.tke
+	./$(TK) build compiler/composite_model.tk -o build/composite_model.tke
+	./$(TK) build tests/composite_model.tk -o build/composite_model_test.tke
+	./$(TK) build compiler/type_layout.tk -o build/type_layout.tke
+	./$(TK) build tests/type_layout.tk -o build/type_layout_test.tke
+	./$(TK) build compiler/type_registry_model.tk -o build/type_registry_model.tke
+	./$(TK) build tests/type_registry_model.tk -o build/type_registry_model_test.tke
+	./$(TK) build compiler/primitive_types.tk -o build/primitive_types.tke
+	./$(TK) build tests/primitive_types.tk -o build/primitive_types_test.tke
+	./$(TK) build compiler/postfix_model.tk -o build/postfix_model.tke
+	./$(TK) build tests/postfix_model.tk -o build/postfix_model_test.tke
+	./$(TK) build compiler/type_semantics.tk -o build/type_semantics.tke
+	./$(TK) build tests/type_semantics.tk -o build/type_semantics_test.tke
+	./$(TK) build compiler/storage_model.tk -o build/storage_model.tke
+	./$(TK) build tests/storage_model.tk -o build/storage_model_test.tke
+	./$(TK) build compiler/bytes_model.tk -o build/bytes_model.tke
+	./$(TK) build tests/bytes_model.tk -o build/bytes_model_test.tke
+	./$(TK) build compiler/string_model.tk -o build/string_model.tke
+	./$(TK) build tests/string_model.tk -o build/string_model_test.tke
+	./$(TK) build compiler/type_table_storage_model.tk -o build/type_table_storage_model.tke
+	./$(TK) build tests/type_table_storage_model.tk -o build/type_table_storage_model_test.tke
+	./$(TK) build compiler/region_model.tk -o build/region_model.tke
+	./$(TK) build tests/region_model.tk -o build/region_model_test.tke
+	./$(TK) build compiler/loop_control.tk -o build/loop_control.tke
+	./$(TK) build tests/loop_control.tk -o build/loop_control_test.tke
+	./$(TK) build compiler/error_model.tk -o build/error_model.tke
+	./$(TK) build tests/error_model.tk -o build/error_model_test.tke
+	./$(TK) build compiler/arena_model.tk -o build/arena_model.tke
+	./$(TK) build tests/arena_model.tk -o build/arena_model_test.tke
+	./$(TK) build compiler/capability_model.tk -o build/capability_model.tke
+	./$(TK) build tests/capability_model.tk -o build/capability_model_test.tke
+	./$(TK) build compiler/diagnostic_model.tk -o build/diagnostic_model.tke
+	./$(TK) build tests/diagnostic_model.tk -o build/diagnostic_model_test.tke
+	./$(TK) build compiler/format_rules.tk -o build/format_rules.tke
+	./$(TK) build tests/format_rules.tk -o build/format_rules_test.tke
+	./build/token_cursor.tke
+	./build/composite_model.tke
+	./build/composite_model_test.tke
+	./build/type_layout.tke
+	./build/type_layout_test.tke
+	./build/type_registry_model.tke
+	./build/type_registry_model_test.tke
+	./build/primitive_types.tke
+	./build/primitive_types_test.tke
+	./build/postfix_model.tke
+	./build/postfix_model_test.tke
+	./build/type_semantics.tke
+	./build/type_semantics_test.tke
+	./build/storage_model.tke
+	./build/storage_model_test.tke
+	./build/bytes_model.tke
+	./build/bytes_model_test.tke
+	./build/string_model.tke
+	./build/string_model_test.tke
+	./build/type_table_storage_model.tke
+	./build/type_table_storage_model_test.tke
+	./build/region_model.tke
+	./build/region_model_test.tke
+	./build/loop_control.tke
+	./build/loop_control_test.tke
+	./build/error_model.tke
+	./build/error_model_test.tke
+	./build/arena_model.tke
+	./build/arena_model_test.tke
+	./build/capability_model.tke
+	./build/capability_model_test.tke
+	./build/diagnostic_model.tke
+	./build/diagnostic_model_test.tke
+	./build/format_rules.tke
+	./build/format_rules_test.tke
+	./$(TK) build tests/token_cursor.tk -o build/token_cursor_test.tke
+	./build/token_cursor_test.tke
+	./$(TK) build compiler/lexer_core.tk -o build/lexer_core.tke
+	./$(TK) build compiler/lexer_stream.tk -o build/lexer_stream.tke
+	./$(TK) build compiler/token_layout.tk -o build/token_layout.tke
+	./$(TK) build tests/lexer_core.tk -o build/lexer_core_test.tke
+	./$(TK) build tests/lexer_stream.tk -o build/lexer_stream_test.tke
+	./$(TK) build tests/status_format.tk -o build/status_format_test.tke
+	./$(TK) build project/status.tks -o build/project_status.tke
+	./build/startup.tke
+	./build/compiler_frontend_tables.tke
+	./build/status_format.tke
+	./build/token_model.tke
+	./build/operator_model.tke
+	./build/operator_model_test.tke
+	./build/precedence_model.tke
+	./build/precedence_model_test.tke
+	./build/parser_model.tke
+	./build/parser_model_test.tke
+	./build/ast_model.tke
+	./build/ast_model_test.tke
+	./build/lexer_core.tke
+	./build/lexer_stream.tke
+	./build/token_layout.tke
+	./build/lexer_core_test.tke
+	./build/lexer_stream_test.tke
+	./build/status_format_test.tke
+	./build/project_status.tke
+	./build/cpu_call_stack.tke
+	./$(TK) build examples/compact_names.tk -o build/compact_names.tke
+	./build/compact_names.tke
+	./$(TK) build examples/native.tk -o build/native.tke
+	./build/native.tke
+	./$(TK) build examples/while.tk -o build/while.tke
+	./build/while.tke
+	./$(TK) build examples/calendar.tk -o build/calendar.tke
+	./build/calendar.tke
+
+benchmark: $(TK)
+	./$(TK) build bench/cpu_loop.tk -o build/cpu_loop.tke
+	./$(TK) build bench/cpu_loop_50m.tk -o build/cpu_loop_50m.tke
+	./$(TK) build bench/cpu_loop_100m.tk -o build/cpu_loop_100m.tke
+	./$(TK) build bench/cpu_loop_200m.tk -o build/cpu_loop_200m.tke
+	./$(TK) build bench/cpu_loop_500m.tk -o build/cpu_loop_500m.tke
+	./$(TK) build bench/prime_count.tk -o build/prime_count.tke
+	./$(TK) build bench/prime_count_100k.tk -o build/prime_count_100k.tke
+	./$(TK) build bench/prime_count_1m.tk -o build/prime_count_1m.tke
+	./$(TK) build bench/cpu_function_calls.tk -o build/cpu_function_calls.tke
+	./$(TK) build bench/cpu_branch.tk -o build/cpu_branch.tke
+	./$(TK) build bench/cpu_call_stack.tk -o build/cpu_call_stack.tke
+	./$(TK) build bench/startup.tk -o build/startup.tke
+	./$(TK) build compiler/front_end_tables.tk -o build/compiler_frontend_tables.tke
+	./$(TK) build compiler/status_format.tk -o build/status_format.tke
+	./$(TK) build compiler/token_model.tk -o build/token_model.tke
+	./$(TK) build compiler/operator_model.tk -o build/operator_model.tke
+	./$(TK) build tests/operator_model.tk -o build/operator_model_test.tke
+	./$(TK) build compiler/lexer_core.tk -o build/lexer_core.tke
+	./$(TK) build compiler/lexer_stream.tk -o build/lexer_stream.tke
+	./$(TK) build compiler/token_layout.tk -o build/token_layout.tke
+	./$(TK) build tests/lexer_core.tk -o build/lexer_core_test.tke
+	./$(TK) build tests/lexer_stream.tk -o build/lexer_stream_test.tke
+	./$(TK) build tests/status_format.tk -o build/status_format_test.tke
+	./$(TK) build project/status.tks -o build/project_status.tke
+	@echo ===== CPU loop 10M =====
+	time ./build/cpu_loop.tke
+	@echo ===== CPU loop 50M =====
+	time ./build/cpu_loop_50m.tke
+	@echo ===== CPU loop 100M =====
+	time ./build/cpu_loop_100m.tke
+	@echo ===== CPU loop 200M =====
+	time ./build/cpu_loop_200m.tke
+	@echo ===== CPU loop 500M =====
+	time ./build/cpu_loop_500m.tke
+	@echo ===== Prime count 10K =====
+	time ./build/prime_count.tke
+	@echo ===== Prime count 100K =====
+	time ./build/prime_count_100k.tke
+	@echo ===== Prime count 1M =====
+	time ./build/prime_count_1m.tke
+	@echo ===== Function call workload =====
+	time ./build/cpu_function_calls.tke
+	@echo ===== Branch workload =====
+	time ./build/cpu_branch.tke
+	@echo ===== Call-stack workload =====
+	time ./build/cpu_call_stack.tke
+	@echo ===== Minimal startup workload =====
+	time ./build/startup.tke
+	@echo ===== Tk compiler keyword foundation =====
+	
+benchmark-scaling: $(TK)
+	./$(TK) build bench/cpu_loop_50m.tk -o build/cpu_loop_50m.tke
+	./$(TK) build bench/cpu_loop_100m.tk -o build/cpu_loop_100m.tke
+	./$(TK) build bench/cpu_loop_200m.tk -o build/cpu_loop_200m.tke
+	./$(TK) build bench/cpu_loop_500m.tk -o build/cpu_loop_500m.tke
+	@echo ===== Same-kernel scaling: 50M / 100M / 200M / 500M =====
+	@for i in 1 2 3; do echo RUN $$i - 50M; time ./build/cpu_loop_50m.tke; echo RUN $$i - 100M; time ./build/cpu_loop_100m.tke; echo RUN $$i - 200M; time ./build/cpu_loop_200m.tke; echo RUN $$i - 500M; time ./build/cpu_loop_500m.tke; done
+
+
+# Controlled target benchmark: identical recurrence kernel at 10M/100M/500M.
+# Run while plugged in, with a fixed Windows power mode and no heavy background tasks.
+benchmark-target: $(TK)
+	./$(TK) build bench/cpu_loop.tk -o build/cpu_loop_10m.tke
+	./$(TK) build bench/cpu_loop_100m.tk -o build/cpu_loop_100m.tke
+	./$(TK) build bench/cpu_loop_500m.tk -o build/cpu_loop_500m.tke
+	@echo "===== Warm-up (not recorded) ====="
+	@./build/cpu_loop_10m.tke > /dev/null
+	@./build/cpu_loop_100m.tke > /dev/null
+	@./build/cpu_loop_500m.tke > /dev/null
+	@echo "===== Five controlled rounds; record elapsed seconds ====="
+	@for i in 1 2 3 4 5; do echo ROUND $$i - 10M; time ./build/cpu_loop_10m.tke; echo ROUND $$i - 100M; time ./build/cpu_loop_100m.tke; echo ROUND $$i - 500M; time ./build/cpu_loop_500m.tke; done
+
+benchmark-startup: $(TK)
+	./$(TK) build bench/startup.tk -o build/startup.tke
+	@echo ===== Minimal process startup: 20 launches =====
+	@for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do time ./build/startup.tke; done
+
+benchmark-repeat: benchmark
+	@echo ===== 100M loop: 5 runs =====
+	@for i in 1 2 3 4 5; do echo RUN $$i; time ./build/cpu_loop_100m.tke; done
+	@echo ===== 500M loop: 5 runs =====
+	@for i in 1 2 3 4 5; do echo RUN $$i; time ./build/cpu_loop_500m.tke; done
+	@echo ===== Prime 1M: 5 runs =====
+	@for i in 1 2 3 4 5; do echo RUN $$i; time ./build/prime_count_1m.tke; done
+
+benchmark-build: $(TK)
+	@echo ===== Build 500M executable =====
+	time ./$(TK) build bench/cpu_loop_500m.tk -o build/cpu_loop_500m.tke
+	@echo ===== Build 1M prime executable =====
+	time ./$(TK) build bench/prime_count_1m.tk -o build/prime_count_1m.tke
+	@echo ===== Executable sizes =====
+	ls -lh build/cpu_loop_500m.tke build/prime_count_1m.tke
+
+token-layout: $(TK)
+	./$(TK) run compiler/token_layout.tk
+
+token-layout-native: $(TK)
+	./$(TK) build compiler/token_layout.tk -o build/token_layout.tke
+	./build/token_layout.tke
+
+operator-model: $(TK)
+	./$(TK) run compiler/operator_model.tk
+
+operator-model-native: $(TK)
+	./$(TK) build compiler/operator_model.tk -o build/operator_model.tke
+	./build/operator_model.tke
+
+calendar: $(TK)
+	./$(TK) run examples/calendar.tk
+
+calendar-native: $(TK)
+	./$(TK) build examples/calendar.tk -o build/calendar.tke
+	./build/calendar.tke
+
+clean:
+	rm -f build/tk build/tk.exe build/*.tke build/*.tkgen.c build/*.ast.json build/keywords.txt
+
+.PHONY: all windows-ucrt64 test test-native token-layout token-layout-native operator-model operator-model-native precedence-model precedence-model-native parser-model parser-model-native ast-model ast-model-native calendar calendar-native benchmark benchmark-target benchmark-scaling benchmark-startup benchmark-repeat benchmark-build clean
+
+precedence-model: $(TK)
+	./$(TK) run compiler/precedence_model.tk
+
+precedence-model-native: $(TK)
+	./$(TK) build compiler/precedence_model.tk -o build/precedence_model.tke
+	./build/precedence_model.tke
+
+parser-model: $(TK)
+	./$(TK) run compiler/parser_model.tk
+	./$(TK) run tests/parser_model.tk
+
+parser-model-native: $(TK)
+	./$(TK) build compiler/parser_model.tk -o build/parser_model.tke
+	./build/parser_model.tke
+
+ast-model: $(TK)
+	./$(TK) run compiler/ast_model.tk
+	./$(TK) run tests/ast_model.tk
+	./$(TK) run compiler/type_rules.tk
+	./$(TK) run tests/type_rules.tk
+	./$(TK) run compiler/ast_validate.tk
+	./$(TK) run tests/ast_validate.tk
+	./$(TK) run compiler/parser_state.tk
+	./$(TK) run tests/parser_state.tk
+	./$(TK) run compiler/token_cursor.tk
+	./$(TK) run tests/token_cursor.tk
+
+ast-model-native: $(TK)
+	./$(TK) build compiler/ast_model.tk -o build/ast_model.tke
+	./build/ast_model.tke
+	./$(TK) build tests/ast_model.tk -o build/ast_model_test.tke
+	./$(TK) build compiler/type_rules.tk -o build/type_rules.tke
+	./build/type_rules.tke
+	./$(TK) build tests/type_rules.tk -o build/type_rules_test.tke
+	./build/type_rules_test.tke
+	./$(TK) build compiler/ast_validate.tk -o build/ast_validate.tke
+	./build/ast_validate.tke
+	./$(TK) build tests/ast_validate.tk -o build/ast_validate_test.tke
+	./build/ast_validate_test.tke
+	./$(TK) build compiler/parser_state.tk -o build/parser_state.tke
+	./build/parser_state.tke
+	./$(TK) build tests/parser_state.tk -o build/parser_state_test.tke
+	./build/parser_state_test.tke
+	./$(TK) build compiler/token_cursor.tk -o build/token_cursor.tke
+	./build/token_cursor.tke
+	./$(TK) build tests/token_cursor.tk -o build/token_cursor_test.tke
+	./build/token_cursor_test.tke
+	./build/ast_model_test.tke
+
+.PHONY: feature-models feature-models-native
+feature-models: $(TK)
+	./$(TK) run compiler/composite_model.tk
+	./$(TK) run compiler/loop_control.tk
+	./$(TK) run compiler/error_model.tk
+	./$(TK) run compiler/arena_model.tk
+	./$(TK) run compiler/capability_model.tk
+	./$(TK) run compiler/diagnostic_model.tk
+	./$(TK) run compiler/format_rules.tk
+
+feature-models-native: $(TK)
+	$(MAKE) test-native

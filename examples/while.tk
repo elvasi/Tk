@@ -1,0 +1,18 @@
+#tk 0.6
+#mode app
+
+fn main()->i32 {
+  var i:i64=0
+  var total:i64=0
+  while i<10 {
+    total=total+i
+    i=i+1
+  }
+  out("Sum 0..9:",total)
+  if total==45 {
+    out("WHILE PASS")
+  } else {
+    out("WHILE FAIL")
+  }
+  return 0
+}

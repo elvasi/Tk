@@ -1,0 +1,111 @@
+#tk 0.8
+#mode app
+
+// Tk integer math library preview.
+// GCD/ABS exclude INT64_MIN because its positive magnitude is not representable.
+
+fn i64_abs(value:i64)->i64 {
+    if value<0 { return 0-value }
+    return value
+}
+
+fn i64_min(a:i64,b:i64)->i64 {
+    if a<b { return a }
+    return b
+}
+
+fn i64_max(a:i64,b:i64)->i64 {
+    if a>b { return a }
+    return b
+}
+
+fn i64_clamp(value:i64,low:i64,high:i64)->i64 {
+    if low>high { return low }
+    if value<low { return low }
+    if value>high { return high }
+    return value
+}
+
+fn i64_is_even(value:i64)->bool {
+    return value%2==0
+}
+
+fn i64_is_odd(value:i64)->bool {
+    return value%2!=0
+}
+
+fn i64_gcd(a0:i64,b0:i64)->i64 {
+    var a:i64=i64_abs(a0)
+    var b:i64=i64_abs(b0)
+    while b!=0 {
+        let r:i64=a%b
+        a=b
+        b=r
+    }
+    return a
+}
+
+fn i64_sign(value:i64)->i64 {
+    if value<0 { return 0-1 }
+    if value>0 { return 1 }
+    return 0
+}
+
+fn i64_is_zero(value:i64)->bool {
+    return value==0
+}
+
+fn i64_is_positive(value:i64)->bool {
+    return value>0
+}
+
+fn i64_is_negative(value:i64)->bool {
+    return value<0
+}
+
+// A zero divisor is never considered a valid multiple test.
+fn i64_is_multiple(value:i64,divisor:i64)->bool {
+    if divisor==0 { return false }
+    return value%divisor==0
+}
+
+// Trial division avoids multiplication in the loop condition, preventing
+// divisor*divisor overflow for large positive i64 values.
+fn i64_is_prime(value:i64)->bool {
+    if value<2 { return false }
+    if value==2 { return true }
+    if value%2==0 { return false }
+    var divisor:i64=3
+    while divisor<=value/divisor {
+        if value%divisor==0 { return false }
+        divisor=divisor+2
+    }
+    return true
+}
+
+// Returns floor(sqrt(value)); returns -1 for negative input.
+// Division in the search condition avoids squaring a large candidate.
+fn i64_sqrt(value:i64)->i64 {
+    if value<0 { return 0-1 }
+    var low:i64=0
+    var high:i64=value/2+1
+    while low<=high {
+        let mid:i64=low+(high-low)/2
+        if mid==0 {
+            low=1
+        } else {
+            if mid<=value/mid {
+                low=mid+1
+            } else {
+                high=mid-1
+            }
+        }
+    }
+    return high
+}
+
+fn i64_is_square(value:i64)->bool {
+    if value<0 { return false }
+    let root:i64=i64_sqrt(value)
+    return root*root==value
+}

@@ -1,0 +1,75 @@
+#tk 1.0
+#mode app
+
+// Standalone regression copy of expression precedence v2.
+// Higher numbers bind more tightly. Binary operators are left associative;
+// assignment and prefix operators are right associative.
+
+fn tk_precedence_version()->i32 { return 2 }
+fn tk_precedence_count()->i32 { return 12 }
+
+fn tk_operator_precedence(op:str)->i32 {
+    if op=="=" { return 1 }
+    if op=="||" { return 2 }
+    if op=="&&" { return 3 }
+    if op=="|" { return 4 }
+    if op=="^" { return 5 }
+    if op=="&" { return 6 }
+    if op=="==" || op=="!=" { return 7 }
+    if op=="<" || op=="<=" || op==">" || op==">=" { return 8 }
+    if op=="<<" || op==">>" { return 9 }
+    if op=="+" || op=="-" { return 10 }
+    if op=="*" || op=="/" || op=="%" { return 11 }
+    if op=="!" || op=="~" { return 12 }
+    return 0
+}
+
+fn tk_operator_associativity(op:str)->i32 {
+    if op=="=" || op=="!" || op=="~" { return 2 }
+    if tk_operator_precedence(op)>0 { return 1 }
+    return 0
+}
+
+fn tk_prefix_associativity(op:str)->i32 {
+    if op=="!" || op=="-" || op=="~" { return 2 }
+    return 0
+}
+
+fn tk_operator_is_binary(op:str)->bool {
+    if op=="=" || op=="||" || op=="&&" { return true }
+    if op=="|" || op=="^" || op=="&" { return true }
+    if op=="==" || op=="!=" { return true }
+    if op=="<" || op=="<=" || op==">" || op==">=" { return true }
+    if op=="<<" || op==">>" { return true }
+    if op=="+" || op=="-" || op=="*" || op=="/" || op=="%" { return true }
+    return false
+}
+
+fn tk_operator_is_unary(op:str)->bool { return op=="!" || op=="-" || op=="~" }
+fn tk_operator_is_expression(op:str)->bool { return tk_operator_precedence(op)>0 || op=="-" }
+fn tk_precedence_higher(a:str,b:str)->bool { return tk_operator_precedence(a)>tk_operator_precedence(b) }
+
+fn main()->i32 {
+    if tk_precedence_version()!=2 || tk_precedence_count()!=12 { out("PRECEDENCE VERSION/COUNT FAIL"); return 1 }
+    if tk_operator_precedence("=")!=1 { out("ASSIGN PRECEDENCE FAIL"); return 1 }
+    if tk_operator_precedence("||")!=2 || tk_operator_precedence("&&")!=3 { out("LOGICAL PRECEDENCE FAIL"); return 1 }
+    if tk_operator_precedence("|")!=4 || tk_operator_precedence("^")!=5 || tk_operator_precedence("&")!=6 { out("BITWISE PRECEDENCE FAIL"); return 1 }
+    if tk_operator_precedence("==")!=7 || tk_operator_precedence("!=")!=7 { out("EQUALITY PRECEDENCE FAIL"); return 1 }
+    if tk_operator_precedence("<")!=8 || tk_operator_precedence(">=")!=8 { out("RELATIONAL PRECEDENCE FAIL"); return 1 }
+    if tk_operator_precedence("<<")!=9 || tk_operator_precedence(">>")!=9 { out("SHIFT PRECEDENCE FAIL"); return 1 }
+    if tk_operator_precedence("+")!=10 || tk_operator_precedence("-")!=10 { out("ADDITIVE PRECEDENCE FAIL"); return 1 }
+    if tk_operator_precedence("*")!=11 || tk_operator_precedence("/")!=11 || tk_operator_precedence("%")!=11 { out("MULTIPLICATIVE PRECEDENCE FAIL"); return 1 }
+    if tk_operator_precedence("!")!=12 || tk_operator_precedence("~")!=12 { out("PREFIX PRECEDENCE FAIL"); return 1 }
+    if tk_operator_precedence("->")!=0 || tk_operator_precedence("??")!=0 { out("NON EXPRESSION OPERATOR FAIL"); return 1 }
+    if !tk_precedence_higher("*","+") || !tk_precedence_higher("+","<<") || !tk_precedence_higher("<<","<") || !tk_precedence_higher("&","^") || !tk_precedence_higher("&&","||") { out("PRECEDENCE ORDER FAIL"); return 1 }
+    if tk_operator_associativity("+")!=1 || tk_operator_associativity("<<")!=1 { out("LEFT ASSOCIATIVITY FAIL"); return 1 }
+    if tk_operator_associativity("=")!=2 || tk_operator_associativity("~")!=2 { out("RIGHT/PREFIX ASSOCIATIVITY FAIL"); return 1 }
+    if tk_prefix_associativity("!")!=2 || tk_prefix_associativity("-")!=2 || tk_prefix_associativity("~")!=2 || tk_prefix_associativity("+")!=0 { out("PREFIX ASSOCIATIVITY FAIL"); return 1 }
+    if !tk_operator_is_binary("&") || !tk_operator_is_binary("<<") || tk_operator_is_binary("~") { out("BINARY CLASS FAIL"); return 1 }
+    if !tk_operator_is_unary("!") || !tk_operator_is_unary("-") || !tk_operator_is_unary("~") || tk_operator_is_unary("+") { out("UNARY CLASS FAIL"); return 1 }
+    if !tk_operator_is_expression("~") || tk_operator_is_expression("->") { out("EXPRESSION OPERATOR CLASS FAIL"); return 1 }
+    out("Tk expression precedence model: PASS")
+    out("Precedence levels:",tk_precedence_count())
+    out("Bitwise precedence and associativity: PASS")
+    return 0
+}

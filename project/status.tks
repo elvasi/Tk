@@ -1,0 +1,123 @@
+#tk 0.9
+#mode app
+
+// TKS v1 executable project status. States describe verified implementation.
+fn tk_project_version()->str { return "0.9.104" }
+fn tk_project_name()->str { return "Tk" }
+fn tk_project_format()->str { return "TKS/1" }
+
+fn tk_lexer_state()->str { return "foundation" }
+fn tk_token_model_state()->str { return "foundation" }
+fn tk_lexer_core_state()->str { return "foundation" }
+fn tk_stream_lexer_state()->str { return "foundation" }
+fn tk_token_layout_state()->str { return "foundation" }
+fn tk_operator_model_state()->str { return "foundation" }
+fn tk_precedence_model_state()->str { return "foundation" }
+fn tk_bitwise_operator_state()->str { return "foundation" }
+fn tk_parser_state()->str { return "legacy" }
+fn tk_expression_parser_control_state()->str { return "foundation" }
+fn tk_ast_descriptor_state()->str { return "foundation" }
+fn tk_token_cursor_state()->str { return "foundation" }
+fn tk_parser_state_state()->str { return "foundation" }
+fn tk_ast_validate_state()->str { return "foundation" }
+fn tk_type_rules_state()->str { return "foundation" }
+fn tk_typechecker_state()->str { return "legacy" }
+fn tk_ir_state()->str { return "missing" }
+fn tk_codegen_state()->str { return "legacy_with_tk_owned_win64_instruction_encoder_prototype" }
+fn tk_runtime_state()->str { return "legacy" }
+fn tk_stdlib_state()->str { return "foundation" }
+fn tk_selfhost_state()->str { return "prototype_bounded_frontend_plus_win64_instruction_encoder_and_two_chunk_add_encoder" }
+fn tk_ui_state()->str { return "missing" }
+fn tk_web_state()->str { return "missing" }
+fn tk_os_state()->str { return "missing" }
+fn tk_ai_state()->str { return "planned" }
+
+fn tk_composite_model_state()->str { return "foundation" }
+fn tk_type_layout_model_state()->str { return "foundation" }
+fn tk_type_registry_model_state()->str { return "foundation" }
+fn tk_primitive_catalog_state()->str { return "foundation" }
+fn tk_postfix_model_state()->str { return "foundation" }
+fn tk_composite_semantics_state()->str { return "foundation" }
+fn tk_loop_control_model_state()->str { return "foundation" }
+fn tk_error_model_state()->str { return "foundation" }
+fn tk_arena_model_state()->str { return "foundation" }
+fn tk_capability_model_state()->str { return "foundation" }
+fn tk_diagnostic_model_state()->str { return "foundation" }
+fn tk_formatter_rules_state()->str { return "foundation" }
+fn tk_dynamic_storage_model_state()->str { return "foundation" }
+fn tk_byte_buffer_model_state()->str { return "foundation" }
+fn tk_inline_byte_cell_state()->str { return "implemented_fixed_width_7_byte" }
+fn tk_utf8_stream_state()->str { return "implemented_incremental_scalar_validator_with_boundary_tests" }
+fn tk_token_record_state()->str { return "implemented_two_word_record_accessors_no_vector_storage" }
+fn tk_frontend_contract_state()->str { return "canonical_registry_v2_compact_keyword_spellings_grammar_synchronized" }
+fn tk_interpreter_semantics_state()->str { return "short_circuit_and_exact_i64_relational_comparisons_tested" }
+fn tk_windows_build_state()->str { return "msys2_ucrt64_verified_make_test_test_native_and_project_status_tke" }
+fn tk_v1_release_gate_state()->str { return "not_ready" }
+fn tk_v1_release_ready()->bool { return false }
+fn tk_string_metadata_model_state()->str { return "foundation" }
+fn tk_type_table_storage_model_state()->str { return "foundation" }
+fn tk_region_checkpoint_model_state()->str { return "foundation" }
+
+fn main()->i32 {
+    out("PROJECT",tk_project_name())
+    out("VERSION",tk_project_version())
+    out("FORMAT",tk_project_format())
+    out("LEXER",tk_lexer_state())
+    out("LEXER_CORE",tk_lexer_core_state())
+    out("LEXER_STREAM",tk_stream_lexer_state())
+    out("TOKEN_LAYOUT",tk_token_layout_state())
+    out("OPERATOR_MODEL",tk_operator_model_state())
+    out("PRECEDENCE_MODEL",tk_precedence_model_state())
+    out("BITWISE_OPERATOR_CONTRACT",tk_bitwise_operator_state())
+    out("TOKEN_MODEL",tk_token_model_state())
+    out("PARSER",tk_parser_state())
+    out("EXPRESSION_PARSER_CONTROL",tk_expression_parser_control_state())
+    out("AST_DESCRIPTOR",tk_ast_descriptor_state())
+    out("TYPECHECKER",tk_typechecker_state())
+    out("OPERATOR_TYPE_RULES",tk_type_rules_state())
+    out("AST_GRAPH_VALIDATION",tk_ast_validate_state())
+    out("PARSER_STATE",tk_parser_state_state())
+    out("TOKEN_CURSOR",tk_token_cursor_state())
+    out("COMPOSITE_TYPES_MODEL",tk_composite_model_state())
+    out("TYPE_LAYOUT_MODEL",tk_type_layout_model_state())
+    out("TYPE_REGISTRY_MODEL",tk_type_registry_model_state())
+    out("PRIMITIVE_CATALOG",tk_primitive_catalog_state())
+    out("POSTFIX_MODEL",tk_postfix_model_state())
+    out("COMPOSITE_SEMANTICS_MODEL",tk_composite_semantics_state())
+    out("LOOP_CONTROL_MODEL",tk_loop_control_model_state())
+    out("OPTION_RESULT_MODEL",tk_error_model_state())
+    out("ARENA_MODEL",tk_arena_model_state())
+    out("SYSTEM_CAPABILITIES_MODEL",tk_capability_model_state())
+    out("DIAGNOSTIC_MODEL",tk_diagnostic_model_state())
+    out("FORMATTER_RULES",tk_formatter_rules_state())
+    out("DYNAMIC_STORAGE_MODEL",tk_dynamic_storage_model_state())
+    out("BYTE_BUFFER_MODEL",tk_byte_buffer_model_state())
+    out("STRING_METADATA_MODEL",tk_string_metadata_model_state())
+    out("TYPE_TABLE_STORAGE_MODEL",tk_type_table_storage_model_state())
+    out("REGION_CHECKPOINT_MODEL",tk_region_checkpoint_model_state())
+    out("INTERMEDIATE_REPRESENTATION",tk_ir_state())
+    out("CODEGEN",tk_codegen_state())
+    out("WIN64_INSTRUCTION_ENCODER", "mov eax, imm32; ret; plus two-chunk mov/add/ret 11-byte encoder tested")
+    out("RUNTIME",tk_runtime_state())
+    out("STDLIB",tk_stdlib_state())
+    out("SELFHOST",tk_selfhost_state())
+    out("WINDOWS_BUILD_WORKFLOW",tk_windows_build_state())
+    out("UI",tk_ui_state())
+    out("WEB",tk_web_state())
+    out("OS",tk_os_state())
+    out("AI",tk_ai_state())
+    out("PURE_TK_BITOPS_STATE", "implemented_arithmetic_fallback")
+    out("INLINE_BYTE_CELL",tk_inline_byte_cell_state())
+    out("UTF8_STREAM_VALIDATOR",tk_utf8_stream_state())
+    out("TOKEN_RECORD_API",tk_token_record_state())
+    out("FRONTEND_REGISTRY",tk_frontend_contract_state())
+    out("INTERPRETER_SEMANTICS",tk_interpreter_semantics_state())
+    out("V1_RELEASE_GATE",tk_v1_release_gate_state())
+    out("V1_RELEASE_READY",tk_v1_release_ready())
+    out("PURE_TK_U128_STATE", "implemented_pair_based_128bit_helpers")
+    out("STATUS_RECORDS",75)
+    out("NOTE_0966_0980", "v0.9.66-v0.9.70: extended the pure-Tk pair-based 128-bit arithmetic library with unsigned restoring division/remainder, signed two's-complement division/remainder, MIN/-1 overflow detection, population count, leading/trailing zero counts, power-of-two detection, and saturating addition. v0.9.71 adds unsigned division fast paths for numerator<divisor, divisor=1, and power-of-two divisors. v0.9.72 adds unsigned saturating subtraction; v0.9.73 adds signed saturating addition; v0.9.74 adds signed saturating subtraction; v0.9.75 scans 16-bit limbs for popcount and leading/trailing zero counts instead of testing all 128 bit positions individually. This remains a helper library, not native u128/i128 compiler types or compiler integration. Active compiler remains C bootstrap v0.7.0; parser, type checker, and backend are legacy; standalone native builds still generate C and invoke the host C compiler. Indexed arrays and Tk-native source-file input remain unimplemented. v0.9.76 fixes missing XOR/NOT byte classes and adds square-bracket punctuation classes; v0.9.77 adds stable punctuation IDs for member access and fixed-array delimiters; v0.9.78 defines EOF error classification for incomplete strings/escapes/block comments while allowing line-comment EOF; v0.9.79 expands token and front-end punctuation registries; v0.9.80 adds regression coverage for the combined lexer contract. These remain scanner foundations, not an integrated source reader or token-vector lexer.")
+    out("NOTE_0981_0995", "v0.9.81-v0.9.85 adds a pure-Tk incremental UTF-8 validator with compact scalar state, ASCII and 2/3/4-byte decoding, and rejection of invalid lead bytes, overlong encodings, surrogate values, out-of-range scalars, invalid continuations and truncated sequences. The caller still supplies each byte; no file reader or byte buffer is implied. v0.9.86-v0.9.87 adds Unicode scalar boundary regression cases and explicit decoder reset/failure queries. v0.9.88-v0.9.89 adds a pure-Tk two-word token-record accessor/validator for descriptor plus source offset, including span-bound checks. v0.9.90 adds interpreter and native regression coverage for these contracts. Token records remain caller-held scalar pairs; no indexed token vector or lexer/parser handoff is implemented. v0.9.91-v0.9.95 adds tests/frontend_contract.tk, a standalone cross-table regression oracle for all 22 operator IDs, token classes, punctuation IDs and 12 precedence levels; it is executed in interpreter and generated-native test targets. docs/V1.0-RELEASE-GATE.md records the mandatory 1.0 capabilities and explicitly marks the project NOT READY. This test checks contract consistency only; it is not an integrated lexer or active compiler feature. The active parser/type checker/backend remain legacy and the native build still uses generated C plus cc.")
+    out("NOTE_0996_09100", "v0.9.96-v0.9.100 established bounded Tk-owned lexer and Win64 instruction-encoder prototypes; they remain non-integrated and do not emit executable files. v0.9.103 synchronizes the proposed Tk 1.0 EBNF with canonical compact keyword spellings, centralizes lexeme IDs in compiler/front_end_tables.tk, removes duplicate keyword and cross-table lexeme registries, and preserves operator IDs 1..22, extends the operator registry through ID 30, and preserves punctuation IDs 1..10 while assigning ID 11 to the match wildcard. The active v0.7 C bootstrap still accepts legacy long spellings and does not yet implement the complete Tk 1.0 grammar. Dynamic heap storage, file I/O, integrated parsing, and standalone PE/ELF emission remain unimplemented.")
+    return 0
+}

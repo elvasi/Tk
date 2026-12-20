@@ -1,0 +1,26 @@
+#tk 0.9
+#mode app
+
+// Recursive state workload: 10,000 calls at depth 64.
+// This measures native call/stack behavior, not heap allocation.
+fn dive(level:i64,state:i64)->i64 {
+    if level<=0 { return state }
+    let next:i64=(state*48271+1)%2147483647
+    let child:i64=dive(level-1,next)
+    return (child+state)%2147483647
+}
+
+fn main()->i32 {
+    var i:i64=0
+    var total:i64=0
+    while i<10000 {
+        total=(total+dive(64,i+1))%2147483647
+        i=i+1
+    }
+    out("Recursive calls:",10000)
+    out("Depth:",64)
+    out("Checksum:",total)
+    if total!=1899847804 { out("CALL STACK BENCH FAIL"); return 1 }
+    out("CALL STACK BENCH PASS")
+    return 0
+}

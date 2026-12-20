@@ -1,0 +1,23 @@
+#tk 0.9
+#mode app
+
+fn tk_test_status_id(state:str)->i32 {
+    if state=="done" { return 1 }
+    if state=="active" { return 2 }
+    if state=="foundation" { return 3 }
+    if state=="legacy" { return 4 }
+    if state=="planned" { return 5 }
+    if state=="missing" { return 6 }
+    if state=="blocked" { return 7 }
+    return 0
+}
+
+fn main()->i32 {
+    if tk_test_status_id("done")!=1 { out("TKS TEST FAIL: done"); return 1 }
+    if tk_test_status_id("foundation")!=3 { out("TKS TEST FAIL: foundation"); return 1 }
+    if tk_test_status_id("legacy")!=4 { out("TKS TEST FAIL: legacy"); return 1 }
+    if tk_test_status_id("missing")!=6 { out("TKS TEST FAIL: missing"); return 1 }
+    if tk_test_status_id("not-a-state")!=0 { out("TKS TEST FAIL: unknown"); return 1 }
+    out("Tk native status format tests: PASS")
+    return 0
+}

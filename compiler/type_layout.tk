@@ -1,0 +1,150 @@
+#tk 1.0
+#mode app
+// v0.9.26 canonical type descriptor and deterministic layout arithmetic.
+// This is a Tk-written semantic layout model. It does not allocate runtime
+// type tables or integrate with the legacy parser/type checker yet.
+// TypeKind IDs: Prim=0, Array=1, Slice=2, Struct=3, Enum=4.
+// TypeDesc ABI: 16 bytes, align 4; kind:u8@0, flags:u8@1, align:u16@2,
+// size:u32@4, meta_idx:u32@8, extra:u32@12.
+// FieldLayout ABI: 12 bytes, align 4; name_tok:u32@0, type_id:u32@4,
+// offset:u32@8. Token records remain a separate 8-byte representation.
+
+fn tk_lay_version()->i32 { return 1 }
+fn tk_lay_type_desc_bytes()->i32 { return 16 }
+fn tk_lay_field_layout_bytes()->i32 { return 12 }
+fn tk_lay_kind_valid(k:i32)->bool { return k>=0 && k<=4 }
+fn tk_lay_align_valid(a:i64)->bool {
+ return a==1 || a==2 || a==4 || a==8 || a==16 || a==32 || a==64
+}
+fn tk_lay_u32_valid(v:i64)->bool { return v>=0 && v<=4294967295 }
+fn tk_lay_desc_valid(k:i32,flags:i32,a:i64,size:i64,meta:i64,extra:i64)->bool {
+ if !tk_lay_kind_valid(k) || flags<0 || flags>255 || !tk_lay_align_valid(a) { return false }
+ if !tk_lay_u32_valid(size) || !tk_lay_u32_valid(meta) || !tk_lay_u32_valid(extra) { return false }
+ return true
+}
+fn tk_lay_align_up(v:i64,a:i64)->i64 {
+ if !tk_lay_u32_valid(v) || !tk_lay_align_valid(a) { return -1 }
+ let rem=v%a
+ if rem==0 { return v }
+ let add=a-rem
+ if v>4294967295-add { return -1 }
+ return v+add
+}
+fn tk_lay_stride(size:i64,a:i64)->i64 { return tk_lay_align_up(size,a) }
+fn tk_lay_max(a:i64,b:i64)->i64 { if a>b { return a }; return b }
+// Pack size and alignment into one signed 64-bit model result. Alignment is
+// the low 7 bits' numeric range (1..64); size is recovered by division.
+fn tk_lay_pack(size:i64,a:i64)->i64 {
+ if !tk_lay_u32_valid(size) || !tk_lay_align_valid(a) { return -1 }
+ return size*128+a
+}
+fn tk_lay_size(p:i64)->i64 { if p<0 { return -1 }; return p/128 }
+fn tk_lay_align(p:i64)->i64 { if p<0 { return -1 }; return p%128 }
+
+// Fixed array size is count * element stride. Array alignment is the maximum
+// of element and explicit alignment. The type's own stride is calculated by
+// tk_lay_stride(size, align), so explicit tail padding is not folded into size.
+fn tk_lay_array(elem_size:i64,elem_align:i64,count:i64,explicit_align:i64)->i64 {
+ if !tk_lay_u32_valid(elem_size) || !tk_lay_align_valid(elem_align) { return -1 }
+ if count<0 || count>4294967295 { return -1 }
+ if explicit_align!=0 && !tk_lay_align_valid(explicit_align) { return -1 }
+ let elem_stride=tk_lay_stride(elem_size,elem_align)
+ if elem_stride<0 { return -1 }
+ if elem_stride==0 { return tk_lay_pack(0,tk_lay_max(elem_align,explicit_align)) }
+ if count>4294967295/elem_stride { return -1 }
+ let total=count*elem_stride
+ let a=tk_lay_max(elem_align,explicit_align)
+ return tk_lay_pack(total,a)
+}
+// Slice ABI is two 64-bit words: ptr@0, len@8.
+fn tk_lay_slice()->i64 { return tk_lay_pack(16,8) }
+
+// Struct field placement is incremental because v0.7 bootstrap has no dynamic
+// Tk arrays yet. Call field_offset then field_end for each field in declaration order.
+fn tk_lay_field_offset(offset:i64,field_align:i64)->i64 {
+ return tk_lay_align_up(offset,field_align)
+}
+fn tk_lay_field_end(field_offset:i64,field_size:i64)->i64 {
+ if !tk_lay_u32_valid(field_offset) || !tk_lay_u32_valid(field_size) { return -1 }
+ if field_size>4294967295-field_offset { return -1 }
+ return field_offset+field_size
+}
+fn tk_lay_struct(end_offset:i64,max_field_align:i64,explicit_align:i64)->i64 {
+ if !tk_lay_u32_valid(end_offset) || !tk_lay_align_valid(max_field_align) { return -1 }
+ if explicit_align!=0 && !tk_lay_align_valid(explicit_align) { return -1 }
+ let a=tk_lay_max(max_field_align,explicit_align)
+ let size=tk_lay_align_up(end_offset,a)
+ if size<0 { return -1 }
+ return tk_lay_pack(size,a)
+}
+
+fn tk_lay_enum_tag_size(variant_count:i64)->i64 {
+ if variant_count<1 || variant_count>4294967295 { return -1 }
+ if variant_count<=256 { return 1 }
+ if variant_count<=65536 { return 2 }
+ return 4
+}
+fn tk_lay_enum_payload_offset(variant_count:i64,payload_align:i64)->i64 {
+ let tag=tk_lay_enum_tag_size(variant_count)
+ if tag<0 || !tk_lay_align_valid(payload_align) { return -1 }
+ return tk_lay_align_up(tag,payload_align)
+}
+fn tk_lay_enum(variant_count:i64,payload_size:i64,payload_align:i64,explicit_align:i64)->i64 {
+ if !tk_lay_u32_valid(payload_size) || !tk_lay_align_valid(payload_align) { return -1 }
+ if explicit_align!=0 && !tk_lay_align_valid(explicit_align) { return -1 }
+ let tag=tk_lay_enum_tag_size(variant_count)
+ if tag<0 { return -1 }
+ let tag_align=tag
+ let payload=tk_lay_enum_payload_offset(variant_count,payload_align)
+ if payload<0 || payload_size>4294967295-payload { return -1 }
+ let a=tk_lay_max(tk_lay_max(tag_align,payload_align),explicit_align)
+ let size=tk_lay_align_up(payload+payload_size,a)
+ if size<0 { return -1 }
+ return tk_lay_pack(size,a)
+}
+fn main()->i32 {
+ if tk_lay_version()!=1 || tk_lay_type_desc_bytes()!=16 || tk_lay_field_layout_bytes()!=12 { out("TYPE ABI DESCRIPTOR FAIL"); return 1 }
+ if !tk_lay_desc_valid(0,0,8,8,0,0) || tk_lay_desc_valid(5,0,8,8,0,0) || tk_lay_desc_valid(1,0,3,8,0,0) { out("TYPE DESCRIPTOR VALIDATION FAIL"); return 1 }
+ if tk_lay_align_up(0,8)!=0 || tk_lay_align_up(9,8)!=16 || tk_lay_align_up(16,16)!=16 || tk_lay_align_up(4294967295,8)!=-1 { out("ALIGN UP FAIL"); return 1 }
+ let a=tk_lay_array(1,1,16,0)
+ if tk_lay_size(a)!=16 || tk_lay_align(a)!=1 { out("U8 ARRAY LAYOUT FAIL"); return 1 }
+ let b=tk_lay_array(8,8,4,0)
+ if tk_lay_size(b)!=32 || tk_lay_align(b)!=8 { out("U64 ARRAY LAYOUT FAIL"); return 1 }
+ let z=tk_lay_array(0,8,0,0)
+ if tk_lay_size(z)!=0 || tk_lay_align(z)!=8 { out("ZERO ARRAY LAYOUT FAIL"); return 1 }
+ let zst=tk_lay_array(0,8,7,0)
+ if tk_lay_size(zst)!=0 || tk_lay_align(zst)!=8 { out("ZERO-SIZED ELEMENT ARRAY FAIL"); return 1 }
+ let s=tk_lay_slice()
+ if tk_lay_size(s)!=16 || tk_lay_align(s)!=8 { out("SLICE LAYOUT FAIL"); return 1 }
+ let f0=tk_lay_field_offset(0,1)
+ let e0=tk_lay_field_end(f0,1)
+ let f1=tk_lay_field_offset(e0,8)
+ let e1=tk_lay_field_end(f1,8)
+ let f2=tk_lay_field_offset(e1,2)
+ let e2=tk_lay_field_end(f2,2)
+ let st=tk_lay_struct(e2,8,0)
+ if f0!=0 || f1!=8 || f2!=16 || tk_lay_size(st)!=24 || tk_lay_align(st)!=8 { out("PADDED STRUCT LAYOUT FAIL"); return 1 }
+ let stx=tk_lay_struct(3,1,16)
+ if tk_lay_size(stx)!=16 || tk_lay_align(stx)!=16 { out("EXPLICIT STRUCT ALIGN FAIL"); return 1 }
+ let empty=tk_lay_struct(0,1,0)
+ if tk_lay_size(empty)!=0 || tk_lay_align(empty)!=1 { out("EMPTY STRUCT LAYOUT FAIL"); return 1 }
+ let ae=tk_lay_array(1,1,3,32)
+ if tk_lay_size(ae)!=3 || tk_lay_align(ae)!=32 || tk_lay_stride(tk_lay_size(ae),tk_lay_align(ae))!=32 { out("EXPLICIT ARRAY ALIGN FAIL"); return 1 }
+ let nested=tk_lay_array(32,8,2,0)
+ if tk_lay_size(nested)!=64 || tk_lay_align(nested)!=8 { out("NESTED ARRAY LAYOUT FAIL"); return 1 }
+ let ep=tk_lay_enum_payload_offset(2,8)
+ let en=tk_lay_enum(2,8,8,0)
+ if ep!=8 || tk_lay_size(en)!=16 || tk_lay_align(en)!=8 { out("ENUM LAYOUT FAIL"); return 1 }
+ let ep16=tk_lay_enum_payload_offset(1,16)
+ let en16=tk_lay_enum(1,16,16,0)
+ if ep16!=16 || tk_lay_size(en16)!=32 || tk_lay_align(en16)!=16 { out("ENUM ALIGNED PAYLOAD FAIL"); return 1 }
+ if tk_lay_enum_tag_size(256)!=1 || tk_lay_enum_tag_size(257)!=2 || tk_lay_enum_tag_size(65536)!=2 || tk_lay_enum_tag_size(65537)!=4 { out("ENUM TAG WIDTH FAIL"); return 1 }
+ if tk_lay_array(1,1,4294967296,0)!=-1 || tk_lay_array(1,1,1,3)!=-1 { out("ARRAY INVALID INPUT FAIL"); return 1 }
+ if tk_lay_enum(0,0,1,0)!=-1 || tk_lay_struct(1,3,0)!=-1 || tk_lay_struct(4294967295,1,2)!=-1 { out("LAYOUT INVALID INPUT FAIL"); return 1 }
+ if tk_lay_field_end(4294967295,1)!=-1 || tk_lay_desc_valid(1,0,8,8,4294967296,0) { out("LAYOUT OVERFLOW VALIDATION FAIL"); return 1 }
+ out("Tk canonical type layout model: PASS")
+ out("TypeDesc ABI: 16 bytes; FieldLayout ABI: 12 bytes")
+ out("Arrays, slices, structs, enums, alignment and overflow: PASS")
+ out("Parser/typechecker/runtime integration: pending")
+ return 0
+}

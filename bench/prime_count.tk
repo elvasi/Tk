@@ -1,0 +1,29 @@
+#tk 0.8
+#mode app
+
+// Count primes in a fixed range. The checksum guards correctness.
+fn is_prime(value:i64)->bool {
+    if value<2 { return false }
+    if value==2 { return true }
+    if value%2==0 { return false }
+    var divisor:i64=3
+    while divisor<=value/divisor {
+        if value%divisor==0 { return false }
+        divisor=divisor+2
+    }
+    return true
+}
+
+fn main()->i32 {
+    var n:i64=2
+    var count:i64=0
+    while n<=10000 {
+        if is_prime(n) { count=count+1 }
+        n=n+1
+    }
+    out("Range: 2..10000")
+    out("Prime count:",count)
+    if count!=1229 { out("PRIME BENCH FAIL"); return 1 }
+    out("PRIME BENCH PASS")
+    return 0
+}

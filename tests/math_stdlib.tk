@@ -1,0 +1,133 @@
+#tk 0.8
+#mode app
+
+// Tk integer math library preview.
+// GCD/ABS exclude INT64_MIN because its positive magnitude is not representable.
+
+fn i64_abs(value:i64)->i64 {
+    if value<0 { return 0-value }
+    return value
+}
+
+fn i64_min(a:i64,b:i64)->i64 {
+    if a<b { return a }
+    return b
+}
+
+fn i64_max(a:i64,b:i64)->i64 {
+    if a>b { return a }
+    return b
+}
+
+fn i64_clamp(value:i64,low:i64,high:i64)->i64 {
+    if low>high { return low }
+    if value<low { return low }
+    if value>high { return high }
+    return value
+}
+
+fn i64_is_even(value:i64)->bool {
+    return value%2==0
+}
+
+fn i64_is_odd(value:i64)->bool {
+    return value%2!=0
+}
+
+fn i64_gcd(a0:i64,b0:i64)->i64 {
+    var a:i64=i64_abs(a0)
+    var b:i64=i64_abs(b0)
+    while b!=0 {
+        let r:i64=a%b
+        a=b
+        b=r
+    }
+    return a
+}
+
+
+fn i64_sign(value:i64)->i64 {
+    if value<0 { return 0-1 }
+    if value>0 { return 1 }
+    return 0
+}
+
+fn i64_is_zero(value:i64)->bool { return value==0 }
+fn i64_is_positive(value:i64)->bool { return value>0 }
+fn i64_is_negative(value:i64)->bool { return value<0 }
+fn i64_is_multiple(value:i64,divisor:i64)->bool {
+    if divisor==0 { return false }
+    return value%divisor==0
+}
+fn i64_is_prime(value:i64)->bool {
+    if value<2 { return false }
+    if value==2 { return true }
+    if value%2==0 { return false }
+    var divisor:i64=3
+    while divisor<=value/divisor {
+        if value%divisor==0 { return false }
+        divisor=divisor+2
+    }
+    return true
+}
+
+
+fn i64_sqrt(value:i64)->i64 {
+    if value<0 { return 0-1 }
+    var low:i64=0
+    var high:i64=value/2+1
+    while low<=high {
+        let mid:i64=low+(high-low)/2
+        if mid==0 { low=1 }
+        else {
+            if mid<=value/mid { low=mid+1 }
+            else { high=mid-1 }
+        }
+    }
+    return high
+}
+fn i64_is_square(value:i64)->bool {
+    if value<0 { return false }
+    let root:i64=i64_sqrt(value)
+    return root*root==value
+}
+
+// Test entry point is colocated until separate Tk module linking exists.
+fn main()->i32 {
+    if i64_abs(-42)!=42 { out("FAIL abs"); return 1 }
+    if i64_min(8,3)!=3 { out("FAIL min"); return 1 }
+    if i64_max(8,3)!=8 { out("FAIL max"); return 1 }
+    if i64_clamp(15,0,10)!=10 { out("FAIL clamp high"); return 1 }
+    if i64_clamp(-5,0,10)!=0 { out("FAIL clamp low"); return 1 }
+    if i64_clamp(5,0,10)!=5 { out("FAIL clamp middle"); return 1 }
+    if !i64_is_even(42) { out("FAIL even"); return 1 }
+    if !i64_is_odd(41) { out("FAIL odd"); return 1 }
+    if i64_gcd(84,30)!=6 { out("FAIL gcd"); return 1 }
+    if i64_gcd(-84,30)!=6 { out("FAIL gcd negative"); return 1 }
+    if i64_sign(-9)!=-1 { out("FAIL sign negative"); return 1 }
+    if i64_sign(0)!=0 { out("FAIL sign zero"); return 1 }
+    if i64_sign(9)!=1 { out("FAIL sign positive"); return 1 }
+    if !i64_is_zero(0) { out("FAIL zero"); return 1 }
+    if !i64_is_positive(1) { out("FAIL positive"); return 1 }
+    if !i64_is_negative(-1) { out("FAIL negative"); return 1 }
+    if !i64_is_multiple(42,7) { out("FAIL multiple"); return 1 }
+    if i64_is_multiple(42,0) { out("FAIL zero divisor"); return 1 }
+    if !i64_is_prime(2) { out("FAIL prime two"); return 1 }
+    if !i64_is_prime(97) { out("FAIL prime 97"); return 1 }
+    if !i64_is_prime(9973) { out("FAIL prime 9973"); return 1 }
+    if i64_is_prime(1) { out("FAIL prime one"); return 1 }
+    if i64_is_prime(91) { out("FAIL composite 91"); return 1 }
+    if i64_is_prime(10000) { out("FAIL composite 10000"); return 1 }
+    if i64_sqrt(0)!=0 { out("FAIL sqrt zero"); return 1 }
+    if i64_sqrt(1)!=1 { out("FAIL sqrt one"); return 1 }
+    if i64_sqrt(15)!=3 { out("FAIL sqrt floor"); return 1 }
+    if i64_sqrt(144)!=12 { out("FAIL sqrt exact"); return 1 }
+    if i64_sqrt(-1)!=-1 { out("FAIL sqrt negative"); return 1 }
+    if i64_sqrt(9223372036854775807)!=3037000499 { out("FAIL sqrt max i64"); return 1 }
+    if !i64_is_square(144) { out("FAIL square true"); return 1 }
+    if !i64_is_square(9223372030926249001) { out("FAIL square large"); return 1 }
+    if i64_is_square(145) { out("FAIL square false"); return 1 }
+    if i64_is_square(-4) { out("FAIL square negative"); return 1 }
+    out("Tk stdlib math v0.8.3: PASS")
+    return 0
+}

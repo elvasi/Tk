@@ -1,0 +1,17 @@
+#tk 1.0
+#mode app
+// Postorder AST refs and independent token-table refs.
+fn tk_astv_version()->i32 { return 2 }
+fn tk_astv_ref_valid(node_ref:i32,parent_id:i32,node_count:i32)->bool { if node_count<0 || node_count>32767 || parent_id<1 || parent_id>node_count { return false }; return node_ref>0 && node_ref<parent_id }
+fn tk_astv_tok_valid(tok_ref:i32,token_count:i32)->bool { if token_count<0 || token_count>32767 { return false }; return tok_ref>0 && tok_ref<=token_count }
+fn tk_astv_leaf_valid(kind:i32,op:i32,token_ref:i32,parent_id:i32,node_count:i32,token_count:i32)->bool { if kind<1 || kind>5 || op!=0 { return false }; return tk_astv_tok_valid(token_ref,token_count) && parent_id>=1 && parent_id<=node_count }
+fn tk_astv_index_valid(kind:i32,base:i32,index_node:i32,parent_id:i32,node_count:i32)->bool { if kind!=9 { return false }; return tk_astv_ref_valid(base,parent_id,node_count) && tk_astv_ref_valid(index_node,parent_id,node_count) }
+fn tk_astv_field_valid(kind:i32,base:i32,field_tok:i32,parent_id:i32,node_count:i32,token_count:i32)->bool { if kind!=10 { return false }; return tk_astv_ref_valid(base,parent_id,node_count) && tk_astv_tok_valid(field_tok,token_count) }
+fn main()->i32 {
+ if tk_astv_version()!=2 { out("AST VALIDATOR VERSION FAIL"); return 1 }
+ if !tk_astv_ref_valid(1,2,4) || tk_astv_ref_valid(2,2,4) { out("AST REF ORDER FAIL"); return 1 }
+ if !tk_astv_leaf_valid(1,0,8,2,4,100) || tk_astv_leaf_valid(1,0,101,2,4,100) { out("AST LEAF TOK FAIL"); return 1 }
+ if !tk_astv_index_valid(9,1,2,3,4) || tk_astv_index_valid(9,2,3,3,4) { out("AST INDEX VALID FAIL"); return 1 }
+ if !tk_astv_field_valid(10,1,77,3,4,100) || tk_astv_field_valid(10,1,101,3,4,100) { out("AST FIELD TOK VALID FAIL"); return 1 }
+ out("Tk AST graph validation model v2: PASS"); out("AST refs and token refs are distinct"); return 0
+}

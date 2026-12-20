@@ -1,0 +1,15 @@
+#tk 0.9
+#mode app
+
+// Pure boolean truth-table regression test. Side-effect short-circuit behavior
+// is not tested here; the current bootstrap does not guarantee short circuit.
+fn main()->i32 {
+    if !(true && true) { out("FAIL true and true"); return 1 }
+    if (true && false) { out("FAIL true and false"); return 1 }
+    if !(false || true) { out("FAIL false or true"); return 1 }
+    if (false || false) { out("FAIL false or false"); return 1 }
+    if !false==false { out("FAIL not false"); return 1 }
+    if !!true==false { out("FAIL double not"); return 1 }
+    out("Tk boolean values: PASS")
+    return 0
+}

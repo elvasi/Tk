@@ -1,0 +1,67 @@
+#tk 0.9
+#mode app
+
+fn tk_test_byte_class(b:i32)->i32 {
+    if b<0 { return 0 }
+    if b>127 { return 0 }
+    if b>=65 && b<=90 { return 1 }
+    if b>=97 && b<=122 { return 1 }
+    if b==95 { return 1 }
+    if b>=48 && b<=57 { return 2 }
+    if b==32 || b==9 { return 3 }
+    if b==10 || b==13 { return 4 }
+    if b==34 { return 5 }
+    if b==92 { return 6 }
+    if b==47 { return 7 }
+    if b==42 { return 8 }
+    if b==46 { return 9 }
+    if b==43 || b==45 || b==61 || b==33 || b==60 || b==62 || b==38 || b==124 || b==37 { return 10 }
+    if b==40 || b==41 || b==123 || b==125 || b==44 || b==58 || b==59 { return 11 }
+    return 12
+}
+
+fn tk_test_step(s:i32,c:i32)->i32 {
+    if s==-1 { return -1 }
+    if s==0 {
+        if c==1 { return 1 }
+        if c==2 { return 2 }
+        if c==5 { return 4 }
+        if c==7 { return 7 }
+        if c==10 { return 10 }
+        return 0
+    }
+    if s==1 { if c==1 || c==2 { return 1 }; return 0 }
+    if s==2 { if c==2 { return 2 }; if c==9 { return 3 }; return 0 }
+    if s==3 { if c==2 { return 3 }; return 0 }
+    if s==4 { if c==5 { return 0 }; if c==6 { return 5 }; if c==4 { return -1 }; return 4 }
+    if s==5 { return 4 }
+    if s==6 { if c==4 { return 0 }; return 6 }
+    if s==7 { if c==7 { return 6 }; if c==8 { return 8 }; return 0 }
+    if s==8 { if c==8 { return 9 }; return 8 }
+    if s==9 { if c==7 { return 0 }; if c==8 { return 9 }; return 8 }
+    if s==10 { if c==10 { return 10 }; return 0 }
+    return -1
+}
+
+fn main()->i32 {
+    if tk_test_byte_class(90)!=1 { out("TEST UPPER LETTER FAIL"); return 1 }
+    if tk_test_byte_class(122)!=1 { out("TEST LOWER LETTER FAIL"); return 1 }
+    if tk_test_byte_class(48)!=2 { out("TEST ZERO DIGIT FAIL"); return 1 }
+    if tk_test_byte_class(9)!=3 { out("TEST TAB FAIL"); return 1 }
+    if tk_test_byte_class(13)!=4 { out("TEST CR FAIL"); return 1 }
+    if tk_test_byte_class(92)!=6 { out("TEST BACKSLASH FAIL"); return 1 }
+    if tk_test_byte_class(43)!=10 { out("TEST OPERATOR FAIL"); return 1 }
+    if tk_test_byte_class(123)!=11 { out("TEST BRACE FAIL"); return 1 }
+    if tk_test_byte_class(126)!=12 { out("TEST OTHER FAIL"); return 1 }
+    if tk_test_step(0,1)!=1 { out("TEST ID START FAIL"); return 1 }
+    if tk_test_step(1,2)!=1 { out("TEST ID CONTINUE FAIL"); return 1 }
+    if tk_test_step(1,3)!=0 { out("TEST ID END FAIL"); return 1 }
+    if tk_test_step(2,2)!=2 { out("TEST INTEGER CONTINUE FAIL"); return 1 }
+    if tk_test_step(2,9)!=3 { out("TEST FLOAT START FAIL"); return 1 }
+    if tk_test_step(4,4)!=-1 { out("TEST BAD STRING FAIL"); return 1 }
+    if tk_test_step(7,7)!=6 { out("TEST LINE COMMENT FAIL"); return 1 }
+    if tk_test_step(7,8)!=8 { out("TEST BLOCK COMMENT FAIL"); return 1 }
+    if tk_test_step(9,7)!=0 { out("TEST BLOCK COMMENT CLOSE FAIL"); return 1 }
+    out("Tk lexer core regression tests: PASS")
+    return 0
+}

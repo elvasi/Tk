@@ -1,0 +1,22 @@
+#tk 0.9
+#mode app
+
+// Branch workload driven by a changing integer state so the optimizer cannot
+// replace the whole test with a constant multiple count.
+fn main()->i32 {
+    var i:i64=0
+    var state:i64=1
+    var hits:i64=0
+    while i<10000000 {
+        state=(state*48271+1)%2147483647
+        if state%3==0 { hits=hits+1 }
+        i=i+1
+    }
+    out("Iterations:",10000000)
+    out("State checksum:",state)
+    out("Branch hits:",hits)
+    if state!=115415679 { out("BRANCH STATE FAIL"); return 1 }
+    if hits!=3336185 { out("BRANCH COUNT FAIL"); return 1 }
+    out("BRANCH BENCH PASS")
+    return 0
+}

@@ -1,0 +1,20 @@
+#tk 0.2
+#mode app
+
+fn add(a:i32,b:i32)->i32 {
+  return a+b
+}
+
+fn main()->i32 {
+  var total:i32=add(10,20)
+
+  if total>20 {
+    out("Total:",total)
+  } else {
+    out("Total is small")
+  }
+
+  total=total/3
+  out("Divided:",total)
+  return 0
+}

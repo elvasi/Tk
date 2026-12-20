@@ -1,0 +1,19 @@
+#tk 1.0
+#mode app
+// Structured diagnostic fields. Severity: note=1 warning=2 error=3 fatal=4.
+fn tk_diag_version()->i32 { return 1 }
+fn tk_diag_severity_valid(s:i32)->bool { return s>=1 && s<=4 }
+fn tk_diag_position_valid(line:i32,column:i32,offset:i32)->bool { return line>=1 && column>=1 && offset>=0 }
+fn tk_diag_code_valid(code:str)->bool { return code!="" }
+fn tk_diag_exit_code(severity:i32)->i32 { if !tk_diag_severity_valid(severity) { return -1 }; if severity>=3 { return 1 }; return 0 }
+fn tk_diag_context_start(offset:i32,width:i32)->i32 { if offset<0 || width<0 { return -1 }; if offset>width { return width }; return offset }
+fn main()->i32 {
+ if tk_diag_version()!=1 || !tk_diag_severity_valid(1) || !tk_diag_severity_valid(4) || tk_diag_severity_valid(0) { out("DIAG SEVERITY FAIL"); return 1 }
+ if !tk_diag_position_valid(1,1,0) || tk_diag_position_valid(0,1,0) || tk_diag_position_valid(1,0,0) || tk_diag_position_valid(1,1,-1) { out("DIAG POSITION FAIL"); return 1 }
+ if !tk_diag_code_valid("TK-P001") || tk_diag_code_valid("") || tk_diag_exit_code(2)!=0 || tk_diag_exit_code(3)!=1 || tk_diag_exit_code(0)!=-1 { out("DIAG CODE EXIT FAIL"); return 1 }
+ if tk_diag_context_start(12,10)!=10 || tk_diag_context_start(4,10)!=4 || tk_diag_context_start(-1,10)!=-1 { out("DIAG CONTEXT FAIL"); return 1 }
+ out("Tk structured diagnostic model: PASS")
+ out("Fields: code/severity/line/column/offset/context")
+ out("Legacy compiler diagnostic integration: pending")
+ return 0
+}

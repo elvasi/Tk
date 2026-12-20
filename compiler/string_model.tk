@@ -1,0 +1,37 @@
+#tk 1.0
+#mode app
+// v0.9.33: UTF-8 string metadata contract. Counts are metadata supplied by
+// a future validated UTF-8 decoder; this module does not inspect byte payloads.
+fn tk_str_version()->i32 { return 1 }
+fn tk_str_meta_valid(byte_len:i64,scalar_count:i64,capacity:i64)->bool {
+ if byte_len<0 || scalar_count<0 || capacity<byte_len || capacity>4294967295 { return false }
+ if scalar_count>byte_len { return false }
+ if byte_len==0 { return scalar_count==0 }
+ return scalar_count>0
+}
+fn tk_str_ascii_valid(byte_len:i64,scalar_count:i64)->bool { return byte_len==scalar_count && byte_len>=0 }
+fn tk_str_slice_meta(byte_len:i64,scalar_count:i64,start_scalar:i64,count_scalar:i64)->bool {
+ if !tk_str_meta_valid(byte_len,scalar_count,byte_len) || start_scalar<0 || count_scalar<0 || start_scalar>scalar_count { return false }
+ return count_scalar<=scalar_count-start_scalar
+}
+fn tk_str_concat_bytes(left:i64,right:i64,limit:i64)->i64 {
+ if left<0 || right<0 || limit<0 || left>limit || right>limit-left { return -1 }
+ return left+right
+}
+fn tk_str_concat_scalars(left:i64,right:i64,limit:i64)->i64 {
+ if left<0 || right<0 || limit<0 || left>limit || right>limit-left { return -1 }
+ return left+right
+}
+fn tk_str_utf8_width_valid(width:i64)->bool { return width==1 || width==2 || width==3 || width==4 }
+fn main()->i32 {
+ if tk_str_version()!=1 { out("STRING VERSION FAIL"); return 1 }
+ if !tk_str_meta_valid(0,0,0) || !tk_str_meta_valid(5,3,8) || tk_str_meta_valid(3,4,8) || tk_str_meta_valid(4,0,4) { out("STRING METADATA FAIL"); return 1 }
+ if !tk_str_ascii_valid(12,12) || tk_str_ascii_valid(12,11) { out("STRING ASCII METADATA FAIL"); return 1 }
+ if !tk_str_slice_meta(8,5,1,3) || tk_str_slice_meta(8,5,4,2) || tk_str_slice_meta(8,5,-1,1) { out("STRING SCALAR SLICE FAIL"); return 1 }
+ if tk_str_concat_bytes(4,5,16)!=9 || tk_str_concat_bytes(12,5,16)!=-1 || tk_str_concat_scalars(2,3,8)!=5 { out("STRING CONCAT FAIL"); return 1 }
+ if !tk_str_utf8_width_valid(1) || !tk_str_utf8_width_valid(4) || tk_str_utf8_width_valid(0) || tk_str_utf8_width_valid(5) { out("STRING UTF8 WIDTH FAIL"); return 1 }
+ out("Tk UTF-8 string metadata model: PASS")
+ out("Byte/scalar lengths, scalar slices, concat overflow and UTF-8 widths: PASS")
+ out("UTF-8 decoding, validation and payload storage: not implemented")
+ return 0
+}

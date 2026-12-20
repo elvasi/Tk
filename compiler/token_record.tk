@@ -1,0 +1,41 @@
+#tk 1.0
+#mode app
+
+// v0.9.88 compact token-record API.
+// A record is two independently stored 32-bit words: descriptor + source offset.
+// This module validates and accesses a caller-held pair; it does not allocate
+// or append to a token vector (indexed mutable storage is not yet available).
+
+fn tk_record_pack(kind:i32,flags:i32,length:i32,offset:i32)->i32 {
+    if kind<1 || kind>9 || flags<0 || flags>15 || length<0 || length>8388607 { return -1 }
+    if offset<0 || offset>2147483647-length { return -1 }
+    return kind + flags*16 + length*256
+}
+fn tk_record_valid(word:i32,offset:i32,source_len:i32)->bool {
+    if word<0 || offset<0 || source_len<0 || offset>source_len { return false }
+    let kind:i32=word%16
+    if kind<1 || kind>9 { return false }
+    let length:i32=word/256
+    return length<=source_len-offset
+}
+fn tk_record_kind(word:i32)->i32 { if word<0 || word%16<1 || word%16>9 { return -1 }; return word%16 }
+fn tk_record_flags(word:i32)->i32 { if word<0 || word%16<1 || word%16>9 { return -1 }; return (word/16)%16 }
+fn tk_record_length(word:i32)->i32 { if word<0 || word%16<1 || word%16>9 { return -1 }; return word/256 }
+fn tk_record_offset_valid(offset:i32,source_len:i32)->bool {
+    return offset>=0 && source_len>=0 && offset<=source_len
+}
+
+fn main()->i32 {
+    let id:i32=tk_record_pack(1,2,7,128)
+    if id!=1825 { out("RECORD PACK FAIL"); return 1 }
+    if tk_record_kind(id)!=1 || tk_record_flags(id)!=2 || tk_record_length(id)!=7 { out("RECORD FIELD ACCESS FAIL"); return 1 }
+    if !tk_record_valid(id,128,135) { out("RECORD VALID SPAN FAIL"); return 1 }
+    if tk_record_valid(id,128,134) { out("RECORD OVERFLOW SPAN FAIL"); return 1 }
+    if !tk_record_offset_valid(135,135) { out("RECORD EOF OFFSET FAIL"); return 1 }
+    if tk_record_offset_valid(136,135) || tk_record_offset_valid(-1,135) { out("RECORD INVALID OFFSET FAIL"); return 1 }
+    if tk_record_pack(1,0,8,2147483640)!=-1 { out("RECORD OFFSET RANGE FAIL"); return 1 }
+    out("Tk compact token record accessors: PASS")
+    out("Record format: 8 bytes (descriptor + source offset)")
+    out("Token-vector allocation: not available in current runtime")
+    return 0
+}

@@ -1,0 +1,36 @@
+#tk 1.0
+#mode app
+// v0.9.30 scalar semantic rules for fixed arrays and indexed access.
+// Type IDs here are the canonical primitive IDs from v0.9.28.
+fn tk_sem_version()->i32 { return 1 }
+fn tk_sem_type_id_valid(id:i32)->bool { return id>=0 && id<=12 }
+fn tk_sem_integer(id:i32)->bool { return id>=2 && id<=9 && id!=10 && id!=11 }
+fn tk_sem_index_type_valid(id:i32)->bool { return id==12 || tk_sem_integer(id) }
+fn tk_sem_array_count_valid(count:i64)->bool { return count>=0 && count<=4294967295 }
+fn tk_sem_array_element_valid(elem:i32,count:i64)->bool {
+ return tk_sem_type_id_valid(elem) && elem!=0 && tk_sem_array_count_valid(count)
+}
+fn tk_sem_fixed_index_valid(index:i64,count:i64)->bool {
+ return tk_sem_array_count_valid(count) && index>=0 && index<count
+}
+fn tk_sem_slice_index_valid(index_type:i32)->bool { return tk_sem_index_type_valid(index_type) }
+fn tk_sem_assignment_valid(dest:i32,src:i32)->bool {
+ if !tk_sem_type_id_valid(dest) || !tk_sem_type_id_valid(src) { return false }
+ return dest==src
+}
+fn tk_sem_array_literal_count_valid(count:i64,expected:i64)->bool {
+ return tk_sem_array_count_valid(count) && tk_sem_array_count_valid(expected) && count==expected
+}
+fn main()->i32 {
+ if tk_sem_version()!=1 { out("SEMANTIC MODEL VERSION FAIL"); return 1 }
+ if !tk_sem_array_element_valid(2,16) || !tk_sem_array_element_valid(8,0) || tk_sem_array_element_valid(0,4) || tk_sem_array_element_valid(13,1) { out("ARRAY ELEMENT VALIDATION FAIL"); return 1 }
+ if !tk_sem_index_type_valid(12) || !tk_sem_index_type_valid(2) || !tk_sem_index_type_valid(9) || tk_sem_index_type_valid(10) || tk_sem_index_type_valid(1) { out("INDEX TYPE VALIDATION FAIL"); return 1 }
+ if !tk_sem_fixed_index_valid(0,1) || !tk_sem_fixed_index_valid(15,16) || tk_sem_fixed_index_valid(16,16) || tk_sem_fixed_index_valid(-1,16) || tk_sem_fixed_index_valid(0,0) { out("FIXED ARRAY BOUNDS FAIL"); return 1 }
+ if !tk_sem_slice_index_valid(12) || !tk_sem_slice_index_valid(4) || tk_sem_slice_index_valid(1) { out("SLICE INDEX TYPE FAIL"); return 1 }
+ if !tk_sem_assignment_valid(8,8) || tk_sem_assignment_valid(8,4) || tk_sem_assignment_valid(13,13) { out("ASSIGNMENT IDENTITY FAIL"); return 1 }
+ if !tk_sem_array_literal_count_valid(4,4) || tk_sem_array_literal_count_valid(3,4) { out("ARRAY LITERAL LENGTH FAIL"); return 1 }
+ out("Tk composite semantic rule model: PASS")
+ out("Array element/count, integer indexing, bounds and assignment identity: PASS")
+ out("Active compiler typechecker integration: pending")
+ return 0
+}

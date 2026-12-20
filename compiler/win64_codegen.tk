@@ -1,0 +1,93 @@
+#tk 1.0
+#mode app
+
+// First executable Tk-owned machine-code emitter.
+// Emits the x86-64 instruction sequence: mov eax, imm32; ret.
+// Bytes are packed little-endian into one i64 (six bytes, exact in i64).
+// This is an instruction encoder, not yet a PE/COFF writer or file emitter.
+
+fn tk_win64_code_len()->i32 { return 6 }
+
+fn tk_win64_emit_return_i32(value:i32)->i64 {
+    if value<0 { return -1 }
+    let b0:i64=184 // B8: MOV EAX, imm32
+    let b1:i64=value%256
+    let b2:i64=(value/256)%256
+    let b3:i64=(value/65536)%256
+    let b4:i64=(value/16777216)%256
+    let b5:i64=195 // C3: RET
+    return b0+b1*256+b2*65536+b3*16777216+b4*4294967296+b5*1099511627776
+}
+
+fn tk_win64_code_byte(code:i64,index:i32)->i32 {
+    if code<0 || index<0 || index>=6 { return -1 }
+    let place:i64=1
+    var scale:i64=place
+    var i:i32=0
+    while i<index { scale=scale*256; i=i+1 }
+    return (code/scale)%256
+}
+
+fn tk_win64_code_valid(code:i64)->bool {
+    if code<0 { return false }
+    return tk_win64_code_byte(code,0)==184 && tk_win64_code_byte(code,5)==195
+}
+
+
+// v0.9.100: two-chunk encoder for a tiny arithmetic function:
+// mov eax, lhs; add eax, rhs; ret
+// The 11-byte stream is split into 6+5 byte chunks. Each packed chunk
+// remains below 2^48, avoiding the legacy evaluator's >2^53 precision issue.
+fn tk_win64_pack6(b0:i32,b1:i32,b2:i32,b3:i32,b4:i32,b5:i32)->i64 {
+    return b0+b1*256+b2*65536+b3*16777216+b4*4294967296+b5*1099511627776
+}
+
+fn tk_win64_emit_add_i32_chunk0(lhs:i32,rhs:i32)->i64 {
+    if lhs<0 || rhs<0 || lhs>2147483647 || rhs>2147483647 { return -1 }
+    return tk_win64_pack6(184,lhs%256,(lhs/256)%256,(lhs/65536)%256,(lhs/16777216)%256,5)
+}
+
+fn tk_win64_emit_add_i32_chunk1(lhs:i32,rhs:i32)->i64 {
+    if lhs<0 || rhs<0 || lhs>2147483647 || rhs>2147483647 { return -1 }
+    return tk_win64_pack6(rhs%256,(rhs/256)%256,(rhs/65536)%256,(rhs/16777216)%256,195,0)
+}
+
+fn tk_win64_add_code_byte(chunk0:i64,chunk1:i64,index:i32)->i32 {
+    if index<0 || index>=11 || chunk0<0 || chunk1<0 { return -1 }
+    var packed:i64=chunk0
+    var local:i32=index
+    if index>=6 { packed=chunk1; local=index-6 }
+    var scale:i64=1
+    var i:i32=0
+    while i<local { scale=scale*256; i=i+1 }
+    return (packed/scale)%256
+}
+
+fn tk_win64_add_code_valid(chunk0:i64,chunk1:i64)->bool {
+    if chunk0<0 || chunk1<0 { return false }
+    return tk_win64_add_code_byte(chunk0,chunk1,0)==184 && tk_win64_add_code_byte(chunk0,chunk1,5)==5 && tk_win64_add_code_byte(chunk0,chunk1,10)==195
+}
+
+fn main()->i32 {
+    let zero:i64=tk_win64_emit_return_i32(0)
+    if !tk_win64_code_valid(zero) { out("WIN64 CODE ZERO FAIL"); return 1 }
+    if tk_win64_code_byte(zero,1)!=0 || tk_win64_code_byte(zero,4)!=0 { out("WIN64 CODE ZERO IMMEDIATE FAIL"); return 1 }
+    let answer:i64=tk_win64_emit_return_i32(42)
+    if !tk_win64_code_valid(answer) { out("WIN64 CODE 42 VALIDATION FAIL"); return 1 }
+    if tk_win64_code_byte(answer,0)!=184 || tk_win64_code_byte(answer,1)!=42 || tk_win64_code_byte(answer,2)!=0 || tk_win64_code_byte(answer,3)!=0 || tk_win64_code_byte(answer,4)!=0 || tk_win64_code_byte(answer,5)!=195 { out("WIN64 CODE 42 BYTES FAIL"); return 1 }
+    let maximum:i64=tk_win64_emit_return_i32(2147483647)
+    if !tk_win64_code_valid(maximum) || tk_win64_code_byte(maximum,1)!=255 || tk_win64_code_byte(maximum,2)!=255 || tk_win64_code_byte(maximum,3)!=255 || tk_win64_code_byte(maximum,4)!=127 { out("WIN64 CODE MAX I32 FAIL"); return 1 }
+    if tk_win64_emit_return_i32(-1)!=-1 { out("WIN64 CODE NEGATIVE REJECTION FAIL"); return 1 }
+    if tk_win64_code_byte(answer,-1)!=-1 || tk_win64_code_byte(answer,6)!=-1 { out("WIN64 CODE BOUNDS FAIL"); return 1 }
+    let add0:i64=tk_win64_emit_add_i32_chunk0(20,22)
+    let add1:i64=tk_win64_emit_add_i32_chunk1(20,22)
+    if !tk_win64_add_code_valid(add0,add1) { out("WIN64 ADD CODE VALIDATION FAIL"); return 1 }
+    if tk_win64_add_code_byte(add0,add1,0)!=184 || tk_win64_add_code_byte(add0,add1,1)!=20 || tk_win64_add_code_byte(add0,add1,5)!=5 || tk_win64_add_code_byte(add0,add1,6)!=22 || tk_win64_add_code_byte(add0,add1,10)!=195 { out("WIN64 ADD CODE BYTES FAIL"); return 1 }
+    if tk_win64_emit_add_i32_chunk0(-1,22)!=-1 || tk_win64_emit_add_i32_chunk1(20,-1)!=-1 { out("WIN64 ADD INPUT VALIDATION FAIL"); return 1 }
+    if tk_win64_add_code_byte(add0,add1,-1)!=-1 || tk_win64_add_code_byte(add0,add1,11)!=-1 { out("WIN64 ADD BOUNDS FAIL"); return 1 }
+    out("Tk x86-64 instruction encoder: PASS")
+    out("Instruction forms: mov eax, imm32; ret; mov eax, lhs; add eax, rhs; ret")
+    out("Encoded add function: 11 bytes in two exact packed chunks")
+    out("PE/COFF output, executable memory and file writing: not implemented")
+    return 0
+}

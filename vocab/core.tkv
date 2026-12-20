@@ -1,0 +1,111 @@
+# Tk compact vocabulary registry v1
+# Format: short|meaning|group|status
+# One short form maps to exactly one meaning. No synonym aliases.
+fn|function declaration|core|legacy-active
+let|immutable binding|core|legacy-active
+var|mutable binding|core|legacy-active
+if|conditional branch|flow|legacy-active
+els|alternative branch|flow|canonical-v1
+whl|condition loop|flow|canonical-v1
+for|sequence loop|flow|canonical-v1
+brk|exit loop|flow|proposed
+cnt|skip loop iteration|flow|proposed
+ret|return value|flow|canonical-v1
+use|module import|module|legacy-reserved
+str|string type|type|legacy-active
+bol|boolean type|type|canonical-v1
+i8|signed 8-bit integer|type|proposed
+i16|signed 16-bit integer|type|proposed
+i32|signed 32-bit integer|type|legacy-active
+i64|signed 64-bit integer|type|legacy-active
+u8|unsigned 8-bit integer|type|proposed
+u16|unsigned 16-bit integer|type|proposed
+u32|unsigned 32-bit integer|type|proposed
+u64|unsigned 64-bit integer|type|proposed
+f32|32-bit float|type|proposed
+f64|64-bit float|type|legacy-active
+chr|Unicode scalar type|type|canonical-v1
+byt|byte sequence type|type|canonical-v1
+v0d|no-value type|type|canonical-v1
+opt|optional value type|type|canonical-v1
+res|result value type|type|canonical-v1
+out|console output|io|legacy-active
+len|collection length|core-api|proposed
+cap|collection capacity|core-api|proposed
+push|append item|list-api|proposed
+pop|remove last item|list-api|proposed
+fs|filesystem namespace|module|proposed
+mem|memory namespace|module|proposed
+io|input-output namespace|module|proposed
+net|network namespace|module|proposed
+gpu|graphics compute namespace|module|proposed
+cpu|processor namespace|module|proposed
+thd|thread namespace|module|proposed
+clk|clock and time namespace|module|proposed
+tm|time quantity|value|proposed
+mey|money quantity|value|proposed
+pw|power quantity|value|proposed
+plw|plow tool or action|value|proposed
+rd|read operation|io-api|proposed
+wr|write operation|io-api|proposed
+opn|open resource|io-api|proposed
+cls|close resource|io-api|proposed
+sav|save state|io-api|proposed
+lod|load resource|io-api|proposed
+crt|create resource|io-api|proposed
+del|delete resource|io-api|proposed
+cpy|copy data|io-api|proposed
+mov|move data|io-api|proposed
+cmp|compare values|core-api|proposed
+cal|calculate value|core-api|proposed
+cnv|convert value|core-api|proposed
+abs|absolute value|math-api|proposed
+min|minimum value|math-api|proposed
+max|maximum value|math-api|proposed
+sgn|sign of value|math-api|proposed
+sqt|square root|math-api|proposed
+pow|raise to power|math-api|proposed
+prm|prime test|math-api|proposed
+log|logarithm|math-api|proposed
+sin|sine|math-api|proposed
+cos|cosine|math-api|proposed
+tan|tangent|math-api|proposed
+rnd|random value|math-api|proposed
+seed|random seed|math-api|proposed
+enc|encode data|codec-api|proposed
+dec|decode data|codec-api|proposed
+hsh|hash data|crypto-api|proposed
+sig|digital signature|crypto-api|proposed
+key|cryptographic key|crypto-api|proposed
+buf|buffer|memory-api|proposed
+ptr|pointer|memory-api|proposed
+ref|safe reference|memory-api|proposed
+alc|allocate memory|memory-api|proposed
+fre|free memory|memory-api|proposed
+mtx|mutex|sync-api|proposed
+atm|atomic operation|sync-api|proposed
+chn|channel|sync-api|proposed
+ays|asynchronous operation|sync-api|proposed
+awt|await operation|sync-api|proposed
+err|error value|error-api|proposed
+try|propagate error|error-api|proposed
+ok|success state|error-api|proposed
+bad|failure state|error-api|proposed
+ui|user interface namespace|module|proposed
+wnd|window|ui-api|proposed
+btn|button|ui-api|proposed
+inp|input control|ui-api|proposed
+lbl|text label|ui-api|proposed
+ev|event|ui-api|proposed
+clke|click event|ui-api|proposed
+stc|structure declaration|type|canonical-v1
+enm|enumeration declaration|type|canonical-v1
+mtc|pattern match statement|flow|canonical-v1
+typ|type alias declaration|type|canonical-v1
+in|range membership separator|flow|canonical-v1
+step|range increment clause|flow|canonical-v1
+as|explicit type conversion|type|canonical-v1
+true|boolean true literal|literal|canonical-v1
+false|boolean false literal|literal|canonical-v1
+usize|pointer-sized unsigned integer|type|canonical-v1
+_|wildcard match pattern|pattern|canonical-v1

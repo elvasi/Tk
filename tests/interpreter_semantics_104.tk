@@ -1,0 +1,13 @@
+fn main() -> i32 {
+    let lower: bool = 9007199254740992 < 9007199254740993
+    let upper: bool = 9007199254740993 > 9007199254740992
+    let equal: bool = 9007199254740993 == 9007199254740993
+    let short_and: bool = false && (1 / 0 == 0)
+    let short_or: bool = true || (1 / 0 == 0)
+    if lower && upper && equal && !short_and && short_or {
+        out("Tk v0.9.104 interpreter semantics: PASS")
+        return 0
+    }
+    out("Tk v0.9.104 interpreter semantics: FAIL")
+    return 1
+}

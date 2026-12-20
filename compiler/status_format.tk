@@ -1,0 +1,48 @@
+#tk 0.9
+#mode app
+
+// Tk-native status format registry, version 1.
+// This validates status values. File parsing is a later milestone.
+fn tk_status_format_version()->i32 { return 1 }
+
+fn tk_status_id(state:str)->i32 {
+    if state=="done" { return 1 }
+    if state=="active" { return 2 }
+    if state=="foundation" { return 3 }
+    if state=="legacy" { return 4 }
+    if state=="planned" { return 5 }
+    if state=="missing" { return 6 }
+    if state=="blocked" { return 7 }
+    return 0
+}
+
+fn tk_status_valid(state:str)->bool {
+    return tk_status_id(state)!=0
+}
+
+fn tk_status_label(state:str)->str {
+    if state=="done" { return "Completed" }
+    if state=="active" { return "In development" }
+    if state=="foundation" { return "Foundation only" }
+    if state=="legacy" { return "Legacy dependency" }
+    if state=="planned" { return "Planned" }
+    if state=="missing" { return "Not implemented" }
+    if state=="blocked" { return "Blocked" }
+    return "Invalid status"
+}
+
+fn main()->i32 {
+    if tk_status_format_version()!=1 { out("STATUS FORMAT VERSION FAIL"); return 1 }
+    if tk_status_id("done")!=1 { out("STATUS done FAIL"); return 1 }
+    if tk_status_id("active")!=2 { out("STATUS active FAIL"); return 1 }
+    if tk_status_id("foundation")!=3 { out("STATUS foundation FAIL"); return 1 }
+    if tk_status_id("legacy")!=4 { out("STATUS legacy FAIL"); return 1 }
+    if tk_status_id("planned")!=5 { out("STATUS planned FAIL"); return 1 }
+    if tk_status_id("missing")!=6 { out("STATUS missing FAIL"); return 1 }
+    if tk_status_id("blocked")!=7 { out("STATUS blocked FAIL"); return 1 }
+    if tk_status_valid("unknown") { out("UNKNOWN STATUS FAIL"); return 1 }
+    out("Tk status format registry: PASS")
+    out("Format version:",tk_status_format_version())
+    out("States: 7")
+    return 0
+}

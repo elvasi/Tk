@@ -1,0 +1,121 @@
+#tk 1.0
+#mode app
+
+// Tk compact token descriptor v1.
+// A token record is two 32-bit words (8 bytes total):
+//   word 0: kind[4] | flags[4] | byte_length[23] | sign_bit[1]
+//   word 1: source_byte_offset[32]
+// The descriptor is packed with arithmetic so this implementation does not
+// require bitwise operators. Source bytes remain in the original source file;
+// token records store offsets and lengths, not copied lexeme strings.
+// This defines and tests a storage format; dynamic token-array allocation and
+// whole-file source reading are not available in the current Tk runtime.
+
+fn tk_token_layout_version()->i32 { return 1 }
+fn tk_token_layout_record_bytes()->i32 { return 8 }
+fn tk_token_layout_max_kind()->i32 { return 9 }
+fn tk_token_layout_max_flags()->i32 { return 15 }
+fn tk_token_layout_max_length()->i32 { return 8388607 }
+fn tk_token_layout_max_offset()->i32 { return 2147483647 }
+
+// Kind IDs are the stable IDs from compiler/token_model.tk (1..9).
+// Four flag bits are reserved for future stable meanings.
+// Returns -1 when any field is outside the v1 representation.
+fn tk_token_pack(kind:i32,flags:i32,length:i32)->i32 {
+    if kind<1 || kind>9 { return -1 }
+    if flags<0 || flags>15 { return -1 }
+    if length<0 || length>8388607 { return -1 }
+    return kind + flags*16 + length*256
+}
+
+fn tk_token_word_valid(word:i32)->bool {
+    if word<0 { return false }
+    let kind:i32=word%16
+    if kind<1 || kind>9 { return false }
+    return true
+}
+
+fn tk_token_word_kind(word:i32)->i32 {
+    if !tk_token_word_valid(word) { return -1 }
+    return word%16
+}
+
+fn tk_token_word_flags(word:i32)->i32 {
+    if !tk_token_word_valid(word) { return -1 }
+    return (word/16)%16
+}
+
+fn tk_token_word_length(word:i32)->i32 {
+    if !tk_token_word_valid(word) { return -1 }
+    return word/256
+}
+
+// Validate a token span without computing offset+length, avoiding overflow.
+fn tk_token_span_valid(offset:i32,length:i32,source_length:i32)->bool {
+    if offset<0 || length<0 || source_length<0 { return false }
+    if offset>2147483647 || source_length>2147483647 { return false }
+    if offset>source_length { return false }
+    if length>source_length-offset { return false }
+    return true
+}
+
+fn tk_token_record_valid(word:i32,offset:i32,source_length:i32)->bool {
+    if !tk_token_word_valid(word) { return false }
+    return tk_token_span_valid(offset,tk_token_word_length(word),source_length)
+}
+
+// Storage estimate for fixed-size token records. Returns -1 on overflow.
+fn tk_token_storage_bytes(count:i32)->i32 {
+    if count<0 || count>268435455 { return -1 }
+    return count*8
+}
+
+fn main()->i32 {
+    if tk_token_layout_version()!=1 { out("TOKEN LAYOUT VERSION FAIL"); return 1 }
+    if tk_token_layout_record_bytes()!=8 { out("TOKEN RECORD SIZE FAIL"); return 1 }
+
+    let word:i32=tk_token_pack(1,0,5)
+    if word!=1281 { out("TOKEN PACK FAIL"); return 1 }
+    if !tk_token_word_valid(word) { out("TOKEN WORD VALID FAIL"); return 1 }
+    if tk_token_word_kind(word)!=1 { out("TOKEN KIND DECODE FAIL"); return 1 }
+    if tk_token_word_flags(word)!=0 { out("TOKEN FLAGS DECODE FAIL"); return 1 }
+    if tk_token_word_length(word)!=5 { out("TOKEN LENGTH DECODE FAIL"); return 1 }
+
+    let flagged:i32=tk_token_pack(9,15,8388607)
+    if flagged!=2147483641 { out("TOKEN MAX PACK FAIL"); return 1 }
+    if tk_token_word_kind(flagged)!=9 { out("TOKEN MAX KIND FAIL"); return 1 }
+    if tk_token_word_flags(flagged)!=15 { out("TOKEN MAX FLAGS FAIL"); return 1 }
+    if tk_token_word_length(flagged)!=8388607 { out("TOKEN MAX LENGTH FAIL"); return 1 }
+
+    if tk_token_pack(0,0,1)!=-1 { out("TOKEN ZERO KIND REJECT FAIL"); return 1 }
+    if tk_token_pack(10,0,1)!=-1 { out("TOKEN HIGH KIND REJECT FAIL"); return 1 }
+    if tk_token_pack(1,-1,1)!=-1 { out("TOKEN NEGATIVE FLAGS REJECT FAIL"); return 1 }
+    if tk_token_pack(1,16,1)!=-1 { out("TOKEN HIGH FLAGS REJECT FAIL"); return 1 }
+    if tk_token_pack(1,0,-1)!=-1 { out("TOKEN NEGATIVE LENGTH REJECT FAIL"); return 1 }
+    if tk_token_pack(1,0,8388608)!=-1 { out("TOKEN HIGH LENGTH REJECT FAIL"); return 1 }
+    if tk_token_word_valid(-1) { out("TOKEN NEGATIVE WORD REJECT FAIL"); return 1 }
+
+    if !tk_token_record_valid(word,100,200) { out("TOKEN RECORD VALID FAIL"); return 1 }
+    if tk_token_record_valid(word,196,200) { out("TOKEN SPAN END REJECT FAIL"); return 1 }
+    if tk_token_record_valid(word,201,200) { out("TOKEN OFFSET REJECT FAIL"); return 1 }
+    if tk_token_span_valid(-1,1,10) { out("TOKEN NEGATIVE OFFSET REJECT FAIL"); return 1 }
+    if tk_token_span_valid(0,-1,10) { out("TOKEN NEGATIVE LENGTH SPAN REJECT FAIL"); return 1 }
+    if !tk_token_span_valid(200,0,200) { out("TOKEN EOF SPAN FAIL"); return 1 }
+
+    if tk_token_storage_bytes(0)!=0 { out("TOKEN ZERO STORAGE FAIL"); return 1 }
+    if tk_token_storage_bytes(1)!=8 { out("TOKEN ONE STORAGE FAIL"); return 1 }
+    if tk_token_storage_bytes(1000)!=8000 { out("TOKEN STORAGE SCALE FAIL"); return 1 }
+    if tk_token_storage_bytes(1000000)!=8000000 { out("TOKEN MILLION STORAGE FAIL"); return 1 }
+    if tk_token_storage_bytes(268435455)!=2147483640 { out("TOKEN MAX STORAGE FAIL"); return 1 }
+    if tk_token_storage_bytes(268435456)!=-1 { out("TOKEN STORAGE OVERFLOW FAIL"); return 1 }
+    if tk_token_storage_bytes(-1)!=-1 { out("TOKEN NEGATIVE STORAGE FAIL"); return 1 }
+
+    out("Tk compact token layout: PASS")
+    out("Layout version:",tk_token_layout_version())
+    out("Bytes per token record:",tk_token_layout_record_bytes())
+    out("Descriptor bits: kind 4, flags 4, length 23, sign bit reserved")
+    out("Source offset: separate 32-bit word")
+    out("One million records require bytes:",tk_token_storage_bytes(1000000))
+    out("Dynamic token allocation: not yet available")
+    return 0
+}

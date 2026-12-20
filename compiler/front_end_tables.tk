@@ -1,0 +1,113 @@
+#tk 1.0
+#mode app
+
+// Tk v1 canonical lexical registry.
+// This is the single source for keyword, operator and punctuation IDs.
+// IDs 1..10 preserve their historical slots; keyword spellings are now
+// canonical compact forms. Operator IDs 1..22 and punctuation IDs 1..10
+// are frozen and unchanged; IDs 23..30 extend compound/range/match lexemes.
+fn tk_kw_id(word:str)->i32 {
+    if word=="fn" { return 1 }
+    if word=="let" { return 2 }
+    if word=="var" { return 3 }
+    if word=="if" { return 4 }
+    if word=="els" { return 5 }
+    if word=="whl" { return 6 }
+    if word=="ret" { return 7 }
+    if word=="true" { return 8 }
+    if word=="false" { return 9 }
+    if word=="use" { return 10 }
+    if word=="for" { return 11 }
+    if word=="brk" { return 12 }
+    if word=="cnt" { return 13 }
+    if word=="stc" { return 14 }
+    if word=="enm" { return 15 }
+    if word=="mtc" { return 16 }
+    if word=="typ" { return 17 }
+    if word=="in" { return 18 }
+    if word=="step" { return 19 }
+    if word=="as" { return 20 }
+    if word=="opt" { return 21 }
+    if word=="res" { return 22 }
+    if word=="bol" { return 23 }
+    if word=="chr" { return 24 }
+    if word=="byt" { return 25 }
+    if word=="v0d" { return 26 }
+    if word=="usize" { return 27 }
+    return 0
+}
+fn tk_keyword_count()->i32 { return 27 }
+fn tk_kw_known(word:str)->bool { return tk_kw_id(word)!=0 }
+
+fn tk_op_id(op:str)->i32 {
+    if op=="+" { return 1 }
+    if op=="-" { return 2 }
+    if op=="*" { return 3 }
+    if op=="/" { return 4 }
+    if op=="%" { return 5 }
+    if op=="==" { return 6 }
+    if op=="!=" { return 7 }
+    if op=="<" { return 8 }
+    if op=="<=" { return 9 }
+    if op==">" { return 10 }
+    if op==">=" { return 11 }
+    if op=="&&" { return 12 }
+    if op=="||" { return 13 }
+    if op=="!" { return 14 }
+    if op=="=" { return 15 }
+    if op=="->" { return 16 }
+    if op=="<<" { return 17 }
+    if op==">>" { return 18 }
+    if op=="&" { return 19 }
+    if op=="|" { return 20 }
+    if op=="^" { return 21 }
+    if op=="~" { return 22 }
+    if op=="+=" { return 23 }
+    if op=="-=" { return 24 }
+    if op=="*=" { return 25 }
+    if op=="/=" { return 26 }
+    if op=="%=" { return 27 }
+    if op==".." { return 28 }
+    if op=="..=" { return 29 }
+    if op=="=>" { return 30 }
+    return 0
+}
+fn tk_operator_count()->i32 { return 30 }
+
+fn tk_punc_id(p:str)->i32 {
+    if p=="(" { return 1 }
+    if p==")" { return 2 }
+    if p=="{" { return 3 }
+    if p=="}" { return 4 }
+    if p=="," { return 5 }
+    if p==":" { return 6 }
+    if p==";" { return 7 }
+    if p=="." { return 8 }
+    if p=="[" { return 9 }
+    if p=="]" { return 10 }
+    if p=="_" { return 11 }
+    return 0
+}
+fn tk_punctuation_count()->i32 { return 11 }
+fn tk_frontend_table_version()->i32 { return 2 }
+
+fn main()->i32 {
+    if tk_frontend_table_version()!=2 { out("FRONTEND TABLE VERSION FAIL"); return 1 }
+    if tk_keyword_count()!=27 { out("KEYWORD COUNT FAIL"); return 1 }
+    if tk_kw_id("fn")!=1 || tk_kw_id("let")!=2 || tk_kw_id("var")!=3 || tk_kw_id("if")!=4 { out("CORE KEYWORD IDS FAIL"); return 1 }
+    if tk_kw_id("els")!=5 || tk_kw_id("whl")!=6 || tk_kw_id("ret")!=7 { out("COMPACT FLOW KEYWORDS FAIL"); return 1 }
+    if tk_kw_id("for")!=11 || tk_kw_id("brk")!=12 || tk_kw_id("cnt")!=13 { out("LOOP KEYWORDS FAIL"); return 1 }
+    if tk_kw_id("stc")!=14 || tk_kw_id("enm")!=15 || tk_kw_id("mtc")!=16 || tk_kw_id("typ")!=17 { out("DECLARATION KEYWORDS FAIL"); return 1 }
+    if tk_kw_id("in")!=18 || tk_kw_id("step")!=19 || tk_kw_id("as")!=20 { out("GRAMMAR KEYWORDS FAIL"); return 1 }
+    if tk_kw_id("opt")!=21 || tk_kw_id("res")!=22 || tk_kw_id("bol")!=23 || tk_kw_id("chr")!=24 || tk_kw_id("byt")!=25 || tk_kw_id("v0d")!=26 || tk_kw_id("usize")!=27 { out("TYPE KEYWORDS FAIL"); return 1 }
+    if tk_kw_id("else")!=0 || tk_kw_id("while")!=0 || tk_kw_id("return")!=0 || tk_kw_id("struct")!=0 || tk_kw_id("enum")!=0 || tk_kw_id("match")!=0 { out("NONCANONICAL KEYWORD ACCEPTED"); return 1 }
+    if tk_kw_id("async")!=0 || tk_kw_id("plw")!=0 { out("UNKNOWN KEYWORD ACCEPTED"); return 1 }
+    if tk_operator_count()!=30 || tk_op_id("+")!=1 || tk_op_id("->")!=16 || tk_op_id("<<")!=17 || tk_op_id("~")!=22 { out("OPERATOR REGISTRY FAIL"); return 1 }
+    if tk_op_id("+=")!=23 || tk_op_id("%=")!=27 || tk_op_id("..")!=28 || tk_op_id("..=")!=29 || tk_op_id("=>")!=30 { out("COMPOUND/RANGE/MATCH OPERATORS FAIL"); return 1 }
+    if tk_punctuation_count()!=11 || tk_punc_id("(")!=1 || tk_punc_id("]")!=10 || tk_punc_id("_")!=11 { out("PUNCTUATION REGISTRY FAIL"); return 1 }
+    if tk_op_id("??")!=0 || tk_punc_id("?")!=0 { out("UNKNOWN LEXEME ACCEPTED"); return 1 }
+    out("Tk canonical front-end registry: PASS")
+    out("Keywords:",tk_keyword_count(),"Operators:",tk_operator_count(),"Punctuation:",tk_punctuation_count())
+    out("Stable operator IDs 1..22, extensions 23..30, punctuation IDs 1..10 plus wildcard 11: PASS")
+    return 0
+}

@@ -1,0 +1,182 @@
+#tk 0.9
+#mode app
+
+// Tk Calendar 0.1
+// Terminal calendar renderer using only the currently implemented Tk language.
+// Change VIEW_YEAR and VIEW_MONTH in main() to display another month.
+// In the current bootstrap, 0 marks an empty calendar cell.
+
+fn is_leap_year(year:i64)->bool {
+  if year%400==0 { return true }
+  if year%100==0 { return false }
+  return year%4==0
+}
+
+fn days_in_month(month:i64,year:i64)->i64 {
+  if month==1 { return 31 }
+  if month==2 {
+    if is_leap_year(year) { return 29 }
+    return 28
+  }
+  if month==3 { return 31 }
+  if month==4 { return 30 }
+  if month==5 { return 31 }
+  if month==6 { return 30 }
+  if month==7 { return 31 }
+  if month==8 { return 31 }
+  if month==9 { return 30 }
+  if month==10 { return 31 }
+  if month==11 { return 30 }
+  if month==12 { return 31 }
+  return 0
+}
+
+// Gregorian weekday: Sunday=0, Monday=1, ..., Saturday=6.
+fn weekday(year:i64,month:i64,day:i64)->i64 {
+  var y:i64=year
+  if month<3 { y=year-1 }
+  var offset:i64=0
+  if month==1 { offset=0 }
+  else {
+    if month==2 { offset=3 }
+    else {
+      if month==3 { offset=2 }
+      else {
+        if month==4 { offset=5 }
+        else {
+          if month==5 { offset=0 }
+          else {
+            if month==6 { offset=3 }
+            else {
+              if month==7 { offset=5 }
+              else {
+                if month==8 { offset=1 }
+                else {
+                  if month==9 { offset=4 }
+                  else {
+                    if month==10 { offset=6 }
+                    else {
+                      if month==11 { offset=2 }
+                      else { offset=4 }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  return (y+y/4-y/100+y/400+offset+day)%7
+}
+
+fn print_month_name(month:i64,year:i64) {
+  if month==1 { out("January",year) }
+  else {
+    if month==2 { out("February",year) }
+    else {
+      if month==3 { out("March",year) }
+      else {
+        if month==4 { out("April",year) }
+        else {
+          if month==5 { out("May",year) }
+          else {
+            if month==6 { out("June",year) }
+            else {
+              if month==7 { out("July",year) }
+              else {
+                if month==8 { out("August",year) }
+                else {
+                  if month==9 { out("September",year) }
+                  else {
+                    if month==10 { out("October",year) }
+                    else {
+                      if month==11 { out("November",year) }
+                      else { out("December",year) }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+fn calendar_tests()->bool {
+  if !is_leap_year(2024) { out("FAIL: 2024 must be leap"); return false }
+  if is_leap_year(2023) { out("FAIL: 2023 must not be leap"); return false }
+  if is_leap_year(1900) { out("FAIL: 1900 must not be leap"); return false }
+  if !is_leap_year(2000) { out("FAIL: 2000 must be leap"); return false }
+  if days_in_month(2,2024)!=29 { out("FAIL: February 2024"); return false }
+  if days_in_month(2,1900)!=28 { out("FAIL: February 1900"); return false }
+  if days_in_month(4,2026)!=30 { out("FAIL: April length"); return false }
+  if days_in_month(12,2026)!=31 { out("FAIL: December length"); return false }
+  if weekday(2000,1,1)!=6 { out("FAIL: 2000-01-01 weekday"); return false }
+  if weekday(2024,1,1)!=1 { out("FAIL: 2024-01-01 weekday"); return false }
+  if weekday(2026,12,1)!=2 { out("FAIL: 2026-12-01 weekday"); return false }
+  return true
+}
+
+fn render_month(month:i64,year:i64) {
+  let first:i64=weekday(year,month,1)
+  let total:i64=days_in_month(month,year)
+  var sun:i64=0
+  var mon:i64=0
+  var tue:i64=0
+  var wed:i64=0
+  var thu:i64=0
+  var fri:i64=0
+  var sat:i64=0
+  var day:i64=1
+  out("Sun Mon Tue Wed Thu Fri Sat")
+  while day<=total {
+    let col:i64=(first+day-1)%7
+    if col==0 { sun=day }
+    else {
+      if col==1 { mon=day }
+      else {
+        if col==2 { tue=day }
+        else {
+          if col==3 { wed=day }
+          else {
+            if col==4 { thu=day }
+            else {
+              if col==5 { fri=day }
+              else { sat=day }
+            }
+          }
+        }
+      }
+    }
+    if col==6 || day==total {
+      out(sun,mon,tue,wed,thu,fri,sat)
+      sun=0
+      mon=0
+      tue=0
+      wed=0
+      thu=0
+      fri=0
+      sat=0
+    }
+    day=day+1
+  }
+}
+
+fn main()->i32 {
+  let view_year:i64=2026
+  let view_month:i64=12
+  if !calendar_tests() {
+    out("Tk Calendar tests: FAIL")
+    return 1
+  }
+  out("Tk Calendar 0.1")
+  out("Date calculation tests: PASS")
+  print_month_name(view_month,view_year)
+  render_month(view_month,view_year)
+  out("Note: 0 marks an empty day cell.")
+  return 0
+}

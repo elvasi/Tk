@@ -1,0 +1,26 @@
+#tk 1.0
+#mode app
+// Loop control semantics model: active=0, break=1, continue=2, finished=3, invalid=-1.
+fn tk_loop_version()->i32 { return 1 }
+fn tk_loop_active(s:i32)->bool { return s==0 }
+fn tk_loop_break(s:i32)->i32 { if s!=0 { return -1 }; return 1 }
+fn tk_loop_continue(s:i32)->i32 { if s!=0 { return -1 }; return 2 }
+fn tk_loop_condition(s:i32,truth:bool)->i32 { if s!=0 { return -1 }; if truth { return 0 }; return 3 }
+fn tk_loop_backedge(s:i32)->i32 { if s==0 || s==2 { return 0 }; if s==1 || s==3 { return 3 }; return -1 }
+fn tk_loop_range_valid(start:i64,stop:i64,step:i64)->bool { if step==0 { return false }; if step>0 && start>stop { return true }; if step<0 && start<stop { return true }; return true }
+fn tk_loop_range_has(start:i64,stop:i64,step:i64,current:i64)->bool {
+ if step==0 { return false }
+ if step>0 { return current>=start && current<stop }
+ return current<=start && current>stop
+}
+fn main()->i32 {
+ if tk_loop_version()!=1 || !tk_loop_active(0) || tk_loop_active(1) { out("LOOP STATE FAIL"); return 1 }
+ if tk_loop_break(0)!=1 || tk_loop_continue(0)!=2 || tk_loop_break(1)!=-1 { out("LOOP CONTROL FAIL"); return 1 }
+ if tk_loop_condition(0,true)!=0 || tk_loop_condition(0,false)!=3 { out("LOOP CONDITION FAIL"); return 1 }
+ if tk_loop_backedge(2)!=0 || tk_loop_backedge(1)!=3 || tk_loop_backedge(3)!=3 { out("LOOP BACKEDGE FAIL"); return 1 }
+ if !tk_loop_range_valid(0,10,1) || tk_loop_range_valid(0,10,0) || !tk_loop_range_has(0,10,2,8) || tk_loop_range_has(0,10,2,10) || !tk_loop_range_has(10,0,-2,2) { out("LOOP RANGE FAIL"); return 1 }
+ out("Tk loop control semantics model: PASS")
+ out("Models for/range/break/continue transitions")
+ out("Parser and runtime integration: pending")
+ return 0
+}

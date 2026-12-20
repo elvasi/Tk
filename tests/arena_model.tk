@@ -1,0 +1,28 @@
+#tk 1.0
+#mode app
+// Bounded region/arena arithmetic model. Offsets are relative to one reserved region.
+fn tk_mem_version()->i32 { return 1 }
+fn tk_mem_align_up(offset:i64,align:i64)->i64 {
+ if offset<0 || align<=0 || align>4096 { return -1 }
+ let rem=offset%align
+ if rem==0 { return offset }
+ return offset+(align-rem)
+}
+fn tk_mem_alloc_end(offset:i64,size:i64,align:i64,capacity:i64)->i64 {
+ if size<0 || capacity<0 { return -1 }
+ let start=tk_mem_align_up(offset,align)
+ if start<0 || start>capacity || size>capacity-start { return -1 }
+ return start+size
+}
+fn tk_mem_can_reset(offset:i64,capacity:i64)->bool { return offset>=0 && offset<=capacity }
+fn tk_mem_used(offset:i64)->i64 { if offset<0 { return -1 }; return offset }
+fn tk_mem_remaining(offset:i64,capacity:i64)->i64 { if offset<0 || capacity<offset { return -1 }; return capacity-offset }
+fn main()->i32 {
+ if tk_mem_version()!=1 || tk_mem_align_up(0,8)!=0 || tk_mem_align_up(9,8)!=16 || tk_mem_align_up(16,16)!=16 { out("ARENA ALIGN FAIL"); return 1 }
+ if tk_mem_alloc_end(0,8,8,64)!=8 || tk_mem_alloc_end(9,8,8,64)!=24 || tk_mem_alloc_end(60,8,8,64)!=-1 { out("ARENA ALLOC FAIL"); return 1 }
+ if tk_mem_alloc_end(0,1,0,64)!=-1 || tk_mem_remaining(24,64)!=40 || !tk_mem_can_reset(64,64) || tk_mem_can_reset(65,64) { out("ARENA BOUNDS FAIL"); return 1 }
+ out("Tk region allocator arithmetic model: PASS")
+ out("Alignment and capacity checks verified")
+ out("Actual heap reservation and release: not implemented")
+ return 0
+}

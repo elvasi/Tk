@@ -1,0 +1,43 @@
+#tk 1.0
+#mode app
+// v0.9.28 canonical primitive type catalog for 64-bit targets.
+// IDs are frozen: 0 void, 1 bool, 2..5 unsigned, 6..9 signed,
+// 10..11 float, 12 usize. Sizes and alignments are bytes.
+fn tk_prim_count()->i32 { return 13 }
+fn tk_prim_valid(id:i32)->bool { return id>=0 && id<13 }
+fn tk_prim_size(id:i32)->i32 {
+ if id==0 { return 0 }
+ if id==1 || id==2 || id==6 { return 1 }
+ if id==3 || id==7 { return 2 }
+ if id==4 || id==8 || id==10 { return 4 }
+ if id==5 || id==9 || id==11 || id==12 { return 8 }
+ return -1
+}
+fn tk_prim_align(id:i32)->i32 { if !tk_prim_valid(id) { return -1 }; if id==0 { return 1 }; return tk_prim_size(id) }
+fn tk_prim_name_id(name:str)->i32 {
+ if name=="void" { return 0 }
+ if name=="bool" { return 1 }
+ if name=="u8" { return 2 }
+ if name=="u16" { return 3 }
+ if name=="u32" { return 4 }
+ if name=="u64" { return 5 }
+ if name=="i8" { return 6 }
+ if name=="i16" { return 7 }
+ if name=="i32" { return 8 }
+ if name=="i64" { return 9 }
+ if name=="f32" { return 10 }
+ if name=="f64" { return 11 }
+ if name=="usize" { return 12 }
+ return -1
+}
+fn main()->i32 {
+ if tk_prim_count()!=13 { out("PRIMITIVE COUNT FAIL"); return 1 }
+ if tk_prim_name_id("void")!=0 || tk_prim_name_id("bool")!=1 || tk_prim_name_id("u8")!=2 || tk_prim_name_id("u16")!=3 || tk_prim_name_id("u32")!=4 || tk_prim_name_id("u64")!=5 { out("UNSIGNED PRIMITIVE ID FAIL"); return 1 }
+ if tk_prim_name_id("i8")!=6 || tk_prim_name_id("i16")!=7 || tk_prim_name_id("i32")!=8 || tk_prim_name_id("i64")!=9 || tk_prim_name_id("f32")!=10 || tk_prim_name_id("f64")!=11 || tk_prim_name_id("usize")!=12 { out("SIGNED FLOAT PRIMITIVE ID FAIL"); return 1 }
+ if tk_prim_size(0)!=0 || tk_prim_size(1)!=1 || tk_prim_size(2)!=1 || tk_prim_size(3)!=2 || tk_prim_size(4)!=4 || tk_prim_size(5)!=8 { out("PRIMITIVE SIZE FAIL"); return 1 }
+ if tk_prim_size(6)!=1 || tk_prim_size(7)!=2 || tk_prim_size(8)!=4 || tk_prim_size(9)!=8 || tk_prim_size(10)!=4 || tk_prim_size(11)!=8 || tk_prim_size(12)!=8 { out("PRIMITIVE ABI SIZE FAIL"); return 1 }
+ if tk_prim_align(0)!=1 || tk_prim_align(12)!=8 || tk_prim_name_id("str")!=-1 || tk_prim_size(13)!=-1 { out("PRIMITIVE INVALID OR ZST FAIL"); return 1 }
+ out("Tk canonical primitive type catalog: PASS")
+ out("13 stable IDs; 64-bit LP64/LLP64 size and alignment rules: PASS")
+ return 0
+}

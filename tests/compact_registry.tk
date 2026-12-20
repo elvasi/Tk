@@ -1,0 +1,263 @@
+#tk 0.9
+#mode app
+
+// Compact registry regression tests. All lookup logic is written in Tk.
+
+fn cli_id(cmd:str)->i32 {
+    if cmd=="v" { return 1 }
+    if cmd=="h" { return 2 }
+    if cmd=="r" { return 3 }
+    if cmd=="b" { return 4 }
+    if cmd=="c" { return 5 }
+    if cmd=="t" { return 6 }
+    if cmd=="d" { return 7 }
+    if cmd=="f" { return 8 }
+    if cmd=="cl" { return 9 }
+    if cmd=="pf" { return 10 }
+    if cmd=="pk" { return 11 }
+    if cmd=="n" { return 12 }
+    if cmd=="ma" { return 13 }
+    if cmd=="mr" { return 14 }
+    if cmd=="up" { return 15 }
+    if cmd=="w" { return 16 }
+    if cmd=="wa" { return 17 }
+    if cmd=="ws" { return 18 }
+    if cmd=="wc" { return 19 }
+    if cmd=="a" { return 20 }
+    if cmd=="ts" { return 21 }
+    if cmd=="i" { return 22 }
+    if cmd=="doc" { return 23 }
+    return 0
+}
+
+fn vocab_id(word:str)->i32 {
+    if word=="fn" { return 1 }
+    if word=="let" { return 2 }
+    if word=="var" { return 3 }
+    if word=="if" { return 4 }
+    if word=="els" { return 5 }
+    if word=="whl" { return 6 }
+    if word=="for" { return 7 }
+    if word=="brk" { return 8 }
+    if word=="cnt" { return 9 }
+    if word=="ret" { return 10 }
+    if word=="use" { return 11 }
+    if word=="str" { return 12 }
+    if word=="bol" { return 13 }
+    if word=="i8" { return 14 }
+    if word=="i16" { return 15 }
+    if word=="i32" { return 16 }
+    if word=="i64" { return 17 }
+    if word=="u8" { return 18 }
+    if word=="u16" { return 19 }
+    if word=="u32" { return 20 }
+    if word=="u64" { return 21 }
+    if word=="f32" { return 22 }
+    if word=="f64" { return 23 }
+    if word=="chr" { return 24 }
+    if word=="byt" { return 25 }
+    if word=="v0d" { return 26 }
+    if word=="opt" { return 27 }
+    if word=="res" { return 28 }
+    if word=="out" { return 29 }
+    if word=="len" { return 30 }
+    if word=="cap" { return 31 }
+    if word=="push" { return 32 }
+    if word=="pop" { return 33 }
+    if word=="fs" { return 34 }
+    if word=="mem" { return 35 }
+    if word=="io" { return 36 }
+    if word=="net" { return 37 }
+    if word=="gpu" { return 38 }
+    if word=="cpu" { return 39 }
+    if word=="thd" { return 40 }
+    if word=="clk" { return 41 }
+    if word=="tm" { return 42 }
+    if word=="mey" { return 43 }
+    if word=="pw" { return 44 }
+    if word=="plw" { return 45 }
+    if word=="rd" { return 46 }
+    if word=="wr" { return 47 }
+    if word=="opn" { return 48 }
+    if word=="cls" { return 49 }
+    if word=="sav" { return 50 }
+    if word=="lod" { return 51 }
+    if word=="crt" { return 52 }
+    if word=="del" { return 53 }
+    if word=="cpy" { return 54 }
+    if word=="mov" { return 55 }
+    if word=="cmp" { return 56 }
+    if word=="cal" { return 57 }
+    if word=="cnv" { return 58 }
+    if word=="abs" { return 59 }
+    if word=="min" { return 60 }
+    if word=="max" { return 61 }
+    if word=="sgn" { return 62 }
+    if word=="sqt" { return 63 }
+    if word=="pow" { return 64 }
+    if word=="prm" { return 65 }
+    if word=="log" { return 66 }
+    if word=="sin" { return 67 }
+    if word=="cos" { return 68 }
+    if word=="tan" { return 69 }
+    if word=="rnd" { return 70 }
+    if word=="seed" { return 71 }
+    if word=="enc" { return 72 }
+    if word=="dec" { return 73 }
+    if word=="hsh" { return 74 }
+    if word=="sig" { return 75 }
+    if word=="key" { return 76 }
+    if word=="buf" { return 77 }
+    if word=="ptr" { return 78 }
+    if word=="ref" { return 79 }
+    if word=="alc" { return 80 }
+    if word=="fre" { return 81 }
+    if word=="mtx" { return 82 }
+    if word=="atm" { return 83 }
+    if word=="chn" { return 84 }
+    if word=="ays" { return 85 }
+    if word=="awt" { return 86 }
+    if word=="err" { return 87 }
+    if word=="try" { return 88 }
+    if word=="ok" { return 89 }
+    if word=="bad" { return 90 }
+    if word=="ui" { return 91 }
+    if word=="wnd" { return 92 }
+    if word=="btn" { return 93 }
+    if word=="inp" { return 94 }
+    if word=="lbl" { return 95 }
+    if word=="ev" { return 96 }
+    if word=="clke" { return 97 }
+    return 0
+}
+
+fn main()->i32 {
+    if cli_id("v")!=1 { out("FAIL CLI v"); return 1 }
+    if cli_id("h")!=2 { out("FAIL CLI h"); return 1 }
+    if cli_id("r")!=3 { out("FAIL CLI r"); return 1 }
+    if cli_id("b")!=4 { out("FAIL CLI b"); return 1 }
+    if cli_id("c")!=5 { out("FAIL CLI c"); return 1 }
+    if cli_id("t")!=6 { out("FAIL CLI t"); return 1 }
+    if cli_id("d")!=7 { out("FAIL CLI d"); return 1 }
+    if cli_id("f")!=8 { out("FAIL CLI f"); return 1 }
+    if cli_id("cl")!=9 { out("FAIL CLI cl"); return 1 }
+    if cli_id("pf")!=10 { out("FAIL CLI pf"); return 1 }
+    if cli_id("pk")!=11 { out("FAIL CLI pk"); return 1 }
+    if cli_id("n")!=12 { out("FAIL CLI n"); return 1 }
+    if cli_id("ma")!=13 { out("FAIL CLI ma"); return 1 }
+    if cli_id("mr")!=14 { out("FAIL CLI mr"); return 1 }
+    if cli_id("up")!=15 { out("FAIL CLI up"); return 1 }
+    if cli_id("w")!=16 { out("FAIL CLI w"); return 1 }
+    if cli_id("wa")!=17 { out("FAIL CLI wa"); return 1 }
+    if cli_id("ws")!=18 { out("FAIL CLI ws"); return 1 }
+    if cli_id("wc")!=19 { out("FAIL CLI wc"); return 1 }
+    if cli_id("a")!=20 { out("FAIL CLI a"); return 1 }
+    if cli_id("ts")!=21 { out("FAIL CLI ts"); return 1 }
+    if cli_id("i")!=22 { out("FAIL CLI i"); return 1 }
+    if cli_id("doc")!=23 { out("FAIL CLI doc"); return 1 }
+    if vocab_id("fn")!=1 { out("FAIL WORD fn"); return 1 }
+    if vocab_id("let")!=2 { out("FAIL WORD let"); return 1 }
+    if vocab_id("var")!=3 { out("FAIL WORD var"); return 1 }
+    if vocab_id("if")!=4 { out("FAIL WORD if"); return 1 }
+    if vocab_id("els")!=5 { out("FAIL WORD els"); return 1 }
+    if vocab_id("whl")!=6 { out("FAIL WORD whl"); return 1 }
+    if vocab_id("for")!=7 { out("FAIL WORD for"); return 1 }
+    if vocab_id("brk")!=8 { out("FAIL WORD brk"); return 1 }
+    if vocab_id("cnt")!=9 { out("FAIL WORD cnt"); return 1 }
+    if vocab_id("ret")!=10 { out("FAIL WORD ret"); return 1 }
+    if vocab_id("use")!=11 { out("FAIL WORD use"); return 1 }
+    if vocab_id("str")!=12 { out("FAIL WORD str"); return 1 }
+    if vocab_id("bol")!=13 { out("FAIL WORD bol"); return 1 }
+    if vocab_id("i8")!=14 { out("FAIL WORD i8"); return 1 }
+    if vocab_id("i16")!=15 { out("FAIL WORD i16"); return 1 }
+    if vocab_id("i32")!=16 { out("FAIL WORD i32"); return 1 }
+    if vocab_id("i64")!=17 { out("FAIL WORD i64"); return 1 }
+    if vocab_id("u8")!=18 { out("FAIL WORD u8"); return 1 }
+    if vocab_id("u16")!=19 { out("FAIL WORD u16"); return 1 }
+    if vocab_id("u32")!=20 { out("FAIL WORD u32"); return 1 }
+    if vocab_id("u64")!=21 { out("FAIL WORD u64"); return 1 }
+    if vocab_id("f32")!=22 { out("FAIL WORD f32"); return 1 }
+    if vocab_id("f64")!=23 { out("FAIL WORD f64"); return 1 }
+    if vocab_id("chr")!=24 { out("FAIL WORD chr"); return 1 }
+    if vocab_id("byt")!=25 { out("FAIL WORD byt"); return 1 }
+    if vocab_id("v0d")!=26 { out("FAIL WORD v0d"); return 1 }
+    if vocab_id("opt")!=27 { out("FAIL WORD opt"); return 1 }
+    if vocab_id("res")!=28 { out("FAIL WORD res"); return 1 }
+    if vocab_id("out")!=29 { out("FAIL WORD out"); return 1 }
+    if vocab_id("len")!=30 { out("FAIL WORD len"); return 1 }
+    if vocab_id("cap")!=31 { out("FAIL WORD cap"); return 1 }
+    if vocab_id("push")!=32 { out("FAIL WORD push"); return 1 }
+    if vocab_id("pop")!=33 { out("FAIL WORD pop"); return 1 }
+    if vocab_id("fs")!=34 { out("FAIL WORD fs"); return 1 }
+    if vocab_id("mem")!=35 { out("FAIL WORD mem"); return 1 }
+    if vocab_id("io")!=36 { out("FAIL WORD io"); return 1 }
+    if vocab_id("net")!=37 { out("FAIL WORD net"); return 1 }
+    if vocab_id("gpu")!=38 { out("FAIL WORD gpu"); return 1 }
+    if vocab_id("cpu")!=39 { out("FAIL WORD cpu"); return 1 }
+    if vocab_id("thd")!=40 { out("FAIL WORD thd"); return 1 }
+    if vocab_id("clk")!=41 { out("FAIL WORD clk"); return 1 }
+    if vocab_id("tm")!=42 { out("FAIL WORD tm"); return 1 }
+    if vocab_id("mey")!=43 { out("FAIL WORD mey"); return 1 }
+    if vocab_id("pw")!=44 { out("FAIL WORD pw"); return 1 }
+    if vocab_id("plw")!=45 { out("FAIL WORD plw"); return 1 }
+    if vocab_id("rd")!=46 { out("FAIL WORD rd"); return 1 }
+    if vocab_id("wr")!=47 { out("FAIL WORD wr"); return 1 }
+    if vocab_id("opn")!=48 { out("FAIL WORD opn"); return 1 }
+    if vocab_id("cls")!=49 { out("FAIL WORD cls"); return 1 }
+    if vocab_id("sav")!=50 { out("FAIL WORD sav"); return 1 }
+    if vocab_id("lod")!=51 { out("FAIL WORD lod"); return 1 }
+    if vocab_id("crt")!=52 { out("FAIL WORD crt"); return 1 }
+    if vocab_id("del")!=53 { out("FAIL WORD del"); return 1 }
+    if vocab_id("cpy")!=54 { out("FAIL WORD cpy"); return 1 }
+    if vocab_id("mov")!=55 { out("FAIL WORD mov"); return 1 }
+    if vocab_id("cmp")!=56 { out("FAIL WORD cmp"); return 1 }
+    if vocab_id("cal")!=57 { out("FAIL WORD cal"); return 1 }
+    if vocab_id("cnv")!=58 { out("FAIL WORD cnv"); return 1 }
+    if vocab_id("abs")!=59 { out("FAIL WORD abs"); return 1 }
+    if vocab_id("min")!=60 { out("FAIL WORD min"); return 1 }
+    if vocab_id("max")!=61 { out("FAIL WORD max"); return 1 }
+    if vocab_id("sgn")!=62 { out("FAIL WORD sgn"); return 1 }
+    if vocab_id("sqt")!=63 { out("FAIL WORD sqt"); return 1 }
+    if vocab_id("pow")!=64 { out("FAIL WORD pow"); return 1 }
+    if vocab_id("prm")!=65 { out("FAIL WORD prm"); return 1 }
+    if vocab_id("log")!=66 { out("FAIL WORD log"); return 1 }
+    if vocab_id("sin")!=67 { out("FAIL WORD sin"); return 1 }
+    if vocab_id("cos")!=68 { out("FAIL WORD cos"); return 1 }
+    if vocab_id("tan")!=69 { out("FAIL WORD tan"); return 1 }
+    if vocab_id("rnd")!=70 { out("FAIL WORD rnd"); return 1 }
+    if vocab_id("seed")!=71 { out("FAIL WORD seed"); return 1 }
+    if vocab_id("enc")!=72 { out("FAIL WORD enc"); return 1 }
+    if vocab_id("dec")!=73 { out("FAIL WORD dec"); return 1 }
+    if vocab_id("hsh")!=74 { out("FAIL WORD hsh"); return 1 }
+    if vocab_id("sig")!=75 { out("FAIL WORD sig"); return 1 }
+    if vocab_id("key")!=76 { out("FAIL WORD key"); return 1 }
+    if vocab_id("buf")!=77 { out("FAIL WORD buf"); return 1 }
+    if vocab_id("ptr")!=78 { out("FAIL WORD ptr"); return 1 }
+    if vocab_id("ref")!=79 { out("FAIL WORD ref"); return 1 }
+    if vocab_id("alc")!=80 { out("FAIL WORD alc"); return 1 }
+    if vocab_id("fre")!=81 { out("FAIL WORD fre"); return 1 }
+    if vocab_id("mtx")!=82 { out("FAIL WORD mtx"); return 1 }
+    if vocab_id("atm")!=83 { out("FAIL WORD atm"); return 1 }
+    if vocab_id("chn")!=84 { out("FAIL WORD chn"); return 1 }
+    if vocab_id("ays")!=85 { out("FAIL WORD ays"); return 1 }
+    if vocab_id("awt")!=86 { out("FAIL WORD awt"); return 1 }
+    if vocab_id("err")!=87 { out("FAIL WORD err"); return 1 }
+    if vocab_id("try")!=88 { out("FAIL WORD try"); return 1 }
+    if vocab_id("ok")!=89 { out("FAIL WORD ok"); return 1 }
+    if vocab_id("bad")!=90 { out("FAIL WORD bad"); return 1 }
+    if vocab_id("ui")!=91 { out("FAIL WORD ui"); return 1 }
+    if vocab_id("wnd")!=92 { out("FAIL WORD wnd"); return 1 }
+    if vocab_id("btn")!=93 { out("FAIL WORD btn"); return 1 }
+    if vocab_id("inp")!=94 { out("FAIL WORD inp"); return 1 }
+    if vocab_id("lbl")!=95 { out("FAIL WORD lbl"); return 1 }
+    if vocab_id("ev")!=96 { out("FAIL WORD ev"); return 1 }
+    if vocab_id("clke")!=97 { out("FAIL WORD clke"); return 1 }
+    if cli_id("unknown")!=0 { out("FAIL unknown CLI"); return 1 }
+    if vocab_id("unknown")!=0 { out("FAIL unknown word"); return 1 }
+    if cli_id("pw")!=0 { out("FAIL CLI/vocabulary separation"); return 1 }
+    if vocab_id("r")!=0 { out("FAIL vocabulary/CLI separation"); return 1 }
+    out("Tk compact registry: PASS")
+    out("Checked CLI entries:",23)
+    out("Checked vocabulary entries:",97)
+    return 0
+}

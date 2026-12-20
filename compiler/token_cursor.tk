@@ -1,0 +1,22 @@
+#tk 1.0
+#mode app
+// Logical cursor over a future token sequence; no token array is allocated.
+fn tk_cursor_version()->i32 { return 1 }
+fn tk_cursor_valid(index:i32,count:i32)->bool { if count<0 || index<0 || index>count { return false }; return true }
+fn tk_cursor_eof(index:i32,count:i32)->bool { if !tk_cursor_valid(index,count) { return false }; return index==count }
+fn tk_cursor_peek(index:i32,count:i32)->i32 { if !tk_cursor_valid(index,count) || index==count { return -1 }; return index }
+fn tk_cursor_advance(index:i32,count:i32)->i32 { if !tk_cursor_valid(index,count) || index==count { return -1 }; return index+1 }
+fn tk_cursor_rewind(index:i32,count:i32)->i32 { if !tk_cursor_valid(index,count) || index==0 { return -1 }; return index-1 }
+fn tk_cursor_distance(start:i32,finish:i32,count:i32)->i32 { if !tk_cursor_valid(start,count) || !tk_cursor_valid(finish,count) || finish<start { return -1 }; return finish-start }
+fn tk_cursor_skip(index:i32,amount:i32,count:i32)->i32 { if !tk_cursor_valid(index,count) || amount<0 || amount>count-index { return -1 }; return index+amount }
+fn main()->i32 {
+ if tk_cursor_version()!=1 { out("CURSOR VERSION FAIL"); return 1 }
+ if !tk_cursor_valid(0,5) || !tk_cursor_valid(5,5) || tk_cursor_valid(6,5) || tk_cursor_valid(-1,5) { out("CURSOR BOUNDS FAIL"); return 1 }
+ if tk_cursor_peek(0,5)!=0 || tk_cursor_peek(4,5)!=4 || tk_cursor_peek(5,5)!=-1 { out("CURSOR PEEK FAIL"); return 1 }
+ if tk_cursor_advance(0,5)!=1 || tk_cursor_advance(4,5)!=5 || tk_cursor_advance(5,5)!=-1 { out("CURSOR ADVANCE FAIL"); return 1 }
+ if tk_cursor_rewind(0,5)!=-1 || tk_cursor_rewind(5,5)!=4 { out("CURSOR REWIND FAIL"); return 1 }
+ if !tk_cursor_eof(5,5) || tk_cursor_eof(4,5) || tk_cursor_eof(6,5) { out("CURSOR EOF FAIL"); return 1 }
+ if tk_cursor_distance(1,4,5)!=3 || tk_cursor_distance(4,1,5)!=-1 { out("CURSOR DISTANCE FAIL"); return 1 }
+ if tk_cursor_skip(1,3,5)!=4 || tk_cursor_skip(4,2,5)!=-1 || tk_cursor_skip(1,-1,5)!=-1 { out("CURSOR SKIP FAIL"); return 1 }
+ out("Tk token cursor model: PASS"); out("Zero-based cursor; EOF at token_count"); out("Token array access: awaiting dynamic token storage"); return 0
+}

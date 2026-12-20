@@ -1,0 +1,184 @@
+#tk 0.9
+#mode app
+
+// Integer geometry primitives for UI layout, graphics and 2D applications.
+// Rectangles use half-open bounds: [x, x+w) x [y, y+h).
+//
+// Safety contract: every input coordinate, dimension, ratio, interpolation
+// value and grid component must be within [-1_000_000_000, 1_000_000_000].
+// This keeps the intermediate additions and multiplications in i64 range.
+// Functions that return an integer use -1 for invalid/out-of-contract input,
+// except area functions, where negative dimensions still produce zero.
+
+fn geom_valid(v:i64)->bool {
+    return v>=-1000000000 && v<=1000000000
+}
+
+fn geom_rect_right(x:i64,w:i64)->i64 {
+    if !geom_valid(x) { return -1 }
+    if !geom_valid(w) { return -1 }
+    if w<0 { return -1 }
+    return x+w
+}
+
+fn geom_rect_bottom(y:i64,h:i64)->i64 {
+    if !geom_valid(y) { return -1 }
+    if !geom_valid(h) { return -1 }
+    if h<0 { return -1 }
+    return y+h
+}
+
+fn geom_rect_area(w:i64,h:i64)->i64 {
+    if w<=0 { return 0 }
+    if h<=0 { return 0 }
+    if !geom_valid(w) { return -1 }
+    if !geom_valid(h) { return -1 }
+    return w*h
+}
+
+fn geom_rect_has(x:i64,y:i64,w:i64,h:i64,px:i64,py:i64)->bool {
+    if !geom_valid(x) { return false }
+    if !geom_valid(y) { return false }
+    if !geom_valid(w) { return false }
+    if !geom_valid(h) { return false }
+    if !geom_valid(px) { return false }
+    if !geom_valid(py) { return false }
+    if w<=0 { return false }
+    if h<=0 { return false }
+    if px<x { return false }
+    if py<y { return false }
+    if px>=x+w { return false }
+    if py>=y+h { return false }
+    return true
+}
+
+fn geom_rect_hits(ax:i64,ay:i64,aw:i64,ah:i64,bx:i64,by:i64,bw:i64,bh:i64)->bool {
+    if !geom_valid(ax) { return false }
+    if !geom_valid(ay) { return false }
+    if !geom_valid(aw) { return false }
+    if !geom_valid(ah) { return false }
+    if !geom_valid(bx) { return false }
+    if !geom_valid(by) { return false }
+    if !geom_valid(bw) { return false }
+    if !geom_valid(bh) { return false }
+    if aw<=0 { return false }
+    if ah<=0 { return false }
+    if bw<=0 { return false }
+    if bh<=0 { return false }
+    if ax>=bx+bw { return false }
+    if bx>=ax+aw { return false }
+    if ay>=by+bh { return false }
+    if by>=ay+ah { return false }
+    return true
+}
+
+fn geom_rect_intersection_width(ax:i64,aw:i64,bx:i64,bw:i64)->i64 {
+    if !geom_valid(ax) { return -1 }
+    if !geom_valid(aw) { return -1 }
+    if !geom_valid(bx) { return -1 }
+    if !geom_valid(bw) { return -1 }
+    if aw<=0 { return 0 }
+    if bw<=0 { return 0 }
+    let ar:i64=ax+aw
+    let br:i64=bx+bw
+    var left:i64=ax
+    var right:i64=ar
+    if bx>left { left=bx }
+    if br<right { right=br }
+    if right<=left { return 0 }
+    return right-left
+}
+
+fn geom_rect_intersection_height(ay:i64,ah:i64,by:i64,bh:i64)->i64 {
+    if !geom_valid(ay) { return -1 }
+    if !geom_valid(ah) { return -1 }
+    if !geom_valid(by) { return -1 }
+    if !geom_valid(bh) { return -1 }
+    if ah<=0 { return 0 }
+    if bh<=0 { return 0 }
+    let ab:i64=ay+ah
+    let bb:i64=by+bh
+    var top:i64=ay
+    var bottom:i64=ab
+    if by>top { top=by }
+    if bb<bottom { bottom=bb }
+    if bottom<=top { return 0 }
+    return bottom-top
+}
+
+fn geom_rect_intersection_area(ax:i64,ay:i64,aw:i64,ah:i64,bx:i64,by:i64,bw:i64,bh:i64)->i64 {
+    let iw:i64=geom_rect_intersection_width(ax,aw,bx,bw)
+    let ih:i64=geom_rect_intersection_height(ay,ah,by,bh)
+    if iw<0 { return -1 }
+    if ih<0 { return -1 }
+    return iw*ih
+}
+
+fn geom_lerp_i64(a:i64,b:i64,t:i64,scale:i64)->i64 {
+    if !geom_valid(a) { return -1 }
+    if !geom_valid(b) { return -1 }
+    if !geom_valid(t) { return -1 }
+    if !geom_valid(scale) { return -1 }
+    if scale<=0 { return a }
+    if t<=0 { return a }
+    if t>=scale { return b }
+    return a+((b-a)*t)/scale
+}
+
+fn geom_grid_pos(origin:i64,index:i64,cell:i64,gap:i64)->i64 {
+    if !geom_valid(origin) { return -1 }
+    if !geom_valid(index) { return -1 }
+    if !geom_valid(cell) { return -1 }
+    if !geom_valid(gap) { return -1 }
+    return origin+index*(cell+gap)
+}
+
+fn geom_aspect_height(width:i64,ratio_num:i64,ratio_den:i64)->i64 {
+    if !geom_valid(width) { return -1 }
+    if !geom_valid(ratio_num) { return -1 }
+    if !geom_valid(ratio_den) { return -1 }
+    if ratio_num<=0 { return 0 }
+    if ratio_den<=0 { return 0 }
+    return (width*ratio_den)/ratio_num
+}
+
+fn geom_aspect_width(height:i64,ratio_num:i64,ratio_den:i64)->i64 {
+    if !geom_valid(height) { return -1 }
+    if !geom_valid(ratio_num) { return -1 }
+    if !geom_valid(ratio_den) { return -1 }
+    if ratio_num<=0 { return 0 }
+    if ratio_den<=0 { return 0 }
+    return (height*ratio_num)/ratio_den
+}
+
+fn main()->i32 {
+    if !geom_valid(1000000000) { out("FAIL valid upper bound"); return 1 }
+    if !geom_valid(0-1000000000) { out("FAIL valid lower bound"); return 1 }
+    if geom_valid(1000000001) { out("FAIL reject upper overflow input"); return 1 }
+    if geom_rect_right(10,20)!=30 { out("FAIL rect right"); return 1 }
+    if geom_rect_right(1000000001,1)!=-1 { out("FAIL rect right invalid"); return 1 }
+    if geom_rect_bottom(5,8)!=13 { out("FAIL rect bottom"); return 1 }
+    if geom_rect_area(20,10)!=200 { out("FAIL area"); return 1 }
+    if geom_rect_area(-2,10)!=0 { out("FAIL negative area"); return 1 }
+    if geom_rect_area(1000000000,1000000000)!=1000000000000000000 { out("FAIL large safe area"); return 1 }
+    if geom_rect_area(1000000001,2)!=-1 { out("FAIL reject oversized area"); return 1 }
+    if !geom_rect_has(10,10,20,20,10,10) { out("FAIL contains origin"); return 1 }
+    if geom_rect_has(10,10,20,20,30,20) { out("FAIL half open edge"); return 1 }
+    if geom_rect_has(1000000001,0,10,10,0,0) { out("FAIL invalid point rectangle"); return 1 }
+    if !geom_rect_hits(0,0,10,10,9,9,10,10) { out("FAIL overlap"); return 1 }
+    if geom_rect_hits(0,0,10,10,10,0,10,10) { out("FAIL touching edges"); return 1 }
+    if geom_rect_intersection_width(0,10,5,10)!=5 { out("FAIL intersection width"); return 1 }
+    if geom_rect_intersection_height(0,10,5,10)!=5 { out("FAIL intersection height"); return 1 }
+    if geom_rect_intersection_area(0,0,10,10,5,5,10,10)!=25 { out("FAIL intersection area"); return 1 }
+    if geom_rect_intersection_area(0,0,10,10,10,0,10,10)!=0 { out("FAIL no intersection area"); return 1 }
+    if geom_lerp_i64(0,100,5,10)!=50 { out("FAIL lerp"); return 1 }
+    if geom_lerp_i64(0-1000000000,1000000000,500000000,1000000000)!=0 { out("FAIL large lerp"); return 1 }
+    if geom_lerp_i64(1000000001,10,5,10)!=-1 { out("FAIL invalid lerp"); return 1 }
+    if geom_grid_pos(8,3,32,4)!=116 { out("FAIL grid"); return 1 }
+    if geom_grid_pos(1000000001,1,1,1)!=-1 { out("FAIL invalid grid"); return 1 }
+    if geom_aspect_height(1600,16,9)!=900 { out("FAIL aspect height"); return 1 }
+    if geom_aspect_width(900,16,9)!=1600 { out("FAIL aspect width"); return 1 }
+    if geom_aspect_height(1000000001,16,9)!=-1 { out("FAIL invalid aspect"); return 1 }
+    out("Tk geometry library v0.9.3: PASS")
+    return 0
+}

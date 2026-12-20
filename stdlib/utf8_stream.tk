@@ -1,0 +1,99 @@
+#tk 1.0
+#mode app
+// Tk v0.9.81-v0.9.85: incremental UTF-8 scalar validator.
+// State is a compact integer: codepoint*20 + remaining*5 + first-continuation mode.
+// Modes: 0=normal, 1=E0 lower bound A0, 2=ED upper bound 9F,
+// 3=F0 lower bound 90, 4=F4 upper bound 8F.
+// This consumes caller-provided bytes; it does not read files or store buffers.
+fn tk_utf8_state_make(cp:i32,remaining:i32,mode:i32)->i32 {
+    return cp*20+remaining*5+mode
+}
+fn tk_utf8_state_cp(state:i32)->i32 { return state/20 }
+fn tk_utf8_state_remaining(state:i32)->i32 { return (state%20)/5 }
+fn tk_utf8_state_mode(state:i32)->i32 { return state%5 }
+fn tk_utf8_feed(state:i32,b:i32)->i32 {
+    if state<0 || b<0 || b>255 { return -1 }
+    let rem:i32=tk_utf8_state_remaining(state)
+    let mode:i32=tk_utf8_state_mode(state)
+    let cp:i32=tk_utf8_state_cp(state)
+    if rem==0 {
+        if b<=127 { return tk_utf8_state_make(b,0,0) }
+        if b>=194 && b<=223 { return tk_utf8_state_make(b-192,1,0) }
+        if b==224 { return tk_utf8_state_make(0,2,1) }
+        if b>=225 && b<=236 { return tk_utf8_state_make(b-224,2,0) }
+        if b==237 { return tk_utf8_state_make(13,2,2) }
+        if b>=238 && b<=239 { return tk_utf8_state_make(b-224,2,0) }
+        if b==240 { return tk_utf8_state_make(0,3,3) }
+        if b>=241 && b<=243 { return tk_utf8_state_make(b-240,3,0) }
+        if b==244 { return tk_utf8_state_make(4,3,4) }
+        return -1
+    }
+    if b<128 || b>191 { return -1 }
+    if mode==1 && b<160 { return -1 }
+    if mode==2 && b>159 { return -1 }
+    if mode==3 && b<144 { return -1 }
+    if mode==4 && b>143 { return -1 }
+    let next_cp:i32=cp*64+(b-128)
+    let next_rem:i32=rem-1
+    if next_rem==0 {
+        if next_cp<128 || (next_cp>=55296 && next_cp<=57343) || next_cp>1114111 { return -1 }
+    }
+    return tk_utf8_state_make(next_cp,next_rem,0)
+}
+fn tk_utf8_reset()->i32 { return 0 }
+fn tk_utf8_failed(state:i32)->bool { return state<0 }
+
+fn tk_utf8_finish(state:i32)->bool {
+    if state<0 { return false }
+    return tk_utf8_state_remaining(state)==0
+}
+fn tk_utf8_scalar(state:i32)->i32 {
+    if !tk_utf8_finish(state) { return -1 }
+    return tk_utf8_state_cp(state)
+}
+fn main()->i32 {
+    var s:i32=0
+    s=tk_utf8_feed(s,65)
+    if s!=1300 || !tk_utf8_finish(s) || tk_utf8_scalar(s)!=65 { out("UTF8 ASCII FAIL"); return 1 }
+    s=tk_utf8_feed(0,194); s=tk_utf8_feed(s,162)
+    if s<0 || !tk_utf8_finish(s) || tk_utf8_scalar(s)!=162 { out("UTF8 TWO BYTE FAIL"); return 1 }
+    s=tk_utf8_feed(0,226); s=tk_utf8_feed(s,130); s=tk_utf8_feed(s,172)
+    if s<0 || !tk_utf8_finish(s) || tk_utf8_scalar(s)!=8364 { out("UTF8 THREE BYTE FAIL"); return 1 }
+    s=tk_utf8_feed(0,240); s=tk_utf8_feed(s,159); s=tk_utf8_feed(s,146); s=tk_utf8_feed(s,169)
+    if s<0 || !tk_utf8_finish(s) || tk_utf8_scalar(s)!=128169 { out("UTF8 FOUR BYTE FAIL"); return 1 }
+    if tk_utf8_feed(0,128)!=-1 || tk_utf8_feed(0,192)!=-1 || tk_utf8_feed(0,245)!=-1 { out("UTF8 INVALID LEAD FAIL"); return 1 }
+    s=tk_utf8_feed(0,224)
+    if tk_utf8_feed(s,159)!=-1 { out("UTF8 OVERLONG FAIL"); return 1 }
+    s=tk_utf8_feed(0,237)
+    if tk_utf8_feed(s,160)!=-1 { out("UTF8 SURROGATE FAIL"); return 1 }
+    s=tk_utf8_feed(0,240)
+    if tk_utf8_feed(s,143)!=-1 { out("UTF8 OVERLONG FOUR FAIL"); return 1 }
+    s=tk_utf8_feed(0,244)
+    if tk_utf8_feed(s,144)!=-1 { out("UTF8 ABOVE MAX FAIL"); return 1 }
+    s=tk_utf8_feed(0,226)
+    if tk_utf8_finish(s) || tk_utf8_scalar(s)!=-1 { out("UTF8 TRUNCATED FAIL"); return 1 }
+    if tk_utf8_feed(s,65)!=-1 || tk_utf8_feed(0,256)!=-1 { out("UTF8 ERROR PROPAGATION FAIL"); return 1 }
+    // Boundary scalar tests: first/last values of each encoded width.
+    s=tk_utf8_feed(0,194); s=tk_utf8_feed(s,129)
+    if tk_utf8_scalar(s)!=129 { out("UTF8 MIN TWO BYTE FAIL"); return 1 }
+    s=tk_utf8_feed(0,223); s=tk_utf8_feed(s,191)
+    if tk_utf8_scalar(s)!=2047 { out("UTF8 MAX TWO BYTE FAIL"); return 1 }
+    s=tk_utf8_feed(0,224); s=tk_utf8_feed(s,160); s=tk_utf8_feed(s,128)
+    if tk_utf8_scalar(s)!=2048 { out("UTF8 MIN THREE BYTE FAIL"); return 1 }
+    s=tk_utf8_feed(0,239); s=tk_utf8_feed(s,191); s=tk_utf8_feed(s,191)
+    if tk_utf8_scalar(s)!=65535 { out("UTF8 MAX THREE BYTE FAIL"); return 1 }
+    s=tk_utf8_feed(0,240); s=tk_utf8_feed(s,144); s=tk_utf8_feed(s,128); s=tk_utf8_feed(s,128)
+    if tk_utf8_scalar(s)!=65536 { out("UTF8 MIN FOUR BYTE FAIL"); return 1 }
+    s=tk_utf8_feed(0,244); s=tk_utf8_feed(s,143); s=tk_utf8_feed(s,191); s=tk_utf8_feed(s,191)
+    if tk_utf8_scalar(s)!=1114111 { out("UTF8 MAX SCALAR FAIL"); return 1 }
+    if !tk_utf8_failed(tk_utf8_feed(0,255)) { out("UTF8 FAILED STATE FAIL"); return 1 }
+    s=tk_utf8_reset()
+    if s!=0 || tk_utf8_scalar(s)!=0 { out("UTF8 RESET FAIL"); return 1 }
+    out("Tk incremental UTF-8 validator: PASS")
+    out("ASCII and 2/3/4-byte scalar decoding: PASS")
+    out("Rejects invalid leads, overlong forms, surrogates, out-of-range and truncated sequences: PASS")
+    out("Unicode scalar boundary coverage: PASS")
+    out("Explicit decoder reset and failure-state queries: PASS")
+    out("Limit: caller supplies bytes; no file reader or byte buffer yet")
+    return 0
+}

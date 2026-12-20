@@ -1,0 +1,23 @@
+#tk 1.0
+#mode app
+// Scalar parser state model. It does not allocate a parser stack or consume tokens.
+fn tk_pstate_version()->i32 { return 1 }
+fn tk_pstate_valid(phase:i32,depth:i32,min_prec:i32,errors:i32)->bool { if phase<0 || phase>4 || depth<0 || depth>64 || min_prec<0 || min_prec>12 || errors<0 { return false }; if phase==3 && depth!=0 { return false }; return true }
+fn tk_pstate_push(depth:i32)->i32 { if depth<0 || depth>=64 { return -1 }; return depth+1 }
+fn tk_pstate_pop(depth:i32)->i32 { if depth<=0 || depth>64 { return -1 }; return depth-1 }
+fn tk_pstate_begin_prefix(phase:i32)->i32 { if phase!=0 { return -1 }; return 1 }
+fn tk_pstate_begin_infix(phase:i32)->i32 { if phase!=1 && phase!=2 { return -1 }; return 2 }
+fn tk_pstate_finish(phase:i32,depth:i32)->i32 { if (phase!=1 && phase!=2) || depth!=0 { return -1 }; return 3 }
+fn tk_pstate_fail(errors:i32)->i32 { if errors<0 || errors>=2147483647 { return -1 }; return errors+1 }
+fn tk_pstate_recover(phase:i32)->i32 { if phase!=4 { return -1 }; return 0 }
+fn main()->i32 {
+ if tk_pstate_version()!=1 { out("PARSER STATE VERSION FAIL"); return 1 }
+ if !tk_pstate_valid(0,0,0,0) || !tk_pstate_valid(2,64,8,2) || tk_pstate_valid(5,0,0,0) || tk_pstate_valid(3,1,0,0) { out("PARSER STATE VALIDATION FAIL"); return 1 }
+ if tk_pstate_push(0)!=1 || tk_pstate_push(63)!=64 || tk_pstate_push(64)!=-1 { out("PARSER STACK PUSH FAIL"); return 1 }
+ if tk_pstate_pop(1)!=0 || tk_pstate_pop(0)!=-1 || tk_pstate_pop(65)!=-1 { out("PARSER STACK POP FAIL"); return 1 }
+ if tk_pstate_begin_prefix(0)!=1 || tk_pstate_begin_prefix(1)!=-1 { out("PARSER PREFIX TRANSITION FAIL"); return 1 }
+ if tk_pstate_begin_infix(1)!=2 || tk_pstate_begin_infix(2)!=2 || tk_pstate_begin_infix(0)!=-1 { out("PARSER INFIX TRANSITION FAIL"); return 1 }
+ if tk_pstate_finish(1,0)!=3 || tk_pstate_finish(2,1)!=-1 || tk_pstate_finish(0,0)!=-1 { out("PARSER FINISH TRANSITION FAIL"); return 1 }
+ if tk_pstate_fail(0)!=1 || tk_pstate_fail(-1)!=-1 || tk_pstate_recover(4)!=0 || tk_pstate_recover(2)!=-1 { out("PARSER ERROR STATE FAIL"); return 1 }
+ out("Tk parser state model: PASS"); out("Phases: idle/prefix/infix/done/error"); out("Maximum modeled nesting: 64"); out("Parser stack allocation: not yet available"); return 0
+}

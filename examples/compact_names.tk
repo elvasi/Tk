@@ -1,0 +1,14 @@
+#tk 0.7
+#mode app
+
+fn cal_pw(val:f64)->f64 {
+    return val*val
+}
+
+fn main()->i32 {
+    let tm:i32=10
+    let mey:i32=500
+    let pw:f64=cal_pw(5.0)
+    out("tm",tm,"mey",mey,"pw",pw)
+    return 0
+}

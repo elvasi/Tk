@@ -1,0 +1,296 @@
+#tk 0.9
+#mode app
+
+// Tk v0.9.9 incremental byte-stream lexer.
+// The caller supplies one byte at a time. This module does not read files
+// or allocate token arrays; those primitives are not yet available in Tk.
+// State IDs match lexer_core.tk. Token IDs match token_model.tk.
+
+fn tk_stream_class(b:i32)->i32 {
+    if b<0 || b>127 { return 0 }
+    if b>=65 && b<=90 { return 1 }
+    if b>=97 && b<=122 { return 1 }
+    if b==95 { return 1 }
+    if b>=48 && b<=57 { return 2 }
+    if b==32 || b==9 { return 3 }
+    if b==10 || b==13 { return 4 }
+    if b==34 { return 5 }
+    if b==92 { return 6 }
+    if b==47 { return 7 }
+    if b==42 { return 8 }
+    if b==46 { return 9 }
+    if b==43 || b==45 || b==61 || b==33 || b==60 || b==62 || b==38 || b==124 || b==37 || b==94 || b==126 { return 10 }
+    if b==40 || b==41 || b==123 || b==125 || b==44 || b==58 || b==59 || b==91 || b==93 { return 11 }
+    return 12
+}
+
+// Stable punctuation IDs: parens 1-2, braces 3-4, comma 5,
+// colon 6, semicolon 7, member dot 8, square brackets 9-10.
+fn tk_stream_punctuation_id(b:i32)->i32 {
+    if b==40 { return 1 }
+    if b==41 { return 2 }
+    if b==123 { return 3 }
+    if b==125 { return 4 }
+    if b==44 { return 5 }
+    if b==58 { return 6 }
+    if b==59 { return 7 }
+    if b==46 { return 8 }
+    if b==91 { return 9 }
+    if b==93 { return 10 }
+    return 0
+}
+
+fn tk_stream_step(s:i32,c:i32)->i32 {
+    if s==-1 { return -1 }
+    if s==0 {
+        if c==1 { return 1 }
+        if c==2 { return 2 }
+        if c==5 { return 4 }
+        if c==7 { return 7 }
+        if c==10 { return 10 }
+        return 0
+    }
+    if s==1 { if c==1 || c==2 { return 1 }; return 0 }
+    if s==2 { if c==2 { return 2 }; if c==9 { return 3 }; return 0 }
+    if s==3 { if c==2 { return 3 }; return 0 }
+    if s==4 { if c==5 { return 0 }; if c==6 { return 5 }; if c==4 { return -1 }; return 4 }
+    if s==5 { return 4 }
+    if s==6 { if c==4 { return 0 }; return 6 }
+    if s==7 { if c==7 { return 6 }; if c==8 { return 8 }; return 0 }
+    if s==8 { if c==8 { return 9 }; return 8 }
+    if s==9 { if c==7 { return 0 }; if c==8 { return 9 }; return 8 }
+    if s==10 { if c==10 { return 10 }; return 0 }
+    return -1
+}
+
+fn tk_stream_feed(s:i32,b:i32)->i32 {
+    return tk_stream_step(s,tk_stream_class(b))
+}
+
+// Token emitted by consuming b while in prior state s.
+// A zero result means no token is emitted on this byte.
+fn tk_stream_emit_kind(s:i32,b:i32,next:i32)->i32 {
+    let c:i32=tk_stream_class(b)
+    if s==0 && (c==11 || c==9) { return 7 }
+    if s==1 && next==0 { return 1 }
+    if s==2 && next==0 { return 2 }
+    if s==3 && next==0 { return 3 }
+    if s==4 && c==5 && next==0 { return 4 }
+    if s==7 && next==0 && c!=7 && c!=8 { return 6 }
+    if s==10 && next==0 { return 6 }
+    return 0
+}
+
+// True means the current byte must be processed again from idle after
+// emitting the previous token (for example the space after an identifier).
+fn tk_stream_reprocess(s:i32,b:i32,next:i32)->bool {
+    let c:i32=tk_stream_class(b)
+    if s==1 && next==0 { return true }
+    if s==2 && next==0 { return true }
+    if s==3 && next==0 { return true }
+    if s==10 && next==0 { return true }
+    if s==7 && next==0 && c!=7 && c!=8 { return true }
+    return false
+}
+
+fn tk_stream_is_token_state(s:i32)->bool {
+    if s==1 || s==2 || s==3 || s==4 || s==7 || s==10 { return true }
+    return false
+}
+
+fn tk_stream_is_comment_state(s:i32)->bool {
+    if s==6 || s==8 || s==9 { return true }
+    return false
+}
+
+fn tk_stream_eof_kind(s:i32)->i32 {
+    if s==1 { return 1 }
+    if s==2 { return 2 }
+    if s==3 { return 3 }
+    if s==7 || s==10 { return 6 }
+    if s==4 || s==5 || s==8 || s==9 { return 9 }
+    return 0
+}
+
+// EOF finalization: line comments may end cleanly; unfinished strings,
+// escapes, and block comments are invalid. -1 is an already-failed state.
+fn tk_stream_eof_error(s:i32)->bool {
+    if s==-1 || s==4 || s==5 || s==8 || s==9 { return true }
+    return false
+}
+
+// Source cursor. CRLF counts as one newline; lone CR and lone LF also count.
+fn tk_cursor_next_offset(offset:i32)->i32 { return offset+1 }
+fn tk_cursor_next_line(line:i32,previous:i32,b:i32)->i32 {
+    if b==13 { return line+1 }
+    if b==10 && previous!=13 { return line+1 }
+    return line
+}
+fn tk_cursor_next_column(column:i32,b:i32)->i32 {
+    if b==10 || b==13 { return 1 }
+    return column+1
+}
+fn tk_cursor_token_start(offset:i32,state:i32,next:i32)->i32 {
+    if state==0 && tk_stream_is_token_state(next) { return offset }
+    return -1
+}
+
+// Token byte length for a streaming caller. Delimiters are not included;
+// string quotes are included. Caller resets length after emission.
+fn tk_stream_next_length(state:i32,next:i32,b:i32,length:i32)->i32 {
+    let c:i32=tk_stream_class(b)
+    if state==0 {
+        if tk_stream_is_token_state(next) { return 1 }
+        if c==11 || c==9 { return 1 }
+        return 0
+    }
+    if state==4 && c==5 && next==0 { return length+1 }
+    if state==4 && next==5 { return length+1 }
+    if state==7 && next==0 && c!=7 && c!=8 { return 1 }
+    if tk_stream_is_comment_state(state) { return 0 }
+    if tk_stream_is_token_state(state) && next==state { return length+1 }
+    if state==5 && next==4 { return length+1 }
+    return 0
+}
+
+
+// v0.9.41 operator-byte recognizer for the streaming lexer.
+// The caller supplies the first byte and, when available, the next byte.
+// Width 2 wins for a registered pair; otherwise width 1 emits the first
+// valid operator and leaves the second byte for the caller to reprocess.
+// Comment openers are deliberately excluded from operator emission.
+fn tk_stream_operator_single_id(b:i32)->i32 {
+    if b==43 { return 1 }   // +
+    if b==45 { return 2 }   // -
+    if b==42 { return 3 }   // *
+    if b==47 { return 4 }   // /
+    if b==37 { return 5 }   // %
+    if b==60 { return 8 }   // <
+    if b==62 { return 10 }  // >
+    if b==33 { return 14 }  // !
+    if b==61 { return 15 }  // =
+    if b==38 { return 19 }  // &
+    if b==124 { return 20 } // |
+    if b==94 { return 21 }  // ^
+    if b==126 { return 22 } // ~
+    return 0
+}
+
+fn tk_stream_operator_pair_id(a:i32,b:i32)->i32 {
+    if a==47 && (b==47 || b==42) { return -1 }
+    if a==61 && b==61 { return 6 }
+    if a==33 && b==61 { return 7 }
+    if a==60 && b==60 { return 17 }
+    if a==62 && b==62 { return 18 }
+    if a==60 && b==61 { return 9 }
+    if a==62 && b==61 { return 11 }
+    if a==38 && b==38 { return 12 }
+    if a==124 && b==124 { return 13 }
+    if a==45 && b==62 { return 16 }
+    return 0
+}
+
+fn tk_stream_operator_width(a:i32,b:i32,has_second:bool)->i32 {
+    if has_second {
+        let pair:i32=tk_stream_operator_pair_id(a,b)
+        if pair==-1 { return 0 }
+        if pair>0 { return 2 }
+    }
+    if tk_stream_operator_single_id(a)>0 { return 1 }
+    return 0
+}
+
+fn tk_stream_operator_emit_id(a:i32,b:i32,has_second:bool)->i32 {
+    if has_second {
+        let pair:i32=tk_stream_operator_pair_id(a,b)
+        if pair==-1 { return -1 }
+        if pair>0 { return pair }
+    }
+    return tk_stream_operator_single_id(a)
+}
+
+fn tk_stream_operator_reprocess_second(a:i32,b:i32,has_second:bool)->bool {
+    if !has_second { return false }
+    if tk_stream_operator_pair_id(a,b)>0 { return false }
+    if tk_stream_operator_pair_id(a,b)==-1 { return false }
+    return tk_stream_operator_single_id(a)>0
+}
+
+fn main()->i32 {
+
+    // Longest-match operator scanning and fallback/reprocessing.
+    if tk_stream_operator_width(61,61,true)!=2 || tk_stream_operator_emit_id(61,61,true)!=6 { out("STREAM OP EQUAL FAIL"); return 1 }
+    if tk_stream_operator_width(33,61,true)!=2 || tk_stream_operator_emit_id(33,61,true)!=7 { out("STREAM OP NOT EQUAL FAIL"); return 1 }
+    if tk_stream_operator_width(60,60,true)!=2 || tk_stream_operator_emit_id(60,60,true)!=17 { out("STREAM OP SHIFT LEFT FAIL"); return 1 }
+    if tk_stream_operator_width(62,62,true)!=2 || tk_stream_operator_emit_id(62,62,true)!=18 { out("STREAM OP SHIFT RIGHT FAIL"); return 1 }
+    if tk_stream_operator_width(38,38,true)!=2 || tk_stream_operator_emit_id(38,38,true)!=12 { out("STREAM OP LOGICAL AND FAIL"); return 1 }
+    if tk_stream_operator_width(124,124,true)!=2 || tk_stream_operator_emit_id(124,124,true)!=13 { out("STREAM OP LOGICAL OR FAIL"); return 1 }
+    if tk_stream_operator_width(45,62,true)!=2 || tk_stream_operator_emit_id(45,62,true)!=16 { out("STREAM OP ARROW FAIL"); return 1 }
+    if tk_stream_operator_width(38,43,true)!=1 || tk_stream_operator_emit_id(38,43,true)!=19 { out("STREAM OP BITWISE AND FALLBACK FAIL"); return 1 }
+    if !tk_stream_operator_reprocess_second(38,43,true) { out("STREAM OP SECOND BYTE REPROCESS FAIL"); return 1 }
+    if tk_stream_operator_width(43,45,true)!=1 || tk_stream_operator_emit_id(43,45,true)!=1 { out("STREAM OP PLUS FALLBACK FAIL"); return 1 }
+    if !tk_stream_operator_reprocess_second(43,45,true) { out("STREAM OP PLUS SECOND BYTE FAIL"); return 1 }
+    if tk_stream_operator_width(47,47,true)!=0 || tk_stream_operator_emit_id(47,47,true)!=-1 { out("STREAM OP LINE COMMENT PRIORITY FAIL"); return 1 }
+    if tk_stream_operator_width(47,42,true)!=0 || tk_stream_operator_emit_id(47,42,true)!=-1 { out("STREAM OP BLOCK COMMENT PRIORITY FAIL"); return 1 }
+    if tk_stream_operator_width(126,0,false)!=1 || tk_stream_operator_emit_id(126,0,false)!=22 { out("STREAM OP UNARY NOT FAIL"); return 1 }
+    if tk_stream_operator_width(65,0,false)!=0 { out("STREAM OP INVALID BYTE FAIL"); return 1 }
+
+    if tk_stream_class(65)!=1 { out("STREAM LETTER FAIL"); return 1 }
+    if tk_stream_class(57)!=2 { out("STREAM DIGIT FAIL"); return 1 }
+    if tk_stream_class(32)!=3 { out("STREAM SPACE FAIL"); return 1 }
+    if tk_stream_class(10)!=4 { out("STREAM NEWLINE FAIL"); return 1 }
+    if tk_stream_class(94)!=10 || tk_stream_class(126)!=10 { out("STREAM XOR/NOT CLASS FAIL"); return 1 }
+    if tk_stream_class(91)!=11 || tk_stream_class(93)!=11 { out("STREAM ARRAY BRACKET CLASS FAIL"); return 1 }
+    if tk_stream_class(46)!=9 { out("STREAM MEMBER DOT CLASS FAIL"); return 1 }
+    if tk_stream_emit_kind(0,46,0)!=7 || tk_stream_next_length(0,0,46,0)!=1 { out("STREAM MEMBER DOT TOKEN FAIL"); return 1 }
+    if tk_stream_emit_kind(0,91,0)!=7 || tk_stream_emit_kind(0,93,0)!=7 { out("STREAM ARRAY BRACKET TOKEN FAIL"); return 1 }
+    if tk_stream_punctuation_id(40)!=1 || tk_stream_punctuation_id(41)!=2 { out("STREAM PAREN ID FAIL"); return 1 }
+    if tk_stream_punctuation_id(123)!=3 || tk_stream_punctuation_id(125)!=4 { out("STREAM BRACE ID FAIL"); return 1 }
+    if tk_stream_punctuation_id(44)!=5 || tk_stream_punctuation_id(58)!=6 || tk_stream_punctuation_id(59)!=7 { out("STREAM BASIC PUNCTUATION ID FAIL"); return 1 }
+    if tk_stream_punctuation_id(46)!=8 || tk_stream_punctuation_id(91)!=9 || tk_stream_punctuation_id(93)!=10 { out("STREAM MEMBER/ARRAY PUNCTUATION ID FAIL"); return 1 }
+    if tk_stream_punctuation_id(65)!=0 { out("STREAM UNKNOWN PUNCTUATION FAIL"); return 1 }
+    if tk_stream_class(200)!=0 { out("STREAM NONASCII FAIL"); return 1 }
+
+    if tk_stream_feed(0,97)!=1 { out("STREAM ID START FAIL"); return 1 }
+    if tk_stream_feed(1,49)!=1 { out("STREAM ID DIGIT FAIL"); return 1 }
+    if tk_stream_emit_kind(1,32,0)!=1 { out("STREAM ID EMIT FAIL"); return 1 }
+    if !tk_stream_reprocess(1,32,0) { out("STREAM ID REPROCESS FAIL"); return 1 }
+    if tk_stream_feed(0,52)!=2 { out("STREAM INT START FAIL"); return 1 }
+    if tk_stream_feed(2,46)!=3 { out("STREAM FLOAT START FAIL"); return 1 }
+    if tk_stream_emit_kind(3,32,0)!=3 { out("STREAM FLOAT EMIT FAIL"); return 1 }
+    if tk_stream_emit_kind(4,34,0)!=4 { out("STREAM STRING EMIT FAIL"); return 1 }
+    if tk_stream_feed(0,47)!=7 { out("STREAM SLASH START FAIL"); return 1 }
+    if tk_stream_feed(7,47)!=6 { out("STREAM LINE COMMENT FAIL"); return 1 }
+    if tk_stream_feed(7,42)!=8 { out("STREAM BLOCK COMMENT FAIL"); return 1 }
+    if tk_stream_feed(9,47)!=0 { out("STREAM BLOCK COMMENT END FAIL"); return 1 }
+    if tk_stream_emit_kind(7,32,0)!=6 { out("STREAM SLASH TOKEN FAIL"); return 1 }
+    if tk_stream_emit_kind(0,40,0)!=7 { out("STREAM PUNCTUATION FAIL"); return 1 }
+    if tk_stream_eof_kind(2)!=2 { out("STREAM EOF INTEGER FAIL"); return 1 }
+    if tk_stream_eof_kind(8)!=9 { out("STREAM EOF COMMENT FAIL"); return 1 }
+    if tk_stream_eof_kind(6)!=0 || tk_stream_eof_error(6) { out("STREAM EOF LINE COMMENT FAIL"); return 1 }
+    if tk_stream_eof_error(4)!=true || tk_stream_eof_error(5)!=true || tk_stream_eof_error(8)!=true || tk_stream_eof_error(9)!=true { out("STREAM EOF INCOMPLETE TOKEN FAIL"); return 1 }
+    if tk_stream_eof_error(1) || tk_stream_eof_error(2) || tk_stream_eof_error(3) { out("STREAM EOF COMPLETE TOKEN FAIL"); return 1 }
+    if tk_stream_eof_error(0) || tk_stream_eof_error(7) || tk_stream_eof_error(10) { out("STREAM EOF NORMAL STATE FAIL"); return 1 }
+
+    if tk_cursor_next_offset(4)!=5 { out("CURSOR OFFSET FAIL"); return 1 }
+    if tk_cursor_next_line(3,65,13)!=4 { out("CURSOR CR LINE FAIL"); return 1 }
+    if tk_cursor_next_line(4,13,10)!=4 { out("CURSOR CRLF LINE FAIL"); return 1 }
+    if tk_cursor_next_line(4,65,10)!=5 { out("CURSOR LF LINE FAIL"); return 1 }
+    if tk_cursor_next_column(8,10)!=1 { out("CURSOR NEWLINE COLUMN FAIL"); return 1 }
+    if tk_cursor_next_column(8,65)!=9 { out("CURSOR COLUMN FAIL"); return 1 }
+    if tk_cursor_token_start(12,0,1)!=12 { out("CURSOR TOKEN START FAIL"); return 1 }
+    if tk_cursor_token_start(12,1,1)!=-1 { out("CURSOR TOKEN CONTINUE FAIL"); return 1 }
+    if tk_stream_next_length(0,1,97,0)!=1 { out("STREAM LENGTH START FAIL"); return 1 }
+    if tk_stream_next_length(1,1,98,1)!=2 { out("STREAM LENGTH CONTINUE FAIL"); return 1 }
+    if tk_stream_next_length(1,0,32,2)!=0 { out("STREAM LENGTH END FAIL"); return 1 }
+
+    out("Tk incremental byte-stream lexer: PASS")
+    out("Byte classes: 13")
+    out("Lexer states: 11")
+    out("Token emission: supported incrementally")
+    out("Source cursor: offset/line/column")
+    out("Operator longest-match scanner API: PASS")
+    out("Member access and fixed-array punctuation: PASS")
+    out("Whole-file scanner: not yet available")
+    return 0
+}

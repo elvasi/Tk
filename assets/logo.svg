@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Tk logo">
+  <rect width="1024" height="1024" fill="#161a22"/>
+  <polygon fill="#0b84e6" points="210,320 280,240 580,240 510,320 430,320 430,610 350,690 350,320"/>
+  <polygon fill="#f97316" points="510,430 590,350 590,470 510,550"/>
+  <polygon fill="#f97316" points="510,610 720,400 800,400 680,540 790,690 680,690 590,590 590,690 510,690"/>
+</svg>

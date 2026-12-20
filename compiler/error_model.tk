@@ -1,0 +1,21 @@
+#tk 1.0
+#mode app
+// Two-word tagged value contract: tag i32 + payload i64.
+// Tags: None=0, Some=1, Ok=2, Err=3. Composite payload layout is TypeDesc-owned.
+fn tk_err_version()->i32 { return 2 }
+fn tk_err_tag_valid(t:i32)->bool { return t>=0 && t<=3 }
+fn tk_err_is_none(tag:i32)->bool { return tag==0 }
+fn tk_err_is_some(tag:i32)->bool { return tag==1 }
+fn tk_err_is_ok(tag:i32)->bool { return tag==2 }
+fn tk_err_is_err(tag:i32)->bool { return tag==3 }
+fn tk_err_valid_pair(tag:i32,payload:i64)->bool { if !tk_err_tag_valid(tag) { return false }; if tag==0 { return payload==0 }; return true }
+fn tk_err_unwrap_or(tag:i32,payload:i64,fallback:i64)->i64 { if tag==1 || tag==2 { return payload }; return fallback }
+fn main()->i32 {
+ let min64:i64=0-9223372036854775807-1
+ let max64:i64=9223372036854775807
+ if tk_err_version()!=2 { out("ERROR MODEL VERSION FAIL"); return 1 }
+ if !tk_err_valid_pair(0,0) || tk_err_valid_pair(0,1) { out("ERROR NONE PAIR FAIL"); return 1 }
+ if !tk_err_valid_pair(1,-1) || !tk_err_valid_pair(1,min64) || !tk_err_valid_pair(2,max64) { out("ERROR FULL I64 PAYLOAD FAIL"); return 1 }
+ if tk_err_unwrap_or(1,-1,99)!=-1 || tk_err_unwrap_or(0,0,99)!=99 || tk_err_unwrap_or(3,404,99)!=99 { out("ERROR UNWRAP FAIL"); return 1 }
+ out("Tk Option/Result two-word tagged model v2: PASS"); out("Full signed i64 payload range contract: PASS"); return 0
+}

@@ -1,0 +1,25 @@
+# Tk compact CLI registry v1
+# Format: command|meaning|status
+v|version|proposed
+h|help|proposed
+r|run source|proposed
+b|build executable|proposed
+c|check source|proposed
+t|run tests|proposed
+d|debug|proposed
+f|format source|proposed
+cl|clean build outputs|proposed
+pf|profile executable|proposed
+pk|package project|proposed
+n|create project|proposed
+ma|add module|proposed
+mr|remove module|proposed
+up|update dependencies|proposed
+w|list vocabulary or inspect short form|proposed
+wa|add vocabulary entry|proposed
+ws|search vocabulary|proposed
+wc|check vocabulary collisions|proposed
+a|export AST|proposed
+ts|show tokens|proposed
+i|show project info|proposed
+doc|show documentation|proposed

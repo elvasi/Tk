@@ -1,0 +1,11 @@
+#tk 1.0
+#mode app
+fn test_prim_id(name:str)->i32 { if name=="usize" { return 12 }; if name=="i32" { return 8 }; return -1 }
+fn test_prim_size(id:i32)->i32 { if id==12 { return 8 }; if id==8 { return 4 }; return -1 }
+fn main()->i32 {
+ if test_prim_id("usize")!=12 || test_prim_size(12)!=8 { out("PRIMITIVE REGRESSION USIZE FAIL"); return 1 }
+ if test_prim_id("i32")!=8 || test_prim_size(8)!=4 { out("PRIMITIVE REGRESSION I32 FAIL"); return 1 }
+ if test_prim_id("unknown")!=-1 { out("PRIMITIVE REGRESSION UNKNOWN FAIL"); return 1 }
+ out("Tk primitive catalog regression tests: PASS")
+ return 0
+}

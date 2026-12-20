@@ -1,0 +1,22 @@
+#tk 0.5
+#mode app
+
+fn multiply(a:f64,b:f64)->f64 {
+  return a*b
+}
+
+fn main()->i32 {
+  let result:f64=multiply(6.0,7.0)
+  out("Native Tk result:",result)
+  if result==42.0 {
+    out("Native executable works")
+  } else {
+    out("Unexpected result")
+  }
+  let first:str="Tk"
+  let second:str="Tk"
+  if first==second {
+    out("String comparison works")
+  }
+  return 0
+}

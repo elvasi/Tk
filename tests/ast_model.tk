@@ -1,0 +1,35 @@
+#tk 1.0
+#mode app
+// Compact AST descriptor: four 15-bit fields in an i64; 8 bytes/node.
+// Per-module node/token reference capacity is explicitly limited to 32767.
+// Stable kinds: 1..5 leaves, 6 unary, 7 binary, 8 call, 9 index, 10 field,
+// 11 let, 12 var, 13 assignment, 14 block, 15 if, 16 while, 17 for,
+// 18 match, 19 return, 20 brk, 21 cnt, 22 fn, 23 struct, 24 enum.
+fn tk_ast_version()->i32 { return 2 }
+fn tk_ast_node_bytes()->i32 { return 8 }
+fn tk_ast_max_kind()->i32 { return 24 }
+fn tk_ast_max_ref()->i32 { return 32767 }
+fn tk_ast_pack(kind:i32,op:i32,left:i32,right:i32)->i64 {
+ if kind<1 || kind>24 || op<0 || op>32767 || left<0 || left>32767 || right<0 || right>32767 { return -1 }
+ return kind*35184372088832+op*1073741824+left*32768+right
+}
+fn tk_ast_valid(word:i64)->bool { if word<0 { return false }; let kind:i32=(word/35184372088832)%32768; return kind>=1 && kind<=24 }
+fn tk_ast_kind(word:i64)->i32 { if !tk_ast_valid(word) { return -1 }; return (word/35184372088832)%32768 }
+fn tk_ast_operator(word:i64)->i32 { if !tk_ast_valid(word) { return -1 }; return (word/1073741824)%32768 }
+fn tk_ast_left(word:i64)->i32 { if !tk_ast_valid(word) { return -1 }; return (word/32768)%32768 }
+fn tk_ast_right(word:i64)->i32 { if !tk_ast_valid(word) { return -1 }; return word%32768 }
+fn tk_ast_node_id_valid(node_id:i32,node_count:i32)->bool { if node_count<0 || node_count>32767 { return false }; return node_id>0 && node_id<=node_count }
+fn tk_ast_next_id(node_count:i32)->i32 { if node_count<0 || node_count>=32767 { return -1 }; return node_count+1 }
+fn tk_ast_stmt_or_decl_valid(kind:i32,op:i32,left:i32,right:i32)->bool { if kind<11 || kind>24 { return false }; return tk_ast_pack(kind,op,left,right)>=0 }
+fn main()->i32 {
+ if tk_ast_version()!=2 || tk_ast_node_bytes()!=8 || tk_ast_max_kind()!=24 || tk_ast_max_ref()!=32767 { out("AST VERSION FAIL"); return 1 }
+ let leaf:i64=tk_ast_pack(1,0,123,0)
+ if leaf<0 || !tk_ast_valid(leaf) || tk_ast_left(leaf)!=123 { out("AST LEAF FAIL"); return 1 }
+ let fn_node:i64=tk_ast_pack(22,0,10,15)
+ let match_node:i64=tk_ast_pack(18,0,4,9)
+ if tk_ast_kind(fn_node)!=22 || tk_ast_kind(match_node)!=18 { out("AST DECL/STMT FAIL"); return 1 }
+ if !tk_ast_stmt_or_decl_valid(22,0,10,15) || tk_ast_stmt_or_decl_valid(10,0,1,2) { out("AST STMT SHAPE FAIL"); return 1 }
+ if tk_ast_pack(0,0,1,0)!=-1 || tk_ast_pack(25,0,1,0)!=-1 || tk_ast_pack(1,0,32768,0)!=-1 { out("AST BOUNDS FAIL"); return 1 }
+ if tk_ast_next_id(32766)!=32767 || tk_ast_next_id(32767)!=-1 { out("AST CAPACITY FAIL"); return 1 }
+ out("Tk AST descriptor model v2: PASS"); out("8 bytes; kinds 1..24; max ref 32767"); return 0
+}

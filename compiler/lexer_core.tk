@@ -1,0 +1,189 @@
+#tk 0.9
+#mode app
+
+// Tk-written ASCII byte classifier and incremental lexer state machine.
+// This is a scanner core, not yet a whole-file lexer: the current runtime
+// has no indexed string/byte-buffer API or dynamic token storage.
+
+// Byte classes: 0=invalid, 1=letter/underscore, 2=digit, 3=space,
+// 4=newline, 5=quote, 6=backslash, 7=slash, 8=star, 9=dot,
+// 10=operator, 11=punctuation, 12=other.
+fn tk_byte_class(b:i32)->i32 {
+    if b<0 { return 0 }
+    if b>127 { return 0 }
+    if b>=65 && b<=90 { return 1 }
+    if b>=97 && b<=122 { return 1 }
+    if b==95 { return 1 }
+    if b>=48 && b<=57 { return 2 }
+    if b==32 || b==9 { return 3 }
+    if b==10 || b==13 { return 4 }
+    if b==34 { return 5 }
+    if b==92 { return 6 }
+    if b==47 { return 7 }
+    if b==42 { return 8 }
+    if b==46 { return 9 }
+    if b==43 || b==45 || b==61 || b==33 || b==60 || b==62 || b==38 || b==124 || b==37 || b==94 || b==126 { return 10 }
+    if b==40 || b==41 || b==123 || b==125 || b==44 || b==58 || b==59 || b==91 || b==93 { return 11 }
+    return 12
+}
+
+// State IDs: 0=idle, 1=identifier, 2=integer, 3=fraction,
+// 4=string, 5=string escape, 6=line comment, 7=slash pending,
+// 8=block comment, 9=block-comment star, 10=operator, -1=error.
+fn tk_lex_state_name(s:i32)->str {
+    if s==0 { return "idle" }
+    if s==1 { return "identifier" }
+    if s==2 { return "integer" }
+    if s==3 { return "fraction" }
+    if s==4 { return "string" }
+    if s==5 { return "string_escape" }
+    if s==6 { return "line_comment" }
+    if s==7 { return "slash_pending" }
+    if s==8 { return "block_comment" }
+    if s==9 { return "block_comment_star" }
+    if s==10 { return "operator" }
+    if s==-1 { return "error" }
+    return "unknown"
+}
+
+fn tk_lex_state_token_kind(s:i32)->i32 {
+    if s==1 { return 1 }
+    if s==2 { return 2 }
+    if s==3 { return 3 }
+    if s==4 { return 4 }
+    if s==7 { return 6 }
+    if s==10 { return 6 }
+    return 0
+}
+
+// Returns the next state for one byte class.
+// A transition to idle from a token state means: emit that token, then
+// reprocess the current byte from idle. The caller owns that reprocessing.
+fn tk_lex_step(s:i32,c:i32)->i32 {
+    if s==-1 { return -1 }
+    if s==0 {
+        if c==1 { return 1 }
+        if c==2 { return 2 }
+        if c==5 { return 4 }
+        if c==7 { return 7 }
+        if c==10 { return 10 }
+        return 0
+    }
+    if s==1 {
+        if c==1 || c==2 { return 1 }
+        return 0
+    }
+    if s==2 {
+        if c==2 { return 2 }
+        if c==9 { return 3 }
+        return 0
+    }
+    if s==3 {
+        if c==2 { return 3 }
+        return 0
+    }
+    if s==4 {
+        if c==5 { return 0 }
+        if c==6 { return 5 }
+        if c==4 { return -1 }
+        return 4
+    }
+    if s==5 { return 4 }
+    if s==6 {
+        if c==4 { return 0 }
+        return 6
+    }
+    if s==7 {
+        if c==7 { return 6 }
+        if c==8 { return 8 }
+        return 0
+    }
+    if s==8 {
+        if c==8 { return 9 }
+        return 8
+    }
+    if s==9 {
+        if c==7 { return 0 }
+        if c==8 { return 9 }
+        return 8
+    }
+    if s==10 {
+        if c==10 { return 10 }
+        return 0
+    }
+    return -1
+}
+
+fn tk_lex_state_is_comment(s:i32)->bool {
+    if s==6 { return true }
+    if s==8 { return true }
+    if s==9 { return true }
+    return false
+}
+
+fn tk_lex_state_is_token(s:i32)->bool {
+    if s==1 { return true }
+    if s==2 { return true }
+    if s==3 { return true }
+    if s==4 { return true }
+    if s==7 { return true }
+    if s==10 { return true }
+    return false
+}
+
+fn main()->i32 {
+    if tk_byte_class(65)!=1 { out("LETTER CLASS FAIL"); return 1 }
+    if tk_byte_class(95)!=1 { out("UNDERSCORE CLASS FAIL"); return 1 }
+    if tk_byte_class(57)!=2 { out("DIGIT CLASS FAIL"); return 1 }
+    if tk_byte_class(32)!=3 { out("SPACE CLASS FAIL"); return 1 }
+    if tk_byte_class(10)!=4 { out("NEWLINE CLASS FAIL"); return 1 }
+    if tk_byte_class(34)!=5 { out("QUOTE CLASS FAIL"); return 1 }
+    if tk_byte_class(47)!=7 { out("SLASH CLASS FAIL"); return 1 }
+    if tk_byte_class(42)!=8 { out("STAR CLASS FAIL"); return 1 }
+    if tk_byte_class(46)!=9 { out("DOT CLASS FAIL"); return 1 }
+    if tk_byte_class(40)!=11 { out("PUNCTUATION CLASS FAIL"); return 1 }
+    if tk_byte_class(94)!=10 || tk_byte_class(126)!=10 { out("BITWISE CLASS FAIL"); return 1 }
+    if tk_byte_class(91)!=11 || tk_byte_class(93)!=11 { out("ARRAY BRACKET CLASS FAIL"); return 1 }
+    if tk_byte_class(200)!=0 { out("NON ASCII CLASS FAIL"); return 1 }
+
+    if tk_lex_step(0,1)!=1 { out("IDENTIFIER START FAIL"); return 1 }
+    if tk_lex_step(1,2)!=1 { out("IDENTIFIER DIGIT FAIL"); return 1 }
+    if tk_lex_step(0,2)!=2 { out("INTEGER START FAIL"); return 1 }
+    if tk_lex_step(2,9)!=3 { out("FRACTION START FAIL"); return 1 }
+    if tk_lex_step(0,5)!=4 { out("STRING START FAIL"); return 1 }
+    if tk_lex_step(4,6)!=5 { out("STRING ESCAPE FAIL"); return 1 }
+    if tk_lex_step(4,4)!=-1 { out("STRING NEWLINE FAIL"); return 1 }
+    if tk_lex_step(0,7)!=7 { out("SLASH START FAIL"); return 1 }
+    if tk_lex_step(7,7)!=6 { out("LINE COMMENT START FAIL"); return 1 }
+    if tk_lex_step(7,8)!=8 { out("BLOCK COMMENT START FAIL"); return 1 }
+    if tk_lex_step(8,8)!=9 { out("BLOCK COMMENT STAR FAIL"); return 1 }
+    if tk_lex_step(9,7)!=0 { out("BLOCK COMMENT END FAIL"); return 1 }
+    if !tk_lex_state_is_comment(6) { out("COMMENT STATE FAIL"); return 1 }
+    if tk_lex_step_with_utf8(4,195,true)!=4 { out("UTF8 STRING TRANSITION FAIL"); return 1 }
+    if tk_lex_step_with_utf8(6,169,true)!=6 { out("UTF8 LINE COMMENT TRANSITION FAIL"); return 1 }
+    if tk_lex_step_with_utf8(8,169,true)!=8 { out("UTF8 BLOCK COMMENT TRANSITION FAIL"); return 1 }
+    if tk_lex_step_with_utf8(9,169,true)!=8 { out("UTF8 BLOCK COMMENT STAR TRANSITION FAIL"); return 1 }
+    if tk_lex_step_with_utf8(4,195,false)!=-1 || tk_lex_step_with_utf8(1,195,true)!=-1 { out("UTF8 INVALID CONTEXT FAIL"); return 1 }
+    if tk_lex_step_with_utf8(4,0,true)!=-1 || tk_lex_step_with_utf8(4,256,true)!=-1 { out("UTF8 NUL/RANGE FAIL"); return 1 }
+    if !tk_lex_state_is_token(1) { out("TOKEN STATE FAIL"); return 1 }
+    if tk_lex_state_token_kind(2)!=2 { out("TOKEN KIND FAIL"); return 1 }
+    out("Tk lexer core: PASS")
+    out("ASCII byte classes: 13")
+    out("Lexer states: 11")
+    out("Source scanner: not yet complete")
+    return 0
+}
+
+// UTF-8 transition contract; sequence validity must come from utf8_stream.
+// tk_lex_step consumes byte classes, so preserve tk_byte_class(200)==0.
+fn tk_lex_step_with_utf8(s:i32,b:i32,utf8_valid:bool)->i32 {
+ if b<0 || b>255 { return -1 }
+ if b==0 { return -1 }
+ if b>=128 {
+  if !utf8_valid { return -1 }
+  if s==4 || s==6 || s==8 { return s }
+  if s==9 { return 8 }
+  return -1
+ }
+ return tk_lex_step(s,tk_byte_class(b))
+}

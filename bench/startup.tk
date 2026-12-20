@@ -1,0 +1,8 @@
+#tk 0.9
+#mode app
+
+// Minimal process-startup workload. Keep output short and deterministic.
+fn main()->i32 {
+    out("TK_STARTUP_PASS")
+    return 0
+}

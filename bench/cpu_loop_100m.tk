@@ -1,0 +1,18 @@
+#tk 0.9
+#mode app
+
+// 100-million iteration integer workload.
+// Expected checksum: 693254419.
+fn main()->i32 {
+    var i:i64=0
+    var state:i64=1
+    while i<100000000 {
+        state=(state*48271+1)%2147483647
+        i=i+1
+    }
+    out("Iterations:",100000000)
+    out("Checksum:",state)
+    if state!=693254419 { out("CPU 100M FAIL"); return 1 }
+    out("CPU 100M PASS")
+    return 0
+}

@@ -1,0 +1,14 @@
+#tk 0.6
+fn sum_to_ten()->i32 {
+  var i:i32=0
+  var sum:i32=0
+  while i<10 {
+    sum=sum+i
+    i=i+1
+  }
+  return sum
+}
+fn main()->i32 {
+  out(sum_to_ten())
+  return 0
+}

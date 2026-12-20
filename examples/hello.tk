@@ -1,0 +1,12 @@
+#tk 0.1
+#mode app
+
+fn main()->i32 {
+  let message:str="Hello, Tk!"
+  var count:i32=3
+
+  // Division is an operator, not a comment.
+  count=count/1
+  out(message)
+  return 0
+}

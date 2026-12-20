@@ -1,0 +1,54 @@
+#tk 1.0
+#mode app
+// Tk-written operator typing rules v3 (standalone contract model).
+// Canonical primitive IDs: 0=void, 1=bool, 2..5=u8/u16/u32/u64,
+// 6..9=i8/i16/i32/i64, 10..11=f32/f64, 12=usize. str is composite.
+// Implicit numeric conversions are disabled.
+fn tk_type_version()->i32 { return 3 }
+fn tk_type_valid(t:i32)->bool { return t>=0 && t<=12 }
+fn tk_type_unsigned_int(t:i32)->bool { return (t>=2 && t<=5) || t==12 }
+fn tk_type_signed_int(t:i32)->bool { return t>=6 && t<=9 }
+fn tk_type_int(t:i32)->bool { return tk_type_unsigned_int(t) || tk_type_signed_int(t) }
+fn tk_type_float(t:i32)->bool { return t==10 || t==11 }
+fn tk_type_numeric(t:i32)->bool { return tk_type_int(t) || tk_type_float(t) }
+fn tk_type_value(t:i32)->bool { return t>=1 && t<=12 }
+fn tk_type_binary(op:str,left:i32,right:i32)->i32 {
+ if !tk_type_value(left) || !tk_type_value(right) { return 0 }
+ if op=="+" || op=="-" || op=="*" || op=="/" { if tk_type_numeric(left) && left==right { return left }; return 0 }
+ if op=="%" { if tk_type_int(left) && left==right { return left }; return 0 }
+ if op=="<" || op=="<=" || op==">" || op==">=" { if tk_type_numeric(left) && left==right { return 1 }; return 0 }
+ if op=="==" || op=="!=" { if left==right { return 1 }; return 0 }
+ if op=="&&" || op=="||" { if left==1 && right==1 { return 1 }; return 0 }
+ if op=="&" || op=="|" || op=="^" || op=="<<" || op==">>" { if tk_type_int(left) && left==right { return left }; return 0 }
+ return 0
+}
+fn tk_type_unary(op:str,operand:i32)->i32 {
+ if !tk_type_value(operand) { return 0 }
+ if op=="-" && (tk_type_signed_int(operand) || tk_type_float(operand)) { return operand }
+ if op=="!" && operand==1 { return 1 }
+ if op=="~" && tk_type_int(operand) { return operand }
+ return 0
+}
+fn tk_type_cast_valid(from:i32,to:i32)->bool {
+ if !tk_type_value(from) || !tk_type_value(to) { return false }
+ if from==to { return true }
+ if tk_type_numeric(from) && tk_type_numeric(to) { return true }
+ if from==1 && tk_type_int(to) { return true }
+ return false
+}
+fn main()->i32 {
+ if tk_type_version()!=3 { out("TYPE RULES VERSION FAIL"); return 1 }
+ if !tk_type_unsigned_int(5) || tk_type_signed_int(5) { out("TYPE UNSIGNED ID 5 FAIL"); return 1 }
+ if !tk_type_signed_int(9) || tk_type_unsigned_int(9) { out("TYPE SIGNED ID 9 FAIL"); return 1 }
+ if tk_type_binary("/",9,9)!=9 || tk_type_binary("/",11,11)!=11 { out("TYPE DIV SEMANTICS FAIL"); return 1 }
+ if tk_type_binary("+",9,11)!=0 || tk_type_binary("*",9,11)!=0 || tk_type_binary("/",9,11)!=0 { out("TYPE IMPLICIT PROMOTION REJECT FAIL"); return 1 }
+ if tk_type_binary("%",9,9)!=9 || tk_type_binary("%",11,11)!=0 { out("TYPE MOD FAIL"); return 1 }
+ if tk_type_binary("==",9,9)!=1 || tk_type_binary("<",9,9)!=1 || tk_type_binary("<",9,11)!=0 { out("TYPE COMPARE FAIL"); return 1 }
+ if tk_type_binary("&&",1,1)!=1 || tk_type_binary("&&",9,9)!=0 { out("TYPE LOGIC FAIL"); return 1 }
+ if tk_type_binary("&",9,9)!=9 || tk_type_binary("<<",5,5)!=5 || tk_type_binary("&",11,11)!=0 { out("TYPE BITWISE FAIL"); return 1 }
+ if tk_type_unary("-",9)!=9 || tk_type_unary("-",5)!=0 || tk_type_unary("~",9)!=9 || tk_type_unary("!",1)!=1 { out("TYPE UNARY FAIL"); return 1 }
+ if !tk_type_cast_valid(9,11) || !tk_type_cast_valid(11,9) || tk_type_cast_valid(0,9) { out("TYPE CAST FAIL"); return 1 }
+ out("Tk operator type rules v3: PASS")
+ out("Canonical primitive IDs: 0..12; implicit numeric conversions disabled")
+ return 0
+}

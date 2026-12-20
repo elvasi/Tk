@@ -1,0 +1,18 @@
+#tk 0.6
+#mode app
+
+// A dependency-heavy 10-million-iteration integer workload.
+// Expected checksum: 115415679.
+fn main()->i32 {
+  var i:i64=0
+  var state:i64=1
+  while i<10000000 {
+    state=(state*48271+1)%2147483647
+    i=i+1
+  }
+  out("Iterations:",10000000)
+  out("Checksum:",state)
+  if state!=115415679 { out("CPU 10M FAIL"); return 1 }
+  out("CPU 10M PASS")
+  return 0
+}

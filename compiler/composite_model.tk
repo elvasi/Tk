@@ -1,0 +1,37 @@
+#tk 1.0
+#mode app
+// Composite type descriptor model. This defines metadata, not runtime arrays/records.
+// Kinds: array=1, slice=2, struct=3, enum=4. Type IDs are positive integers.
+fn tk_comp_version()->i32 { return 1 }
+fn tk_comp_kind_valid(k:i32)->bool { return k>=1 && k<=4 }
+fn tk_comp_type_valid(t:i32)->bool { return t>0 && t<=32767 }
+fn tk_comp_count_valid(n:i32)->bool { return n>=0 && n<=32767 }
+fn tk_comp_pack(k:i32,t:i32,n:i32)->i64 {
+ if !tk_comp_kind_valid(k) || !tk_comp_type_valid(t) || !tk_comp_count_valid(n) { return -1 }
+ return k*1073741824+t*32768+n
+}
+fn tk_comp_kind(d:i64)->i32 { if d<0 { return -1 }; return d/1073741824 }
+fn tk_comp_type(d:i64)->i32 { if d<0 { return -1 }; return (d/32768)%32768 }
+fn tk_comp_count(d:i64)->i32 { if d<0 { return -1 }; return d%32768 }
+fn tk_comp_valid(d:i64)->bool {
+ if d<0 { return false }
+ let k=tk_comp_kind(d)
+ let t=tk_comp_type(d)
+ let n=tk_comp_count(d)
+ return tk_comp_kind_valid(k) && tk_comp_type_valid(t) && tk_comp_count_valid(n) && tk_comp_pack(k,t,n)==d
+}
+fn tk_comp_struct_field_count(d:i64)->i32 { if !tk_comp_valid(d) || tk_comp_kind(d)!=3 { return -1 }; return tk_comp_count(d) }
+fn tk_comp_enum_variant_count(d:i64)->i32 { if !tk_comp_valid(d) || tk_comp_kind(d)!=4 { return -1 }; return tk_comp_count(d) }
+fn main()->i32 {
+ let a=tk_comp_pack(1,1,16)
+ let s=tk_comp_pack(3,12,4)
+ let e=tk_comp_pack(4,20,7)
+ if tk_comp_version()!=1 || !tk_comp_valid(a) || !tk_comp_valid(s) || !tk_comp_valid(e) { out("COMPOSITE PACK FAIL"); return 1 }
+ if tk_comp_kind(a)!=1 || tk_comp_type(a)!=1 || tk_comp_count(a)!=16 { out("ARRAY DESCRIPTOR FAIL"); return 1 }
+ if tk_comp_struct_field_count(s)!=4 || tk_comp_enum_variant_count(e)!=7 { out("RECORD ENUM FAIL"); return 1 }
+ if tk_comp_pack(0,1,1)!=-1 || tk_comp_pack(1,0,1)!=-1 || tk_comp_pack(1,1,32768)!=-1 { out("COMPOSITE BOUNDS FAIL"); return 1 }
+ out("Tk composite type descriptor model: PASS")
+ out("Kinds: array/slice/struct/enum")
+ out("Runtime storage and indexing: not implemented")
+ return 0
+}

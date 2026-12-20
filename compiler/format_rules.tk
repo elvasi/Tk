@@ -1,0 +1,19 @@
+#tk 1.0
+#mode app
+// Formatter policy IDs, kept deterministic and versioned.
+fn tk_fmt_version()->i32 { return 1 }
+fn tk_fmt_indent_width()->i32 { return 4 }
+fn tk_fmt_brace_style()->i32 { return 1 }
+fn tk_fmt_semicolon_policy()->i32 { return 0 }
+fn tk_fmt_binary_spaces()->bool { return true }
+fn tk_fmt_trailing_comma()->bool { return false }
+fn tk_fmt_valid_indent(n:i32)->bool { return n>=0 && n<=64 && n%4==0 }
+fn tk_fmt_indent_level(depth:i32)->i32 { if depth<0 || depth>16 { return -1 }; return depth*4 }
+fn main()->i32 {
+ if tk_fmt_version()!=1 || tk_fmt_indent_width()!=4 || tk_fmt_brace_style()!=1 { out("FORMAT POLICY FAIL"); return 1 }
+ if tk_fmt_semicolon_policy()!=0 || !tk_fmt_binary_spaces() || tk_fmt_trailing_comma() { out("FORMAT STYLE FAIL"); return 1 }
+ if !tk_fmt_valid_indent(0) || !tk_fmt_valid_indent(8) || tk_fmt_valid_indent(3) || tk_fmt_indent_level(3)!=12 || tk_fmt_indent_level(17)!=-1 { out("FORMAT INDENT FAIL"); return 1 }
+ out("Tk deterministic formatter rules: PASS")
+ out("Formatter execution and source rewriting: not implemented")
+ return 0
+}

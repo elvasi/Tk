@@ -1,0 +1,64 @@
+(* Tk 1.0 canonical grammar.
+   Compact spellings are canonical; long English aliases are not accepted.
+   The current v0.7 C bootstrap still parses its legacy subset and does not
+   yet implement this complete grammar. *)
+program          = { directive | import_decl | declaration } ;
+directive        = "#tk" version | "#mode" mode ;
+import_decl      = "use" module_path ["as" identifier] ;
+module_path      = identifier {"." identifier} ;
+declaration      = function_decl | struct_decl | enum_decl | type_decl ;
+function_decl    = "fn" identifier "(" [parameters] ")" ["->" type] block ;
+parameters       = parameter {"," parameter} ;
+parameter        = identifier ":" type ;
+type             = primitive_type | identifier | fixed_array_type | slice_type
+                 | "opt" "<" type ">"
+                 | "res" "<" type "," type ">" ;
+fixed_array_type = "[" type ";" integer "]" ;
+slice_type       = "[" "]" type ;
+primitive_type   = "i8" | "i16" | "i32" | "i64"
+                 | "u8" | "u16" | "u32" | "u64"
+                 | "f32" | "f64" | "bol" | "usize" | "v0d" | "str" | "chr" | "byt" ;
+struct_decl      = "stc" identifier "{" {field_decl} "}" ;
+field_decl       = identifier ":" type [","] ;
+enum_decl        = "enm" identifier "{" {variant_decl} "}" ;
+variant_decl     = identifier ["(" type {"," type} ")"] [","] ;
+type_decl        = "typ" identifier "=" type [";"] ;
+block            = "{" {statement} "}" ;
+statement        = variable_decl | assignment | if_stmt | while_stmt | for_stmt
+                 | break_stmt | continue_stmt | return_stmt | match_stmt | block
+                 | expression [";"] ;
+variable_decl    = ("let" | "var") identifier [":" type] "=" expression [";"] ;
+assignment       = expression assign_op expression [";"] ;
+assign_op        = "=" | "+=" | "-=" | "*=" | "/=" | "%=" ;
+if_stmt          = "if" expression block ["els" (block | if_stmt)] ;
+while_stmt       = "whl" expression block ;
+for_stmt         = "for" identifier "in" range_expr block ;
+range_expr       = expression (".." | "..=") expression ["step" expression] ;
+break_stmt       = "brk" [";"] ;
+continue_stmt    = "cnt" [";"] ;
+return_stmt      = "ret" [expression] [";"] ;
+match_stmt       = "mtc" expression "{" {match_arm} "}" ;
+match_arm        = pattern "=>" (expression | block) [","] ;
+pattern          = "_" | identifier | integer | "true" | "false" ;
+expression       = logical_or ;
+logical_or       = logical_and {"||" logical_and} ;
+logical_and      = bitwise_or {"&&" bitwise_or} ;
+bitwise_or       = bitwise_xor {"|" bitwise_xor} ;
+bitwise_xor      = bitwise_and {"^" bitwise_and} ;
+bitwise_and      = equality {"&" equality} ;
+equality         = comparison { ("==" | "!=") comparison } ;
+comparison       = shift { ("<" | "<=" | ">" | ">=") shift } ;
+shift            = additive { ("<<" | ">>") additive } ;
+additive         = multiplicative { ("+" | "-") multiplicative } ;
+multiplicative   = unary { ("*" | "/" | "%") unary } ;
+unary            = ("!" | "-" | "~") unary | postfix ;
+postfix          = primary {call_suffix | index_suffix | field_suffix | cast_suffix} ;
+call_suffix      = "(" [arguments] ")" ;
+index_suffix     = "[" expression "]" ;
+field_suffix     = "." identifier ;
+cast_suffix      = "as" type ;
+arguments        = expression {"," expression} ;
+primary          = integer | float | string | boolean | identifier
+                 | "(" expression ")" | array_literal ;
+array_literal    = "[" [expression {"," expression}] "]" ;
+boolean          = "true" | "false" ;
