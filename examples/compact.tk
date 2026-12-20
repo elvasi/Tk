@@ -1,0 +1,12 @@
+#tk 0.1
+#mode app
+
+// Canonical compact spellings: whl, els, ret, bol.
+fn main()->i32 {
+  var i:i32=0
+  whl i<3 { i=i+1 }
+  if i==3 { out(i) } els { out(0) }
+  let b:bol=true
+  out(b)
+  ret 0
+}
