@@ -1,0 +1,18 @@
+#tk 0.1
+#mode app
+
+// Arrays: literal, indexing, len, bounds-checked access (interpreter).
+fn main()->i32 {
+  let xs=[10,20,30]
+  out(xs)
+  out(xs[1])
+  out(len(xs))
+  var sum:i32=0
+  var i:i32=0
+  whl i<len(xs) {
+    sum=sum+xs[i]
+    i=i+1
+  }
+  out(sum)
+  ret 0
+}
