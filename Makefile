@@ -16,6 +16,7 @@ windows-ucrt64:
 
 gen: $(TK)
 	./$(TK) run tools/gen_compact_aliases.tk > src/compact_aliases.h
+	./$(TK) run tools/gen_keywords.tk > src/keywords.h
 
 $(TK): src/tk.c src/compact_aliases.h
 	mkdir -p build
