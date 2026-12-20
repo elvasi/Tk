@@ -72,6 +72,16 @@ A `.tke` file is a native executable for the host target (PE on Windows, ELF on 
 
 See [docs/NATIVE_BACKEND.md](docs/NATIVE_BACKEND.md) for exact limitations. Unsupported constructs should fail with `TK-B004`, never silently compile incorrectly.
 
+## What Tk is made of
+
+GitHub's language bar does not recognise `.tk` files yet, so it only shows the C bootstrap. Counting the repository directly (code only, docs excluded):
+
+- **Tk: 72.3%** by size, 77.8% by lines (97 files)
+- C bootstrap: 10.9%
+- Makefile and scripts: the rest
+
+The goal is for the C share to shrink to zero as Tk becomes self-hosting.
+
 ## License
 
 Copyright (C) 2026 elvasi
