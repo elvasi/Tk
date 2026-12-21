@@ -1,0 +1,4 @@
+name=Tk
+version=0.9.161
+entry=compiler/driver.tk
+license=GPL-3.0

@@ -38,6 +38,10 @@ fn main()->i32 {
     if argv(1)=="keyword" && !found { out("unknown keyword"); ret 1 }
     ret 0
   }
+  if argv(1)=="pkg" {
+    if fs.exists("tk.pkg") { out(fs.read("tk.pkg")) } els { out("no tk.pkg found"); ret 1 }
+    ret 0
+  }
   if argv(1)=="repl" {
     out("Tk REPL stage 1: type an expression, quit to exit")
     var running:bol=true
