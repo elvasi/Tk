@@ -200,6 +200,29 @@ fn ng_primary(var g:NGen)->NGen {
     ret ng_imm32(g,0)
   }
   if kind==2 { ret ng_mov_imm(g,ng_parse_int(text)) }
+  if (text=="fs" || text=="str") && ng_is(g,".") {
+    g=ng_adv(g)
+    let member:str=ng_text(g); g=ng_adv(g)
+    g=ng_accept(g,"(")
+    var argc:i32=0
+    if !ng_is(g,")") {
+      var more:bol=true
+      whl more {
+        g=ng_expr(g); g=ng_byte(g,80); argc=argc+1
+        if ng_is(g,",") { g=ng_adv(g) } els { more=false }
+      }
+    }
+    g=ng_accept(g,")")
+    if argc==2 { g=ng_byte(g,89) }
+    g=ng_byte(g,88)
+    if text=="fs" && member=="write" { ret ng_jump(g,[232],0-7) }
+    if text=="fs" && member=="read" { ret ng_jump(g,[232],0-6) }
+    if text=="fs" && member=="exists" { ret ng_jump(g,[232],0-8) }
+    if text=="fs" && member=="write_bytes" { ret ng_jump(g,[232],0-9) }
+    if text=="fs" && member=="read_bytes" { ret ng_jump(g,[232],0-10) }
+    g.err=1
+    ret g
+  }
   if ng_group_index(g.struct_names,text)>=0 && ng_is(g,"{") {
     g=ng_adv(g)
     let sidx:i32=ng_group_index(g.struct_names,text)
@@ -738,6 +761,18 @@ fn native_codegen(src:str)->array {
   g=ng_bytes(g,[85,72,137,229,72,137,198,72,49,255,72,199,194,3,0,0,0,73,199,194,34,0,0,0,73,199,192,255,255,255,255,77,49,201,72,199,192,9,0,0,0,15,5,201,195])
   let push_pos:i32=len(g.code)
   g=ng_bytes(g,[85,72,137,229,80,81,72,139,0,72,255,192,72,193,224,3,72,131,192,8,232,186,255,255,255,89,90,72,139,50,72,255,198,72,137,48,72,49,246,72,59,50,125,15,72,139,124,242,8,72,137,124,240,8,72,255,198,235,236,72,137,76,240,8,201,195])
+  let fs_write_pos:i32=len(g.code)
+  g=ng_bytes(g,[85, 72, 137, 229, 81, 72, 137, 199, 72, 199, 198, 65, 2, 0, 0, 72, 199, 194, 164, 1, 0, 0, 72, 199, 192, 2, 0, 0, 0, 15, 5, 72, 131, 248, 0, 124, 61, 80, 72, 139, 116, 36, 8, 72, 49, 210, 128, 60, 22, 0, 116, 5, 72, 255, 194, 235, 245, 72, 139, 60, 36, 72, 199, 192, 1, 0, 0, 0, 15, 5, 95, 80, 72, 199, 192, 3, 0, 0, 0, 15, 5, 88, 89, 72, 131, 248, 0, 124, 9, 72, 199, 192, 1, 0, 0, 0, 201, 195, 72, 49, 192, 201, 195])
+  let fs_read_pos:i32=len(g.code)
+  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 64, 72, 137, 199, 72, 49, 246, 72, 49, 210, 72, 199, 192, 2, 0, 0, 0, 15, 5, 72, 131, 248, 0, 124, 95, 72, 137, 69, 248, 72, 199, 192, 0, 0, 1, 0])
+  g=ng_jump(g,[232],0-4)
+  g=ng_bytes(g,[72, 137, 69, 240, 72, 199, 69, 232, 0, 0, 0, 0, 72, 139, 125, 248, 72, 139, 117, 240, 72, 3, 117, 232, 72, 199, 194, 255, 255, 0, 0, 72, 43, 85, 232, 72, 49, 192, 15, 5, 72, 131, 248, 0, 126, 6, 72, 1, 69, 232, 235, 216, 72, 139, 125, 248, 72, 199, 192, 3, 0, 0, 0, 15, 5, 72, 139, 69, 240, 72, 139, 77, 232, 198, 4, 8, 0, 201, 195, 72, 141, 5, 2, 0, 0, 0, 201, 195, 0])
+  let fs_exists_pos:i32=len(g.code)
+  g=ng_bytes(g,[85, 72, 137, 229, 72, 137, 199, 72, 49, 246, 72, 199, 192, 21, 0, 0, 0, 15, 5, 72, 131, 248, 0, 116, 5, 72, 49, 192, 201, 195, 72, 199, 192, 1, 0, 0, 0, 201, 195])
+  let fs_wb_pos:i32=len(g.code)
+  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 64, 72, 137, 69, 248, 72, 137, 77, 240, 72, 139, 1, 72, 255, 192]); g=ng_jump(g,[232],0-4); g=ng_bytes(g,[72, 137, 69, 232, 72, 49, 201, 72, 139, 85, 240, 72, 59, 10, 125, 17, 72, 139, 68, 202, 8, 72, 139, 85, 232, 136, 4, 10, 72, 255, 193, 235, 230, 72, 139, 85, 232, 198, 4, 10, 0, 72, 139, 69, 248, 72, 139, 77, 232]); g=ng_jump(g,[232],0-7); g=ng_bytes(g,[201, 195])
+  let fs_rb_pos:i32=len(g.code)
+  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 64]); g=ng_jump(g,[232],0-6); g=ng_bytes(g,[72, 137, 69, 248, 72, 49, 201, 128, 60, 8, 0, 116, 5, 72, 255, 193, 235, 245, 72, 137, 77, 240, 72, 141, 4, 205, 8, 0, 0, 0]); g=ng_jump(g,[232],0-4); g=ng_bytes(g,[72, 137, 69, 232, 72, 139, 77, 240, 72, 137, 8, 72, 49, 201, 72, 59, 77, 240, 125, 23, 72, 139, 85, 248, 72, 15, 182, 4, 10, 72, 139, 85, 232, 72, 137, 68, 202, 8, 72, 255, 193, 235, 227, 72, 139, 69, 232, 201, 195])
   let data_start:i32=len(g.code)
   g=ng_bytes(g,g.data)
   for i in 0..len(g.fix_pos) {
@@ -762,6 +797,11 @@ fn native_codegen(src:str)->array {
     if g.fix_label[i]==0-3 { target=strlen_pos }
     if g.fix_label[i]==0-4 { target=alloc_pos }
     if g.fix_label[i]==0-5 { target=push_pos }
+    if g.fix_label[i]==0-6 { target=fs_read_pos }
+    if g.fix_label[i]==0-7 { target=fs_write_pos }
+    if g.fix_label[i]==0-8 { target=fs_exists_pos }
+    if g.fix_label[i]==0-9 { target=fs_wb_pos }
+    if g.fix_label[i]==0-10 { target=fs_rb_pos }
     var rel:i64=target-(at_pos+4)
     if rel<0 { rel=rel+4294967296 }
     for k in 0..4 {
@@ -773,7 +813,7 @@ fn native_codegen(src:str)->array {
 }
 
 fn main()->i32 {
-  let sample:str="stc Point { x:i64, y:i64 } enm Shape { Circle(i64), Square } fn sub2(a:i64,b:i64)->i64 { ret a-b } fn fib(n:i64)->i64 { if n<2 { ret n } ret fib(n-1)+fib(n-2) } fn main()->i32 { var total:i64=0; for i in 0..10 { total=total+i } out(total); out(fib(10)); out(sub2(50,8)); let msg:str=\"Tk strings work\"; out(msg); out(len(msg)); out(msg[0]); var xs:array=[10,20,30]; xs[1]=99; xs=push(xs,40); out(len(xs)); out(xs[1]); out(xs[3]); var asum:i64=0; for x in xs { asum=asum+x } out(asum); var p:Point=Point{x:3,y:4}; p.x=p.x+1; out(p.x); out(p.y); mtc Shape.Circle(5) { Circle(r) => { out(r) } Square => { out(0) } } if total==45 { out(1) } els { out(0) } ret 0 }"
+  let sample:str="stc Point { x:i64, y:i64 } enm Shape { Circle(i64), Square } fn sub2(a:i64,b:i64)->i64 { ret a-b } fn fib(n:i64)->i64 { if n<2 { ret n } ret fib(n-1)+fib(n-2) } fn main()->i32 { var total:i64=0; for i in 0..10 { total=total+i } out(total); out(fib(10)); out(sub2(50,8)); let msg:str=\"Tk strings work\"; out(msg); out(len(msg)); out(msg[0]); var xs:array=[10,20,30]; xs[1]=99; xs=push(xs,40); out(len(xs)); out(xs[1]); out(xs[3]); var asum:i64=0; for x in xs { asum=asum+x } out(asum); var p:Point=Point{x:3,y:4}; p.x=p.x+1; out(p.x); out(p.y); mtc Shape.Circle(5) { Circle(r) => { out(r) } Square => { out(0) } } out(fs.write(\"build/tk_native_fs.txt\",\"hello fs\")); let back:str=fs.read(\"build/tk_native_fs.txt\"); out(back); out(len(back)); out(fs.exists(\"build/tk_native_fs.txt\")); out(fs.write_bytes(\"build/tk_native_fs.bin\",[65,66,67])); let raw:array=fs.read_bytes(\"build/tk_native_fs.bin\"); out(len(raw)); out(raw[0]); out(raw[2]); if total==45 { out(1) } els { out(0) } ret 0 }"
   let code:array=native_codegen(sample)
   if len(code)==0 { out("Tk native codegen: FAIL"); ret 1 }
   let elf:array=elf_executable(code)

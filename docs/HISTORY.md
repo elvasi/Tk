@@ -29,3 +29,4 @@ only a short index so old notes do not contradict the present.
 - v0.9.129 — strings in native codegen.
 - v0.9.130 — arrays in native codegen.
 - v0.9.131 — structs/enums/match in native codegen.
+- v0.9.132 — file I/O in native codegen.
