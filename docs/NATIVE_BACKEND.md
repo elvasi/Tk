@@ -22,7 +22,7 @@ The C11 bootstrap parses and type-checks Tk source, emits a temporary C translat
 
 The C compiler is a temporary bootstrap dependency. The long-term goal remains a Tk-owned native code-generation backend and eventually a self-hosting compiler.
 
-## Supported subset in v0.5
+## Supported subset
 
 - Functions with explicitly typed parameters and primitive return types.
 - `main()` with no parameters.
@@ -31,7 +31,8 @@ The C compiler is a temporary bootstrap dependency. The long-term goal remains a
 - `f32`/`f64` (currently represented as C `double`).
 - `bool` and `str`.
 - Arithmetic, comparisons, logical operators and unary operators.
-- Function calls, `if`/`else`, `while` loops, blocks and `return`.
+- Function calls, `if`/`else`, `while` loops, `brk`/`cnt` (break/continue), blocks and `return`.
+- Integer arrays: literals, indexing, `len`, printing, index assignment, and `push`. Access is bounds-checked; generic and nested arrays are not implemented yet.
 - `out(...)` and `print(...)` as simple console output statements.
 - String equality/inequality.
 
@@ -41,8 +42,8 @@ The C compiler is a temporary bootstrap dependency. The long-term goal remains a
 - Builds only for the host OS/CPU; cross-compilation options are not implemented.
 - The current numeric type checker does not enforce exact integer widths, signedness, overflow behavior or all conversion rules.
 - String concatenation is not supported by the native backend yet.
-- `while` is supported; `break`, `continue`, and `for` loops are not implemented.
-- Arrays, structs, loops, generics, modules, ownership, async, GPU and Tk AI libraries are not supported by this backend yet.
+- `for` loops are not implemented yet.
+- Structs, enums, match, generics, modules, ownership, async, GPU and Tk AI libraries are not supported by this backend yet.
 - No independent Tk runtime/standard library is shipped yet.
 
 If a source construct is not supported, the compiler should stop with `TK-B004` rather than silently produce an incorrect executable.

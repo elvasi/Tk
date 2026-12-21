@@ -18,7 +18,7 @@ gen: $(TK)
 	./$(TK) run tools/gen_compact_aliases.tk > src/compact_aliases.h
 	./$(TK) run tools/gen_keywords.tk > src/keywords.h
 
-$(TK): src/tk.c src/compact_aliases.h
+$(TK): src/tk.c src/compact_aliases.h src/keywords.h
 	mkdir -p build
 	$(CC) $(CFLAGS) src/tk.c -o $(TK) $(LDLIBS)
 
@@ -37,6 +37,10 @@ test: $(TK)
 	./$(TK) run examples/hello.tk
 	./$(TK) run examples/math.tk
 	./$(TK) run examples/compact_names.tk
+	./$(TK) run examples/compact.tk
+	./$(TK) run examples/arrays.tk
+	./$(TK) run tests/arrays.tk
+	! ./$(TK) check tests/invalid_array_immutable.tk
 	./$(TK) run tests/valid_functions.tk
 	./$(TK) run tests/math_stdlib.tk
 	./$(TK) run stdlib/bitops.tk
@@ -276,6 +280,12 @@ test-native: $(TK)
 	./build/compact_names.tke
 	./$(TK) build examples/native.tk -o build/native.tke
 	./build/native.tke
+	./$(TK) build examples/compact.tk -o build/compact.tke
+	./build/compact.tke
+	./$(TK) build examples/arrays.tk -o build/arrays.tke
+	./build/arrays.tke
+	./$(TK) build tests/arrays.tk -o build/arrays_test.tke
+	./build/arrays_test.tke
 	./$(TK) build examples/while.tk -o build/while.tke
 	./build/while.tke
 	./$(TK) build examples/calendar.tk -o build/calendar.tke

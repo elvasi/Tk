@@ -1,7 +1,8 @@
 #tk 0.1
 #mode app
 
-// Arrays: literal, indexing, len, bounds-checked access (interpreter).
+// Arrays: literal, indexing, len, bounds-checked access.
+// Works with both `tk run` and native `tk build`.
 fn main()->i32 {
   let xs=[10,20,30]
   out(xs)

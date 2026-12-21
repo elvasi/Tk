@@ -1,0 +1,36 @@
+#tk 0.1
+#mode app
+
+fn total(xs:array)->i32 {
+  var sum:i32=0
+  var i:i32=0
+  whl i<len(xs) {
+    sum=sum+xs[i]
+    i=i+1
+  }
+  ret sum
+}
+
+fn make()->array {
+  var xs=[]
+  xs=push(xs,7)
+  xs=push(xs,8)
+  ret xs
+}
+
+fn main()->i32 {
+  var xs=[10,20,30]
+  xs[1]=99
+  xs=push(xs,40)
+  out(xs)
+  out(len(xs))
+  out(total(xs))
+  let made=make()
+  out(made)
+  out(total(made))
+  let empty=[]
+  out(empty)
+  out(len(empty))
+  out("Tk arrays: PASS")
+  ret 0
+}
