@@ -185,6 +185,8 @@ test-native: $(TK)
 	./$(TK) build compiler/elf_writer.tk -o build/elf_writer.tke
 	./build/elf_writer.tke
 	@chmod +x build/tk_elf_test && ./build/tk_elf_test | grep -qx "Tk ELF" && echo "Tk ELF executable: PASS"
+	./$(TK) build compiler/pe_writer.tk -o build/pe_writer.tke
+	./build/pe_writer.tke
 	./$(TK) build compiler/native_codegen.tk -o build/native_codegen.tke
 	./build/native_codegen.tke
 	@chmod +x build/tk_native_test && ./build/tk_native_test > build/tk_native_out.txt && grep -qx 45 build/tk_native_out.txt && grep -qx 55 build/tk_native_out.txt && grep -qx 42 build/tk_native_out.txt && grep -qx "Tk strings work" build/tk_native_out.txt && grep -qx 15 build/tk_native_out.txt && grep -qx 84 build/tk_native_out.txt && grep -qx 4 build/tk_native_out.txt && grep -qx 99 build/tk_native_out.txt && grep -qx 40 build/tk_native_out.txt && grep -qx 179 build/tk_native_out.txt && grep -qx 5 build/tk_native_out.txt && grep -qx "hello fs" build/tk_native_out.txt && grep -qx 65 build/tk_native_out.txt && grep -qx 67 build/tk_native_out.txt && grep -qx "hello tk" build/tk_native_out.txt && grep -qx ell build/tk_native_out.txt && grep -qx 6 build/tk_native_out.txt && grep -qx 1 build/tk_native_out.txt && echo "Tk source-to-ELF executable: PASS"

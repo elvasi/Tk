@@ -1,0 +1,130 @@
+#tk 0.1
+#mode app
+
+// Tk-written Windows PE32+ x64 writer. No assembler, no linker, no C.
+// One .text section (R+W+X), console subsystem, kernel32 imports:
+// GetStdHandle, WriteFile, ExitProcess. Code bytes are supplied by
+// the caller; pe_hello_code() is a hand-encoded proof using the IAT.
+
+stc PeBytes { buf:array }
+fn pe_put8(var b:PeBytes,v:i64)->PeBytes {
+  var bval:i64=v%256
+  if bval<0 { bval=bval+256 }
+  b.buf=push(b.buf,bval)
+  ret b
+}
+fn pe_put16(var b:PeBytes,v:i64)->PeBytes { b=pe_put8(b,v); ret pe_put8(b,v/256) }
+fn pe_put32(var b:PeBytes,var v:i64)->PeBytes {
+  for i in 0..4 {
+    var bval:i64=v%256
+    if bval<0 { bval=bval+256 }
+    b=pe_put8(b,bval)
+    v=(v-bval)/256
+  }
+  ret b
+}
+fn pe_put64(var b:PeBytes,var v:i64)->PeBytes { for i in 0..8 { b=pe_put8(b,v); v=v/256 } ret b }
+fn pe_put_bytes(var b:PeBytes,src:array)->PeBytes { for i in 0..len(src) { b=pe_put8(b,src[i]) } ret b }
+
+fn pe_align(v:i64,a:i64)->i64 { ret (v+a-1)/a*a }
+fn pe_iat_rva(code_len:i64)->i64 { ret 4096+code_len+72 }
+fn pe_patch32(var code:array,at:i64,var v:i64)->array {
+  for i in 0..4 {
+    var bval:i64=v%256
+    if bval<0 { bval=bval+256 }
+    code[at+i]=bval
+    v=(v-bval)/256
+  }
+  ret code
+}
+fn pe_put_at(var b:PeBytes,at:i64,v:i64)->PeBytes {
+  whl len(b.buf)<at { b.buf=push(b.buf,0) }
+  ret pe_put8(b,v)
+}
+fn pe_executable(code:array)->array {
+  let sec_rva:i64=4096
+  let hdr:i64=512
+  let imp_off:i64=len(code)
+  let ilt_off:i64=imp_off+40
+  let iat_off:i64=ilt_off+32
+  let dll_off:i64=iat_off+32
+  // hint/name entries after "kernel32.dll\0" (13 bytes)
+  let e0:i64=dll_off+13
+  let e1:i64=e0+16
+  let e2:i64=e1+12
+  let total_size:i64=e2+14
+  let sec_size:i64=pe_align(total_size,512)
+  var b:PeBytes=PeBytes{buf:[]}
+  b=pe_put_bytes(b,[77,90])
+  b=pe_put_at(b,60,128); b=pe_put_bytes(b,[0,0,0])
+  b=pe_put_at(b,128,80); b=pe_put_bytes(b,[69,0,0])
+  b=pe_put16(b,34404); b=pe_put16(b,1); b=pe_put32(b,0); b=pe_put32(b,0); b=pe_put32(b,0)
+  b=pe_put16(b,240); b=pe_put16(b,34)
+  // optional header PE32+
+  b=pe_put16(b,523); b=pe_put8(b,0); b=pe_put8(b,0)
+  b=pe_put32(b,sec_size); b=pe_put32(b,0); b=pe_put32(b,0)
+  b=pe_put32(b,sec_rva); b=pe_put32(b,sec_rva)
+  b=pe_put64(b,5368709120)
+  b=pe_put32(b,4096); b=pe_put32(b,512)
+  b=pe_put16(b,6); b=pe_put16(b,0); b=pe_put16(b,0); b=pe_put16(b,0); b=pe_put16(b,6); b=pe_put16(b,0)
+  b=pe_put32(b,0); b=pe_put32(b,8192); b=pe_put32(b,hdr); b=pe_put32(b,0)
+  b=pe_put16(b,3); b=pe_put16(b,0)
+  b=pe_put64(b,1048576); b=pe_put64(b,4096); b=pe_put64(b,1048576); b=pe_put64(b,4096)
+  b=pe_put32(b,0); b=pe_put32(b,16)
+  b=pe_put64(b,0)
+  b=pe_put32(b,sec_rva+imp_off); b=pe_put32(b,40)
+  for i in 0..14 { b=pe_put64(b,0) }
+  // section header .text
+  b=pe_put_bytes(b,[46,116,101,120,116,0,0,0])
+  b=pe_put32(b,total_size); b=pe_put32(b,sec_rva); b=pe_put32(b,sec_size); b=pe_put32(b,hdr)
+  b=pe_put32(b,0); b=pe_put32(b,0); b=pe_put16(b,0); b=pe_put16(b,0)
+  b=pe_put32(b,0-536870880)
+  whl len(b.buf)<hdr { b.buf=push(b.buf,0) }
+  b=pe_put_bytes(b,code)
+  // import directory: one descriptor + null descriptor
+  b=pe_put32(b,sec_rva+ilt_off); b=pe_put32(b,0); b=pe_put32(b,0)
+  b=pe_put32(b,sec_rva+dll_off); b=pe_put32(b,sec_rva+iat_off)
+  for i in 0..5 { b=pe_put32(b,0) }
+  // ILT then IAT
+  for rep in 0..2 {
+    b=pe_put64(b,sec_rva+e0); b=pe_put64(b,sec_rva+e1); b=pe_put64(b,sec_rva+e2); b=pe_put64(b,0)
+  }
+  let dll_name:str="kernel32.dll"
+  for i in 0..len(dll_name) { b=pe_put8(b,dll_name[i]) }
+  b=pe_put8(b,0)
+  let n0:str="GetStdHandle"
+  b=pe_put16(b,0); for i in 0..len(n0) { b=pe_put8(b,n0[i]) }; b=pe_put8(b,0); b=pe_put8(b,0)
+  let n1:str="WriteFile"
+  b=pe_put16(b,0); for i in 0..len(n1) { b=pe_put8(b,n1[i]) }; b=pe_put8(b,0)
+  let n2:str="ExitProcess"
+  b=pe_put16(b,0); for i in 0..len(n2) { b=pe_put8(b,n2[i]) }; b=pe_put8(b,0)
+  whl len(b.buf)<hdr+sec_size { b.buf=push(b.buf,0) }
+  ret b.buf
+}
+fn pe_hello_code()->array {
+  // sub rsp,56; GetStdHandle(-11); WriteFile(h,msg,9,&written,NULL); ExitProcess(0)
+  var code:array=[72,131,236,56, 185,245,255,255,255, 255,21,0,0,0,0,
+    72,137,193, 72,141,21,0,0,0,0, 65,184,9,0,0,0,
+    76,141,76,36,40, 72,199,68,36,32,0,0,0,0,
+    255,21,0,0,0,0, 49,201, 255,21,0,0,0,0]
+  let msg:str="Tk PE ok\n"
+  for i in 0..len(msg) { code=push(code,msg[i]) }
+  let iat:i64=pe_iat_rva(len(code))
+  code=pe_patch32(code,11,iat-(4096+15))
+  code=pe_patch32(code,21,(4096+59)-(4096+25))
+  code=pe_patch32(code,47,(iat+8)-(4096+51))
+  code=pe_patch32(code,55,(iat+16)-(4096+59))
+  ret code
+}
+fn main()->i32 {
+  let pe:array=pe_executable(pe_hello_code())
+  if !fs.write_bytes("build/tk_pe_test.exe",pe) { out("Tk PE writer: FAIL"); ret 1 }
+  let back:array=fs.read_bytes("build/tk_pe_test.exe")
+  if len(back)!=len(pe) || back[0]!=77 || back[1]!=90 || back[128]!=80 || back[129]!=69 {
+    out("Tk PE writer: FAIL verify")
+    ret 1
+  }
+  out("pe bytes",len(pe))
+  out("Tk PE writer: PASS")
+  ret 0
+}
