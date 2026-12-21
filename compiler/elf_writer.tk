@@ -1,0 +1,85 @@
+#tk 0.1
+#mode app
+
+// Tk-written ELF writer (first stage): writes a complete x86-64 Linux
+// ELF executable byte by byte in Tk. No assembler, no linker, no C.
+// The payload is hand-encoded machine code for now (write + exit
+// syscalls); feeding it from compiler/codegen.tk is the next stage.
+
+stc Bytes { data:array }
+fn put8(var b:Bytes,v:i64)->Bytes { b.data=push(b.data,v%256); ret b }
+fn put16(var b:Bytes,v:i64)->Bytes { b=put8(b,v); ret put8(b,v/256) }
+fn put32(var b:Bytes,var v:i64)->Bytes {
+  for i in 0..4 { b=put8(b,v); v=v/256 }
+  ret b
+}
+fn put64(var b:Bytes,var v:i64)->Bytes {
+  for i in 0..8 { b=put8(b,v); v=v/256 }
+  ret b
+}
+fn put_bytes(var b:Bytes,src:array)->Bytes {
+  for i in 0..len(src) { b=put8(b,src[i]) }
+  ret b
+}
+
+fn elf_executable(code:array)->array {
+  // ELF64 header (64 bytes) + one program header (56 bytes) + code.
+  // Loaded at 0x400000, entry right after the headers.
+  let header_size:i64=120
+  let total:i64=header_size+len(code)
+  var b:Bytes=Bytes{data:[]}
+  b=put_bytes(b,[127,69,76,70,2,1,1,0,0,0,0,0,0,0,0,0])
+  b=put16(b,2)
+  b=put16(b,62)
+  b=put32(b,1)
+  b=put64(b,4194304+header_size)
+  b=put64(b,64)
+  b=put64(b,0)
+  b=put32(b,0)
+  b=put16(b,64)
+  b=put16(b,56)
+  b=put16(b,1)
+  b=put16(b,0)
+  b=put16(b,0)
+  b=put16(b,0)
+  // program header: PT_LOAD, R+X, whole file
+  b=put32(b,1)
+  b=put32(b,5)
+  b=put64(b,0)
+  b=put64(b,4194304)
+  b=put64(b,4194304)
+  b=put64(b,total)
+  b=put64(b,total)
+  b=put64(b,4096)
+  b=put_bytes(b,code)
+  ret b.data
+}
+
+fn hello_code()->array {
+  // write(1, msg, 7); exit(0); msg: "Tk ELF\n"
+  // lea rsi,[rip+disp] where disp = bytes after lea to msg
+  var code:array=[]
+  code=push(code,72); code=push(code,199); code=push(code,192); code=push(code,1); code=push(code,0); code=push(code,0); code=push(code,0)
+  code=push(code,72); code=push(code,199); code=push(code,199); code=push(code,1); code=push(code,0); code=push(code,0); code=push(code,0)
+  code=push(code,72); code=push(code,141); code=push(code,53); code=push(code,21); code=push(code,0); code=push(code,0); code=push(code,0)
+  code=push(code,72); code=push(code,199); code=push(code,194); code=push(code,7); code=push(code,0); code=push(code,0); code=push(code,0)
+  code=push(code,15); code=push(code,5)
+  code=push(code,72); code=push(code,199); code=push(code,192); code=push(code,60); code=push(code,0); code=push(code,0); code=push(code,0)
+  code=push(code,72); code=push(code,49); code=push(code,255)
+  code=push(code,15); code=push(code,5)
+  code=push(code,84); code=push(code,107); code=push(code,32); code=push(code,69); code=push(code,76); code=push(code,70); code=push(code,10)
+  ret code
+}
+
+fn main()->i32 {
+  let elf:array=elf_executable(hello_code())
+  if !fs.write_bytes("build/tk_elf_test",elf) { out("Tk ELF writer: FAIL"); ret 1 }
+  let back:array=fs.read_bytes("build/tk_elf_test")
+  if len(back)!=len(elf) || back[0]!=127 || back[1]!=69 || back[2]!=76 || back[3]!=70 {
+    out("Tk ELF writer: FAIL verify")
+    ret 1
+  }
+  out("elf bytes",len(elf))
+  out("Tk ELF writer: PASS")
+  ret 0
+}

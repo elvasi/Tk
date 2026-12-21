@@ -23,3 +23,4 @@ only a short index so old notes do not contradict the present.
 - v0.9.123 — type checker stage 4: expression types.
 - v0.9.124 — Tk-written interpreter, first stage.
 - v0.9.125 — Tk-written code generator, first stage.
+- v0.9.126 — byte I/O and Tk-written ELF writer.

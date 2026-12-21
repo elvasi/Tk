@@ -73,6 +73,7 @@ test: $(TK)
 	./$(TK) run compiler/type_checker.tk
 	./$(TK) run compiler/interpreter.tk
 	./$(TK) run compiler/codegen.tk
+	./$(TK) run compiler/elf_writer.tk
 	./$(TK) run compiler/win64_codegen.tk
 	./$(TK) run tests/geom_stdlib.tk
 	./$(TK) run tests/compact_registry.tk
@@ -177,6 +178,9 @@ test-native: $(TK)
 	./build/interpreter.tke
 	./$(TK) build compiler/codegen.tk -o build/codegen.tke
 	./build/codegen.tke
+	./$(TK) build compiler/elf_writer.tk -o build/elf_writer.tke
+	./build/elf_writer.tke
+	@chmod +x build/tk_elf_test && ./build/tk_elf_test | grep -qx "Tk ELF" && echo "Tk ELF executable: PASS"
 	@if command -v as >/dev/null && command -v ld >/dev/null; then as build/codegen_test.s -o build/codegen_test.o && ld build/codegen_test.o -o build/codegen_test && ./build/codegen_test | grep -qx 45 && echo "Tk codegen executable: PASS"; fi
 	./build/win64_codegen.tke
 	./$(TK) build tests/geom_stdlib.tk -o build/geom_stdlib.tke
