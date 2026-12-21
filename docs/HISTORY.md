@@ -36,3 +36,4 @@ only a short index so old notes do not contradict the present.
 - v0.9.136 env/input in all backends
 - v0.9.137 driver build/check/--version commands, docs reconciled
 - v0.9.138 Windows PE32+ writer in Tk with kernel32 imports
+- v0.9.139 Windows runtime routines, driver .exe output

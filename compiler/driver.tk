@@ -6,6 +6,7 @@
 //   tk_driver --version
 use "native_codegen.tk"
 use "type_checker.tk"
+use "pe_writer.tk"
 fn main()->i32 {
   if argc()<2 {
     out("usage: tk_driver build input.tk [output] | check input.tk | --version")
@@ -27,12 +28,15 @@ fn main()->i32 {
   } els {
     if argc()>2 { output=argv(2) }
   }
-  let code:array=native_codegen_file(input)
+  var windows:bol=false
+  if len(output)>=4 && str.slice(output,len(output)-4,len(output))==".exe" { windows=true }
+  var code:array=[]
+  if windows { code=native_codegen_file_win(input) } els { code=native_codegen_file(input) }
   if len(code)==0 {
     out("Tk driver: compile failed")
     ret 1
   }
-  fs.write_bytes(output,elf_executable(code))
+  if windows { fs.write_bytes(output,pe_executable(code)) } els { fs.write_bytes(output,elf_executable(code)) }
   out("Tk driver: wrote "+output)
   out(len(code))
   ret 0

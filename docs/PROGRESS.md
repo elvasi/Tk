@@ -1,4 +1,4 @@
-# Tk progress — v0.9.138
+# Tk progress — v0.9.139
 
 Legend: 🟢 full ready · 🟡 almost done · 🟠 skeleton / little progress ·
 🔴 still needs a lot of work · 🔵 bugs, errors, warnings
@@ -17,7 +17,7 @@ Legend: 🟢 full ready · 🟡 almost done · 🟠 skeleton / little progress �
 | Independence | 🟡 | Tk compiles Tk; C bootstrap still runs/checks programs |
 | Bootstrap test Tk compiles Tk | 🟢 | stage1 == stage2 byte-identical, make bootstrap |
 | Generics, opt/res | 🔴 | words exist, types don't |
-| Windows / Mac / phone | 🟠 | PE writer done; WinAPI runtime + Mach-O missing |
+| Windows / Mac / phone | 🟠 | PE + WinAPI print/exit/alloc done; Windows fs/argv + Mach-O missing |
 | Benchmark proof | 🔴 | token claim unproven |
 | Packages, REPL, tools | 🟠 | argv/env/input done; packages/REPL next |
 | Own OS (unnamed) | 🔴 | last stage, far |
