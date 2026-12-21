@@ -1,4 +1,4 @@
-# Tk progress — v0.9.148
+# Tk progress — v0.9.149
 
 Legend: 🟢 full ready · 🟡 almost done · 🟠 skeleton / little progress ·
 🔴 still needs a lot of work · 🔵 bugs, errors, warnings
@@ -14,7 +14,7 @@ Legend: 🟢 full ready · 🟡 almost done · 🟠 skeleton / little progress �
 | Arrays / strings / file I/O | 🟡 | works; capacity push, binary-safe bytes |
 | Type checker (Tk) | 🟠 | stage 4; variable/parameter types missing |
 | Interpreter (Tk) | 🟠 | stage 1; integer/boolean only |
-| Independence | 🟡 | driver parity run/check/tokens/ast/build; C = first build + keywords + reference interpreter |
+| Independence | 🟡 | driver parity run/check/tokens/ast/build; C = first build + reference interpreter only |
 | Bootstrap test Tk compiles Tk | 🟢 | stage1 == stage2 byte-identical, make bootstrap |
 | Generics | 🟠 | fn name<T> erased stage 1; no generic structs/monomorphisation |
 | opt/res | 🟠 | some/none/ok/err + unwrap; no generic payload typing |
