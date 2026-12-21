@@ -17,6 +17,9 @@ fn main()->i32 {
   emit("else", "els")
   emit("while", "whl")
   emit("return", "ret")
+  emit("struct", "stc")
+  emit("enum", "enm")
+  emit("match", "mtc")
   out("};")
   ret 0
 }

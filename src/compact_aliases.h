@@ -3,4 +3,7 @@ static const struct { const char *long_form; const char *short_form; } tk_compac
   {"else", "els"},
   {"while", "whl"},
   {"return", "ret"},
+  {"struct", "stc"},
+  {"enum", "enm"},
+  {"match", "mtc"},
 };

@@ -46,6 +46,11 @@ test: $(TK)
 	./$(TK) run tests/audit_regressions.tk
 	./$(TK) run tests/for_loops.tk
 	./$(TK) run tests/module_main.tk
+	./$(TK) run tests/structs_enums_match.tk
+	./$(TK) run examples/structs_enums_match.tk
+	! ./$(TK) check tests/invalid_struct_field.tk
+	! ./$(TK) check tests/invalid_match_exhaustive.tk
+	! ./$(TK) check tests/invalid_enum_variant.tk
 	! ./$(TK) check tests/invalid_module_cycle_a.tk
 	! ./$(TK) check tests/invalid_module_missing.tk
 	! ./$(TK) check tests/invalid_break_outside_loop.tk
@@ -309,6 +314,8 @@ test-native: $(TK)
 	./build/for_loops.tke
 	./$(TK) build tests/module_main.tk -o build/module_main.tke
 	./build/module_main.tke
+	./$(TK) build tests/structs_enums_match.tk -o build/structs_enums_match.tke
+	./build/structs_enums_match.tke
 	./$(TK) build examples/while.tk -o build/while.tke
 	./build/while.tke
 	./$(TK) build examples/calendar.tk -o build/calendar.tke

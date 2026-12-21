@@ -1,6 +1,6 @@
 # Tk project status
 
-Current checkpoint: **v0.9.114**. Checkpoint history lives in
+Current checkpoint: **v0.9.115**. Checkpoint history lives in
 [HISTORY.md](HISTORY.md) and in git; this file only describes the present.
 
 ## Working today (verified on Linux, interpreter and native)
@@ -24,8 +24,8 @@ Current checkpoint: **v0.9.114**. Checkpoint history lives in
 
 ## Not implemented yet
 
-- Structs/enums/match in the active compiler; module namespaces/packages;
-  generics; `opt`/`res` as real types.
+- Methods, generics, match expressions; module namespaces/packages;
+  `opt`/`res` as real types.
 - Generic/nested arrays, maps, byte buffers, file handles, directories,
   recoverable file errors.
 - Command-line arguments, environment, clocks, FFI.

@@ -1,0 +1,29 @@
+#tk 0.1
+#mode app
+stc Point { x:i32, y:i32 }
+enm Shape { Circle(i32), Square, Hidden }
+fn area_hint(s:Shape)->i32 {
+  mtc s {
+    Circle(r) => { ret r*r*3 }
+    Square => { ret 4 }
+    Hidden => { ret 0 }
+  }
+}
+fn shift(p:Point, dx:i32)->Point { ret Point{x:p.x+dx, y:p.y} }
+fn main()->i32 {
+  var p:Point=Point{x:3, y:4}
+  p.x=p.x+1
+  let q=shift(p,10)
+  out(p)
+  out(q.x, q.y)
+  let c:Shape=Shape.Circle(5)
+  out(c)
+  out(area_hint(c))
+  out(area_hint(Shape.Square))
+  mtc Shape.Hidden {
+    Circle(r) => { out("circle",r) }
+    _ => { out("other") }
+  }
+  out("Tk structs/enums/match: PASS")
+  ret 0
+}

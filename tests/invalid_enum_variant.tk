@@ -1,0 +1,2 @@
+enm Shape { Circle(i32), Square }
+fn main()->i32 { let s=Shape.Triangle; ret 0 }

@@ -12,3 +12,4 @@ only a short index so old notes do not contradict the present.
 - v0.9.112 — `for` loops, stale-doc cleanup.
 - v0.9.113 — scanner line/column diagnostics.
 - v0.9.114 — module loading.
+- v0.9.115 — structs, enums, match.
