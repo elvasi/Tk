@@ -41,6 +41,8 @@ test: $(TK)
 	./$(TK) run examples/arrays.tk
 	./$(TK) run tests/arrays.tk
 	! ./$(TK) check tests/invalid_array_immutable.tk
+	./$(TK) run tests/file_io.tk
+	! ./$(TK) check tests/invalid_file_io.tk
 	./$(TK) run tests/valid_functions.tk
 	./$(TK) run tests/math_stdlib.tk
 	./$(TK) run stdlib/bitops.tk
@@ -286,6 +288,8 @@ test-native: $(TK)
 	./build/arrays.tke
 	./$(TK) build tests/arrays.tk -o build/arrays_test.tke
 	./build/arrays_test.tke
+	./$(TK) build tests/file_io.tk -o build/file_io_test.tke
+	./build/file_io_test.tke
 	./$(TK) build examples/while.tk -o build/while.tke
 	./build/while.tke
 	./$(TK) build examples/calendar.tk -o build/calendar.tke

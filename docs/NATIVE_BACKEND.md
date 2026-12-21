@@ -33,6 +33,7 @@ The C compiler is a temporary bootstrap dependency. The long-term goal remains a
 - Arithmetic, comparisons, logical operators and unary operators.
 - Function calls, `if`/`else`, `while` loops, `brk`/`cnt` (break/continue), blocks and `return`.
 - Integer arrays: literals, indexing, `len`, printing, index assignment, and `push`. Access is bounds-checked; generic and nested arrays are not implemented yet.
+- Text file I/O: `fs.read(path)`, `fs.write(path,text)`, and `fs.exists(path)`. Reads validate UTF-8; `len(text)` is byte length and `text[i]` is a bounds-checked byte.
 - `out(...)` and `print(...)` as simple console output statements.
 - String equality/inequality.
 
@@ -42,6 +43,7 @@ The C compiler is a temporary bootstrap dependency. The long-term goal remains a
 - Builds only for the host OS/CPU; cross-compilation options are not implemented.
 - The current numeric type checker does not enforce exact integer widths, signedness, overflow behavior or all conversion rules.
 - String concatenation is not supported by the native backend yet.
+- File I/O is text-only in this subset: no byte buffers, file handles, directories, atomic replacement, or recoverable `res` errors yet.
 - `for` loops are not implemented yet.
 - Structs, enums, match, generics, modules, ownership, async, GPU and Tk AI libraries are not supported by this backend yet.
 - No independent Tk runtime/standard library is shipped yet.

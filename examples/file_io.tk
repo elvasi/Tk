@@ -1,0 +1,16 @@
+#tk 0.1
+#mode app
+
+// File I/O: write text, read it back, scan its bytes.
+// Works with both `tk run` and native `tk build`.
+fn main()->i32 {
+  let path:str="tk-file-io-example.txt"
+  let ok:bol=fs.write(path,"Tk can read and write files.\n")
+  out(ok)
+  out(fs.exists(path))
+  let text:str=fs.read(path)
+  out(text)
+  out(len(text))
+  out(text[0])
+  ret 0
+}

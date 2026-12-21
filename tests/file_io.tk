@@ -1,0 +1,27 @@
+#tk 0.1
+#mode app
+
+fn count_lines(text:str)->i32 {
+  var lines:i32=0
+  var i:i32=0
+  whl i<len(text) {
+    if text[i]==10 { lines=lines+1 }
+    i=i+1
+  }
+  ret lines
+}
+
+fn main()->i32 {
+  let path:str="build/tk-file-io-test.txt"
+  let ok:bol=fs.write(path,"Tk file I/O\nsecond line\n")
+  out(ok)
+  out(fs.exists(path))
+  out(fs.exists("build/tk-file-io-missing.txt"))
+  let text:str=fs.read(path)
+  out(text)
+  out(len(text))
+  out(text[0])
+  out(count_lines(text))
+  out("Tk file I/O: PASS")
+  ret 0
+}
