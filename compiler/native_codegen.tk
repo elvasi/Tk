@@ -968,6 +968,11 @@ fn native_codegen_target(src:str,target_val:i32)->array {
       } els {
       g=ng_mark(g,ng_fn_label(g,fname))
       g=ng_bytes(g,[85,72,137,229,72,129,236,0,0,1,0])
+      if g.target_val==1 {
+        for probe in 1..16 {
+          g=ng_bytes(g,[72,131,141]); g=ng_imm32(g,0-probe*4096); g=ng_byte(g,0)
+        }
+      }
       if ng_is(g,"<") { whl !ng_is(g,">") && g.pos<len(g.tokens) { g=ng_adv(g) } g=ng_accept(g,">") }
       g=ng_accept(g,"(")
       var param:i32=0
