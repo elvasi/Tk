@@ -389,7 +389,7 @@ fn ng_primary(var g:NGen)->NGen {
     if text=="argc" { g.expr_str=false; ret ng_jump(g,[232],0-16) }
     if text=="argv" { g.expr_str=true; g=ng_jump(g,[232],0-17); ret ng_bytes(g,[72,131,196,8]) }
     if text=="env" { g.expr_str=true; g=ng_jump(g,[232],0-18); ret ng_bytes(g,[72,131,196,8]) }
-    if text=="input" { g.expr_str=true; g=ng_bytes(g,[72,141,5]); g.data_fix_pos=push(g.data_fix_pos,len(g.code)); g.data_fix_off=push(g.data_fix_off,len(g.data)); g=ng_imm32(g,0); let stdin_path:str="/dev/stdin"; for chi in 0..len(stdin_path) { g.data=push(g.data,stdin_path[chi]) }; g.data=push(g.data,0); if g.target_val==1 { ret ng_jump(g,[232],0-35) } ret ng_jump(g,[232],0-6) }
+    if text=="input" { g.expr_str=true; g=ng_bytes(g,[72,141,5]); g.data_fix_pos=push(g.data_fix_pos,len(g.code)); g.data_fix_off=push(g.data_fix_off,len(g.data)); g=ng_imm32(g,0); let stdin_path:str="/dev/stdin"; for chi in 0..len(stdin_path) { g.data=push(g.data,stdin_path[chi]) }; g.data=push(g.data,0); if g.target_val==1 { ret ng_jump(g,[232],0-35) } ret ng_jump(g,[232],0-40) }
     let flabel:i32=ng_fn_label(g,text)
     if flabel<0 {
       out("TK native codegen error: unknown function",text)
@@ -1138,6 +1138,8 @@ fn native_codegen_target(src:str,target_val:i32)->array {
   g=ng_bytes(g,[72, 137, 69, 248, 72, 137, 217, 72, 137, 194, 73, 199, 192, 0, 128, 0, 0])
   g=ng_iat_call(g,5)
   g=ng_bytes(g,[72, 133, 192, 117, 7, 72, 139, 69, 248, 198, 0, 0, 72, 139, 69, 248, 91, 201, 195])
+  let linux_input_pos:i32=len(g.code)
+  g=ng_bytes(g,[85,72,137,229,72,131,236,64,72,199,192,0,16,0,0]); g=ng_jump(g,[232],0-4); g=ng_bytes(g,[72,137,69,248,72,199,69,240,0,0,0,0,72,49,192,72,49,255,72,139,117,248,72,3,117,240,72,199,194,1,0,0,0,15,5,72,131,248,0,126,29,72,139,69,248,72,3,69,240,128,56,10,116,16,72,255,69,240,72,129,125,240,255,15,0,0,115,2,235,198,72,139,69,248,72,3,69,240,198,0,0,72,139,69,248,201,195])
   let win_input_pos:i32=len(g.code)
   g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 228, 240, 72, 131, 236, 64, 72, 199, 192, 0, 16, 0, 0])
   g=ng_jump(g,[232],0-4)
@@ -1254,6 +1256,7 @@ fn native_codegen_target(src:str,target_val:i32)->array {
     if g.target_val==1 && g.fix_label[i]==0-17 { target_val=win_argv_pos }
     if g.target_val==1 && g.fix_label[i]==0-18 { target_val=win_env_pos }
     if g.fix_label[i]==0-35 { target_val=win_input_pos }
+    if g.fix_label[i]==0-40 { target_val=linux_input_pos }
     if g.fix_label[i]==0-36 { target_val=sys_exec_pos }
     if g.fix_label[i]==0-37 { target_val=chmod_pos }
     if g.fix_label[i]<=0-20 && g.fix_label[i]>=0-29 { target_val=len(g.code)+128+(0-20-g.fix_label[i])*8 }

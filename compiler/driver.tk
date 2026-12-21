@@ -8,6 +8,7 @@ use "native_codegen.tk"
 use "type_checker.tk"
 use "pe_writer.tk"
 use "macho_writer.tk"
+use "interpreter.tk"
 fn main()->i32 {
   if argc()<2 {
     out("usage: tk_driver build|run|check|tokens|ast input.tk [output] | --version")
@@ -35,6 +36,17 @@ fn main()->i32 {
       }
     }
     if argv(1)=="keyword" && !found { out("unknown keyword"); ret 1 }
+    ret 0
+  }
+  if argv(1)=="repl" {
+    out("Tk REPL stage 1: type an expression, quit to exit")
+    var running:bol=true
+    whl running {
+      let line:str=input()
+      if len(line)==0 || str.contains(line,"quit") { running=false } els {
+        out(interpret("fn main()->i32 { ret "+line+" }"))
+      }
+    }
     ret 0
   }
   if argv(1)=="tokens" {
