@@ -102,12 +102,15 @@ fn tc_check(var p:Parser,imported:str)->i32 {
   for i in 0..len(p.ast) {
     let kind:i32=tc_kind(p,i)
     if kind==1 {
-      if tc_fn_name_at(p,i)=="main" { mains=mains+1 }
+      let fname:str=tc_fn_name_at(p,i)
+      if fname=="main" { mains=mains+1 }
+      var seen_before:bol=false
       for j in 0..i {
-        if tc_kind(p,j)==1 && tc_fn_name_at(p,j)==tc_fn_name_at(p,i) {
-          out("TK type error: duplicate function",tc_fn_name_at(p,i))
-          errors=errors+1
-        }
+        if tc_kind(p,j)==1 && tc_fn_name_at(p,j)==fname { seen_before=true }
+      }
+      if seen_before {
+        out("TK type error: duplicate function",fname)
+        errors=errors+1
       }
     }
     if kind==9 && !tc_has_ancestor(p,i,1) {
@@ -211,7 +214,7 @@ fn tc_check(var p:Parser,imported:str)->i32 {
   ret errors
 }
 
-fn tc_imported_names(path:str,src:str)->str {
+fn tc_imported_names_seen(path:str,src:str,seen:str)->str {
   var names:str="|"
   var p:Parser=parse_program(src)
   var dir:str=""
@@ -231,7 +234,7 @@ fn tc_imported_names(path:str,src:str)->str {
         for j in 0..len(q.ast) {
           if tc_kind(q,j)==1 || tc_kind(q,j)==16 { names=names+tc_fn_name_at(q,j)+"|" }
         }
-        names=names+tc_imported_names(full,fs.read(full))
+        if !str.contains(seen,"|"+full+"|") { names=names+tc_imported_names_seen(full,fs.read(full),seen+"|"+full+"|") }
       }
     }
   }
@@ -240,7 +243,7 @@ fn tc_imported_names(path:str,src:str)->str {
 
 fn tc_report(name:str,src:str)->i32 {
   var p:Parser=parse_program(src)
-  let errors:i32=tc_check(p,tc_imported_names(name,src))
+  let errors:i32=tc_check(p,tc_imported_names_seen(name,src,"|"+name+"|"))
   out(name,"functions",p.nodes[1],"ast nodes",len(p.ast),"type errors",errors)
   ret errors
 }

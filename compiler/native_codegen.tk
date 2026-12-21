@@ -16,7 +16,10 @@ fn ng_text(var g:NGen)->str {
   let tok:i32=g.tokens[g.pos]
   ret str.slice(g.src,scan_start(tok),scan_start(tok)+scan_length(tok))
 }
-fn ng_is(var g:NGen,word:str)->bol { ret ng_text(g)==word }
+fn ng_is(var g:NGen,word:str)->bol {
+  if g.pos>=len(g.tokens) { ret false }
+  ret scan_token_is(g.src,g.tokens[g.pos],word)
+}
 fn ng_adv(var g:NGen)->NGen { g.pos=g.pos+1; ret g }
 fn ng_accept(var g:NGen,word:str)->NGen {
   if ng_is(g,word) { ret ng_adv(g) }
