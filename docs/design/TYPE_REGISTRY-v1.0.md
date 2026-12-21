@@ -76,3 +76,4 @@ structural key equality. `compiler/primitive_types.tk` checks the primitive
 catalog. Neither owns a mutable registry. True interning requires Tk dynamic
 storage, indexing, append and mutation primitives; no fixed-size pretend table
 will be reported as a dynamic implementation.
+

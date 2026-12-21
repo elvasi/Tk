@@ -25,3 +25,4 @@ yet, so the bar counts only C, Makefile and scripts.
 
 The README badge shows the real counted breakdown. We do not map `.tk`
 to another language (for example Rust): that would make the bar lie.
+

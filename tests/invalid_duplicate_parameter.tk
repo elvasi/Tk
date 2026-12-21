@@ -1,2 +1,3 @@
 fn f(x:i32,x:i32)->i32 { ret x }
 fn main()->i32 { ret f(1,2) }
+

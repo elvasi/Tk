@@ -8,3 +8,4 @@ fn main()->i32 {
  out("Tk composite semantic regression tests: PASS")
  return 0
 }
+

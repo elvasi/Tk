@@ -18,3 +18,4 @@
 - The language does not yet have general arrays, maps, file APIs, module loading, a GUI toolkit, web framework, GPU runtime or OS kernel APIs.
 - `stdlib/geom.tk` is real Tk source using the currently supported subset. It provides integer rectangle, hit-test, interpolation, grid and aspect-ratio helpers.
 - The platform architecture document is a design contract, not an implementation claim.
+

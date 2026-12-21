@@ -165,3 +165,4 @@ This document is a design proposal. The v0.7 bootstrap does not implement
 cache, JIT, an embedding API, or the proposed standard-library modules.
 Do not treat the examples or acceptance tests as working features until the
 compiler and runtime implement and test them.
+

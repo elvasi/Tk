@@ -119,3 +119,4 @@ fn main()->i32 {
     out("Dynamic token allocation: not yet available")
     return 0
 }
+

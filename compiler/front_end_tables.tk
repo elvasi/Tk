@@ -111,3 +111,4 @@ fn main()->i32 {
     out("Stable operator IDs 1..22, extensions 23..30, punctuation IDs 1..10 plus wildcard 11: PASS")
     return 0
 }
+

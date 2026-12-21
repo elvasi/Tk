@@ -12,3 +12,4 @@ chmod +x build/tk_stage1
 chmod +x build/tk_stage2
 cmp build/tk_stage1 build/tk_stage2
 echo "Tk bootstrap: PASS (stage1 == stage2, Tk compiles Tk)"
+

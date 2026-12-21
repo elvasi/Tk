@@ -6,3 +6,4 @@ fn main()->i32 {
   if argc()>1 { out(argv(1)) }
   ret 0
 }
+

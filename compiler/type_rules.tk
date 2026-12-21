@@ -52,3 +52,4 @@ fn main()->i32 {
  out("Canonical primitive IDs: 0..12; implicit numeric conversions disabled")
  return 0
 }
+

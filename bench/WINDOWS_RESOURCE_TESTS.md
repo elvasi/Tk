@@ -55,3 +55,4 @@ nvidia-smi --query-gpu=name,memory.total,memory.used,utilization.gpu --format=cs
 ```
 
 This observes the GPU only. Tk v0.9.4 has no GPU compute workload or backend.
+

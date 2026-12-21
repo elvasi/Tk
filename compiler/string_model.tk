@@ -35,3 +35,4 @@ fn main()->i32 {
  out("UTF-8 decoding, validation and payload storage: not implemented")
  return 0
 }
+

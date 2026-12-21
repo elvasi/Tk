@@ -35,3 +35,4 @@ fn main()->i32 {
  out("Runtime storage and indexing: not implemented")
  return 0
 }
+

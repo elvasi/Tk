@@ -21,3 +21,4 @@ fn main()->i32 {
  if tk_pstate_fail(0)!=1 || tk_pstate_fail(-1)!=-1 || tk_pstate_recover(4)!=0 || tk_pstate_recover(2)!=-1 { out("PARSER ERROR STATE FAIL"); return 1 }
  out("Tk parser state model: PASS"); out("Phases: idle/prefix/infix/done/error"); out("Maximum modeled nesting: 64"); out("Parser stack allocation: not yet available"); return 0
 }
+

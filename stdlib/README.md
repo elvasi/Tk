@@ -20,3 +20,4 @@ temporary test arrangement, not the intended module architecture.
   mutation, population count, bit-field extraction/replacement, rotations, bit scans,
   parity and bit reversal. It also exposes signed 64-bit AND/OR/XOR/NOT, bit tests, population count and set/clear/toggle via two 32-bit limbs. This is a
   correctness-oriented fallback; native operator lowering is not implemented.
+

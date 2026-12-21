@@ -39,3 +39,4 @@ fn main()->i32 {
     out("Token-vector allocation: not available in current runtime")
     return 0
 }
+

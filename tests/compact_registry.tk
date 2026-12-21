@@ -261,3 +261,4 @@ fn main()->i32 {
     out("Checked vocabulary entries:",97)
     return 0
 }
+

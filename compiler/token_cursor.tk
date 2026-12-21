@@ -20,3 +20,4 @@ fn main()->i32 {
  if tk_cursor_skip(1,3,5)!=4 || tk_cursor_skip(4,2,5)!=-1 || tk_cursor_skip(1,-1,5)!=-1 { out("CURSOR SKIP FAIL"); return 1 }
  out("Tk token cursor model: PASS"); out("Zero-based cursor; EOF at token_count"); out("Token array access: awaiting dynamic token storage"); return 0
 }
+

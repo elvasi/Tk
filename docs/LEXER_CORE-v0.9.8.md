@@ -39,3 +39,4 @@ No C source was changed or added. The existing compiler remains the C11 v0.7.0
 bootstrap and the existing native backend still generates temporary C and calls
 the host compiler. This release does not provide self-hosting or toolchain
 independence.
+

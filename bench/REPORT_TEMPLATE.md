@@ -36,3 +36,4 @@
 
 Mark unsupported measurements as `not available`; never enter zero unless the
 resource was actually measured and the result was zero.
+

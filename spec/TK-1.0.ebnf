@@ -62,3 +62,4 @@ primary          = integer | float | string | boolean | identifier
                  | "(" expression ")" | array_literal ;
 array_literal    = "[" [expression {"," expression}] "]" ;
 boolean          = "true" | "false" ;
+

@@ -16,3 +16,4 @@ fn main()->i32 {
   out("CPU 10M PASS")
   return 0
 }
+

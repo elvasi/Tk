@@ -89,3 +89,4 @@ fn main()->i32 {
   out(len(code))
   ret 0
 }
+

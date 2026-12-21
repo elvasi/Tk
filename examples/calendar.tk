@@ -180,3 +180,4 @@ fn main()->i32 {
   out("Note: 0 marks an empty day cell.")
   return 0
 }
+

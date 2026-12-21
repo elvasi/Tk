@@ -101,3 +101,4 @@ Copyright (C) 2026 elvasi
 Tk is free software licensed under the **GNU General Public License v3.0**. See [LICENSE](LICENSE) for the full text. Modified versions that are distributed must remain under GPL-3.0 with source code available and copyright notices preserved.
 
 The Tk name and logo are not covered by the GPL; see [TRADEMARK.md](TRADEMARK.md).
+

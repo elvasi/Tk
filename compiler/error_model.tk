@@ -19,3 +19,4 @@ fn main()->i32 {
  if tk_err_unwrap_or(1,-1,99)!=-1 || tk_err_unwrap_or(0,0,99)!=99 || tk_err_unwrap_or(3,404,99)!=99 { out("ERROR UNWRAP FAIL"); return 1 }
  out("Tk Option/Result two-word tagged model v2: PASS"); out("Full signed i64 payload range contract: PASS"); return 0
 }
+

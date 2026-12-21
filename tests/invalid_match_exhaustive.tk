@@ -1,2 +1,3 @@
 enm Shape { Circle(i32), Square }
 fn main()->i32 { let s=Shape.Square; mtc s { Square => { out("sq") } } ret 0 }
+

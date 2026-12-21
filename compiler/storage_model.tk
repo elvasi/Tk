@@ -64,3 +64,4 @@ fn main()->i32 {
  out("Heap-backed mutable storage: not implemented in active runtime")
  return 0
 }
+

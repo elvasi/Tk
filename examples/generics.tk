@@ -1,3 +1,4 @@
 fn id<T>(x:T)->T { ret x }
 fn first<T>(xs:array)->T { ret xs[0] }
 fn main()->i32 { out(id(42)); out(id("hi")); out(first([7,8])); ret 0 }
+

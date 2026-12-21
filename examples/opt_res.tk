@@ -1,2 +1,3 @@
 fn find(xs:array,want:i64)->opt { for x in xs { if x==want { ret some(x) } } ret none }
 fn main()->i32 { var r:opt=find([1,2,3],2); out(is_some(r)); out(unwrap(r)); var e:res=err(42); out(is_err(e)); out(unwrap_err(e)); ret 0 }
+

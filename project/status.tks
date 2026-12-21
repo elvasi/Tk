@@ -121,3 +121,4 @@ fn main()->i32 {
     out("NOTE_0996_09100", "v0.9.96-v0.9.100 established bounded Tk-owned lexer and Win64 instruction-encoder prototypes; they remain non-integrated and do not emit executable files. v0.9.103 synchronizes the proposed Tk 1.0 EBNF with canonical compact keyword spellings, centralizes lexeme IDs in compiler/front_end_tables.tk, removes duplicate keyword and cross-table lexeme registries, and preserves operator IDs 1..22, extends the operator registry through ID 30, and preserves punctuation IDs 1..10 while assigning ID 11 to the match wildcard. The active v0.7 C bootstrap still accepts legacy long spellings and does not yet implement the complete Tk 1.0 grammar. Dynamic heap storage, file I/O, integrated parsing, and standalone PE/ELF emission remain unimplemented.")
     return 0
 }
+

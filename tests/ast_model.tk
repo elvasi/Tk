@@ -33,3 +33,4 @@ fn main()->i32 {
  if tk_ast_next_id(32766)!=32767 || tk_ast_next_id(32767)!=-1 { out("AST CAPACITY FAIL"); return 1 }
  out("Tk AST descriptor model v2: PASS"); out("8 bytes; kinds 1..24; max ref 32767"); return 0
 }
+

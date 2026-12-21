@@ -48,3 +48,4 @@ The C compiler is a temporary bootstrap dependency. The long-term goal remains a
 - No independent Tk runtime/standard library is shipped yet.
 
 If a source construct is not supported, the compiler should stop with `TK-B004` rather than silently produce an incorrect executable.
+

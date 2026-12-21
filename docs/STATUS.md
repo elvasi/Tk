@@ -43,3 +43,4 @@ Current checkpoint: **v0.9.161**. Checkpoint history lives in
 - `push` copies the array: quadratic token-array growth.
 - ~110 deep-clean deletions still pending on GitHub (old docs and dead
   files removed locally, not yet bulk-deleted remotely).
+

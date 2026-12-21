@@ -220,3 +220,4 @@ fn main()->i32 {
     out("Input limit: 7 packed ASCII bytes; file input and token-vector storage remain pending")
     return 0
 }
+

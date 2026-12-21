@@ -1,2 +1,3 @@
 fn deep_value()->i32 { ret 40 }
 fn main()->i32 { out("deep self-test should be skipped when imported"); ret 99 }
+

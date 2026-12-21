@@ -17,3 +17,4 @@ fn main()->i32 {
   out("Tk everyday tools: PASS")
   ret 0
 }
+

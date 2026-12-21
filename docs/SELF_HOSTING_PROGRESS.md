@@ -22,3 +22,4 @@ and `tk build` emits temporary C and invokes the host `cc`.
 4. Capacity-aware array growth (current `push` copies: quadratic).
 5. Tk code generator emitting executables without generated C / host `cc`.
 6. Bootstrap-equivalence tests: Tk compiles Tk, output matches.
+

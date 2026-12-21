@@ -12,3 +12,4 @@ if ($null -ne $ProgramArguments -and $ProgramArguments.Count -gt 0) {
     $Process = Start-Process -FilePath $Resolved.Path -Wait -PassThru
 }
 exit $Process.ExitCode
+

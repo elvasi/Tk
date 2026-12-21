@@ -10,3 +10,4 @@ Compact active spellings outside the registry: `els`, `whl`, `ret`, `brk`,
 
 Everything else in the registry is reserved for future syntax and cannot be
 used as an identifier.
+

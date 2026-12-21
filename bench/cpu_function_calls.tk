@@ -21,3 +21,4 @@ fn main()->i32 {
     out("FUNCTION BENCH PASS")
     return 0
 }
+

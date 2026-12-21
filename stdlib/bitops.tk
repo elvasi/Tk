@@ -794,3 +794,4 @@ fn main()->i32 {
     out("Implementation: arithmetic fallback; native operator lowering remains pending")
     return 0
 }
+

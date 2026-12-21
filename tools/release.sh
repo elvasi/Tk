@@ -16,3 +16,4 @@ else
 fi
 chmod +x release/tk
 ./release/tk --version
+

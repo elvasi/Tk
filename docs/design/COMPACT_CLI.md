@@ -55,3 +55,4 @@ tk wc
 ## Compatibility
 
 The command parser must reject ambiguous prefixes instead of guessing. The short form is the canonical CLI; long spellings are not permanent aliases. A migration tool may rewrite old command invocations, but should not silently reinterpret them.
+

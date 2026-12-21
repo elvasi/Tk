@@ -17,3 +17,4 @@ fn main()->i32 {
   out(sum)
   ret 0
 }
+

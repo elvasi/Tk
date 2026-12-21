@@ -65,3 +65,4 @@ fn main()->i32 {
     out("Tk lexer core regression tests: PASS")
     return 0
 }
+

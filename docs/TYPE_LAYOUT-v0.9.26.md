@@ -68,3 +68,4 @@ field offsets, explicit struct/array alignment, nested arrays, empty structs,
 enum payload alignment and discriminant-width thresholds. Interpreter and
 native `.tke` parity are release gates; Windows/MSYS2 verification remains a
 separate user-side gate.
+

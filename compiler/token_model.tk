@@ -40,3 +40,4 @@ fn main()->i32 {
     out("Lexeme registry: centralized in compiler/front_end_tables.tk")
     return 0
 }
+

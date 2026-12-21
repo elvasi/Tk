@@ -96,3 +96,4 @@ fn main()->i32 {
   out("Tk Mach-O writer: PASS")
   ret 0
 }
+

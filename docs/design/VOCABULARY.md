@@ -114,3 +114,4 @@ fn main()->i32 {
 ```
 
 This example illustrates the target style. The v0.7 compiler does not yet support `list<T>`, arrays, `for`, module loading or `ret`.
+

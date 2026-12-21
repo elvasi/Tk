@@ -187,3 +187,4 @@ fn tk_lex_step_with_utf8(s:i32,b:i32,utf8_valid:bool)->i32 {
  }
  return tk_lex_step(s,tk_byte_class(b))
 }
+

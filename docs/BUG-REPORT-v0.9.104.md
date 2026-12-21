@@ -75,3 +75,4 @@ Immutable assignment, type mismatches, arity, unknown names,
 duplicate variables, shadowing, condition types, reserved keywords,
 unterminated string/comment, recursion depth limit, empty program,
 trailing garbage, short-circuit and exact i64 comparison (v0.9.104).
+

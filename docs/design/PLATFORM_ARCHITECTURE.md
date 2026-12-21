@@ -138,3 +138,4 @@ The final Tk compiler owns code generation and object/executable formats for its
 ## Release gates
 
 A platform feature is called implemented only when it has a working Tk example, positive and negative tests, documented error behavior, interpreter/native parity where applicable, resource limits, and performance/memory measurements. Platform claims also require a tested target backend.
+

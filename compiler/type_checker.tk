@@ -279,3 +279,4 @@ fn main()->i32 {
   out("Tk-written type checker: PASS")
   ret 0
 }
+

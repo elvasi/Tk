@@ -17,3 +17,4 @@ This is the first Tk-owned machine-instruction encoder in the project. It is not
 ## Verification
 
 Run `make test` and `make test-native`. The tests verify the instruction bytes in the Tk interpreter and in the current generated-native path. The latter still depends on the legacy C bootstrap and host C compiler; it is not proof of independent Tk execution.
+

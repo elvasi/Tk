@@ -11,3 +11,4 @@ if (-not (Test-Path -LiteralPath $TkExe)) {
 
 & $TkExe @TkArguments
 exit $LASTEXITCODE
+

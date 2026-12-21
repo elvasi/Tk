@@ -21,3 +21,4 @@ ID 0 is reserved for unknown/unclassified values. IDs 1–9 must not be reassign
 ## Not yet a lexer
 
 This is a token model and lexeme lookup table, not a scanner. It does not process a complete source string, identify identifiers or numbers from arbitrary characters, decode quoted strings, skip comments, or track line/column positions. Those capabilities will be implemented when Tk has the required string and byte-processing primitives.
+

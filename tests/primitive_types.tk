@@ -9,3 +9,4 @@ fn main()->i32 {
  out("Tk primitive catalog regression tests: PASS")
  return 0
 }
+

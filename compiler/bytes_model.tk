@@ -40,3 +40,4 @@ fn main()->i32 {
  out("Mutable byte payload and allocation: not implemented in active runtime")
  return 0
 }
+

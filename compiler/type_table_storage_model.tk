@@ -45,3 +45,4 @@ fn main()->i32 {
  out("Actual append-only TypeTable allocation/interning: not implemented")
  return 0
 }
+

@@ -15,3 +15,4 @@ The model uses precedence climbing (Pratt-style binding-power decisions).
 Action IDs returned by `tk_parser_prefix_action`: 0 unsupported, 1 atom/literal, 2 unary expression, 3 grouped expression. Infix action IDs: 2 consume, 3 stop.
 
 This is a deterministic decision layer only. It has no token cursor, source buffer, parser stack, dynamic storage or AST nodes yet.
+

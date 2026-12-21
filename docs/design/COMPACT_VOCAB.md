@@ -64,3 +64,4 @@ The release check verifies:
 - legacy-active spellings are distinguished from proposed spellings.
 
 The current compiler does not yet provide `tk wc`. Validation for this package was performed as a release-build check; the future `tk wc` command is specified, not implemented.
+

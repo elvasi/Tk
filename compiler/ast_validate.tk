@@ -15,3 +15,4 @@ fn main()->i32 {
  if !tk_astv_field_valid(10,1,77,3,4,100) || tk_astv_field_valid(10,1,101,3,4,100) { out("AST FIELD TOK VALID FAIL"); return 1 }
  out("Tk AST graph validation model v2: PASS"); out("AST refs and token refs are distinct"); return 0
 }
+

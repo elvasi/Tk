@@ -5,3 +5,4 @@ The normative proposed Tk 1.0 grammar is `spec/TK-1.0.ebnf`. Its keyword spellin
 Canonical compact forms include `els`, `whl`, `ret`, `brk`, `cnt`, `stc`, `enm`, `mtc`, and `typ`. Long aliases such as `else`, `while`, `return`, `struct`, `enum`, and `match` are not Tk 1.0 canonical spellings.
 
 **Important:** the current C bootstrap parser is still a legacy subset. It does not yet consume this complete grammar or all compact spellings. A synchronized grammar specification must not be mistaken for active compiler support.
+

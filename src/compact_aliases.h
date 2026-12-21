@@ -7,3 +7,4 @@ static const struct { const char *long_form; const char *short_form; } tk_compac
   {"enum", "enm"},
   {"match", "mtc"},
 };
+

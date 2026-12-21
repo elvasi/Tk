@@ -9,3 +9,4 @@ fn main()->i32 {
  out("Tk type registry regression tests: PASS")
  return 0
 }
+

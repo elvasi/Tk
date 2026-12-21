@@ -24,3 +24,4 @@ fn main()->i32 {
     out("CALL STACK BENCH PASS")
     return 0
 }
+

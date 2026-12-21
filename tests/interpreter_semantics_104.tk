@@ -11,3 +11,4 @@ fn main() -> i32 {
     out("Tk v0.9.104 interpreter semantics: FAIL")
     return 1
 }
+
