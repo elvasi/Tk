@@ -25,7 +25,7 @@ Legend: 🟢 full ready · 🟡 almost done · 🟠 skeleton / little progress �
 | Memory leaks | 🔵 | bootstrap + generated code |
 | push quadratic | 🟢 | capacity-aware arrays, doubling growth |
 | Frame limit | 🟡 | 64 KiB frame per function |
-| Old docs on GitHub | 🔵 | 16 changelogs + dead model files, cleanup next |
+| Old docs on GitHub | 🔵 | changelogs removed; dead model files next |
 | Windows build crash | 🔵 | runs verified; clean build crashes, page-by-page probing fix awaiting laptop test |
 
 Suites: make test 110 PASS, make test-native 120 PASS.
