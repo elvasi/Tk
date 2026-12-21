@@ -17,3 +17,4 @@ only a short index so old notes do not contradict the present.
 - v0.9.117 — everyday tools: str.*, const, field-index assignment, fewer reserved words.
 - v0.9.118 — Tk parser retains AST nodes.
 - v0.9.119 — AST parent/child links in Tk parser.
+- v0.9.120 — Tk-written type checker (first stage).

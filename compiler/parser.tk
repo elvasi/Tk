@@ -5,7 +5,7 @@
 // validates Tk grammar, counting AST nodes by kind.
 // Node kinds: 1 fn, 2 struct, 3 enum, 4 var, 5 if, 6 while, 7 for,
 // 8 match, 9 return, 10 call, 11 binary, 12 literal, 13 ident, 14 block,
-// 15 use. This is the independence step after the scanner: the C bootstrap
+// 15 use, 16 forward declaration. This is the independence step after the scanner: the C bootstrap
 // still parses programs for execution, this parser proves Tk can parse Tk.
 
 use "file_scanner.tk"
@@ -14,7 +14,7 @@ stc Parser { src:str, tokens:array, pos:i32, nodes:array, ast:array, parents:arr
 
 fn p_new(src:str)->Parser {
   var nodes=[]
-  for i in 0..16 { nodes=push(nodes,0) }
+  for i in 0..17 { nodes=push(nodes,0) }
   ret Parser{src:src, tokens:scan_text(src), pos:0, nodes:nodes, ast:[], parents:[], depths:[], depth:0, errors:0}
 }
 fn p_at_end(var p:Parser)->bol { ret p.pos>=len(p.tokens) }
@@ -48,7 +48,7 @@ fn p_node(var p:Parser,kind:i32)->Parser {
   whl i>=0 {
     if p.depths[i]==p.depth-1 { parent=i; i=0-1 } els { i=i-1 }
   }
-  p.ast=push(p.ast,kind+p.pos*16)
+  p.ast=push(p.ast,kind+p.pos*32)
   p.parents=push(p.parents,parent)
   p.depths=push(p.depths,p.depth)
   ret p
@@ -278,7 +278,17 @@ fn p_fn(var p:Parser)->Parser {
     p=p_advance(p)
     p=p_expect_name(p,"expected return type")
   }
-  if p_char(p)==59 { ret p_advance(p) }
+  if p_char(p)==59 {
+    // forward declaration: re-mark the fn node as kind 16
+    var last:i32=len(p.ast)-1
+    var ast=p.ast
+    ast[last]=16+(ast[last]/32)*32
+    p.ast=ast
+    var nodes=p.nodes
+    nodes[1]=nodes[1]-1
+    p.nodes=nodes
+    ret p_advance(p)
+  }
   p.depth=p.depth+1
   p=p_block(p)
   p.depth=p.depth-1
@@ -375,16 +385,16 @@ fn main()->i32 {
   if sample.errors!=0 { out("PARSER SAMPLE FAIL"); failures=failures+1 }
   if sample.nodes[1]!=1 || sample.nodes[4]!=1 || sample.nodes[5]!=1 { out("PARSER SAMPLE NODES FAIL"); failures=failures+1 }
   var ast_total=0
-  for i in 1..16 { ast_total=ast_total+sample.nodes[i] }
+  for i in 1..17 { ast_total=ast_total+sample.nodes[i] }
   if len(sample.ast)!=ast_total { out("PARSER AST RETAIN FAIL",len(sample.ast),ast_total); failures=failures+1 }
-  if len(sample.ast)==0 || sample.ast[0]%16!=1 { out("PARSER AST FIRST NODE FAIL"); failures=failures+1 }
+  if len(sample.ast)==0 || sample.ast[0]%32!=1 { out("PARSER AST FIRST NODE FAIL"); failures=failures+1 }
   var chain_ok:bol=false
   for i in 0..len(sample.ast) {
     if sample.parents[i]>=i { out("PARSER AST PARENT ORDER FAIL"); failures=failures+1 }
-    if sample.ast[i]%16==9 {
+    if sample.ast[i]%32==9 {
       var up:i32=sample.parents[i]
       whl up>=0 {
-        if sample.ast[up]%16==1 { chain_ok=true }
+        if sample.ast[up]%32==1 { chain_ok=true }
         up=sample.parents[up]
       }
     }

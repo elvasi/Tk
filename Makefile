@@ -70,6 +70,7 @@ test: $(TK)
 	./$(TK) run compiler/selfhost_lexer.tk
 	./$(TK) run compiler/file_scanner.tk
 	./$(TK) run compiler/parser.tk
+	./$(TK) run compiler/type_checker.tk
 	./$(TK) run compiler/win64_codegen.tk
 	./$(TK) run tests/geom_stdlib.tk
 	./$(TK) run tests/compact_registry.tk
@@ -168,6 +169,8 @@ test-native: $(TK)
 	./build/file_scanner.tke
 	./$(TK) build compiler/parser.tk -o build/parser.tke
 	./build/parser.tke
+	./$(TK) build compiler/type_checker.tk -o build/type_checker.tke
+	./build/type_checker.tke
 	./build/win64_codegen.tke
 	./$(TK) build tests/geom_stdlib.tk -o build/geom_stdlib.tke
 	./build/geom_stdlib.tke
