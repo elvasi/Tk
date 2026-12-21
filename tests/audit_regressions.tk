@@ -1,0 +1,22 @@
+#tk 0.1
+#mode app
+
+fn greet(name:str)->str { ret "Hello, "+name }
+
+fn main()->i32 {
+  let int:i32=40
+  let printf:i32=2
+  if int+printf!=42 { out("AUDIT IDENTIFIER FAIL"); ret 1 }
+  if greet("Tk")!="Hello, Tk" { out("AUDIT STRING CONCAT FAIL"); ret 1 }
+  var total:i32=0
+  var i:i32=0
+  whl i<10 {
+    i=i+1
+    if i==3 { cnt }
+    if i==6 { brk }
+    total=total+i
+  }
+  if total!=12 { out("AUDIT LOOP CONTROL FAIL"); ret 1 }
+  out("Tk audit regressions: PASS")
+  ret 0
+}

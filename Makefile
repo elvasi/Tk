@@ -43,6 +43,12 @@ test: $(TK)
 	! ./$(TK) check tests/invalid_array_immutable.tk
 	./$(TK) run tests/file_io.tk
 	! ./$(TK) check tests/invalid_file_io.tk
+	./$(TK) run tests/audit_regressions.tk
+	! ./$(TK) check tests/invalid_break_outside_loop.tk
+	! ./$(TK) check tests/invalid_duplicate_parameter.tk
+	! ./$(TK) check tests/invalid_void_value.tk
+	! ./$(TK) check tests/invalid_array_equality.tk
+	! ./$(TK) check tests/invalid_float_remainder.tk
 	./$(TK) run tests/valid_functions.tk
 	./$(TK) run tests/math_stdlib.tk
 	./$(TK) run stdlib/bitops.tk
@@ -293,6 +299,8 @@ test-native: $(TK)
 	./build/arrays_test.tke
 	./$(TK) build tests/file_io.tk -o build/file_io_test.tke
 	./build/file_io_test.tke
+	./$(TK) build tests/audit_regressions.tk -o build/audit_regressions.tke
+	./build/audit_regressions.tke
 	./$(TK) build examples/while.tk -o build/while.tke
 	./build/while.tke
 	./$(TK) build examples/calendar.tk -o build/calendar.tke
