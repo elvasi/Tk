@@ -1,0 +1,12 @@
+#tk 0.1
+#mode app
+use "module_helper.tk"
+use "../compiler/file_scanner.tk"
+fn main()->i32 {
+  if helper_add(2)!=42 { out("MODULE HELPER FAIL"); ret 1 }
+  let tokens=scan_text("fn main()->i32 { ret 42 }")
+  if scan_count_kind(tokens,9)!=0 { out("MODULE SCANNER FAIL"); ret 1 }
+  if scan_count_kind(tokens,6)!=2 { out("MODULE SCANNER KEYWORD FAIL"); ret 1 }
+  out("Tk modules: PASS")
+  ret 0
+}

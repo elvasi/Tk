@@ -1,0 +1,2 @@
+use "no_such_module.tk"
+fn main()->i32 { ret 0 }

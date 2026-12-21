@@ -7,7 +7,7 @@ static const TkKeyword tk_keywords[] = {
  {"else","control","Alternative branch",true},
  {"while","control","Condition-controlled loop",true},
  {"return","control","Return from a function",true},
- {"use","modules","Declare a module import; loading is not implemented",true},
+ {"use","modules","Import a Tk module file",true},
  {"true","values","Boolean true literal",true},
  {"false","values","Boolean false literal",true},
  {"for","control","Range or array iteration loop",true},

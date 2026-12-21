@@ -1,6 +1,6 @@
 # Tk — AI quick reference
 
-Current checkpoint: **v0.9.112**. The active compiler is a C11 bootstrap;
+Current checkpoint: **v0.9.114**. The active compiler is a C11 bootstrap;
 Tk is not self-hosted yet. `tk build` emits temporary C and invokes `cc`.
 
 ## Syntax that works today
@@ -41,6 +41,6 @@ make && make test && make test-native
 
 ## Do not assume these exist yet
 
-Structs, enums, match, modules/imports, generics, `opt`/`res` types,
+Structs, enums, match, module namespaces/packages, generics, `opt`/`res` types,
 generic/nested arrays, maps, byte buffers, command-line arguments, FFI,
 direct native code generation, self-hosting. Windows/MSYS2 is unverified.

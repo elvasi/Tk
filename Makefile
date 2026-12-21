@@ -45,6 +45,9 @@ test: $(TK)
 	! ./$(TK) check tests/invalid_file_io.tk
 	./$(TK) run tests/audit_regressions.tk
 	./$(TK) run tests/for_loops.tk
+	./$(TK) run tests/module_main.tk
+	! ./$(TK) check tests/invalid_module_cycle_a.tk
+	! ./$(TK) check tests/invalid_module_missing.tk
 	! ./$(TK) check tests/invalid_break_outside_loop.tk
 	! ./$(TK) check tests/invalid_duplicate_parameter.tk
 	! ./$(TK) check tests/invalid_void_value.tk
@@ -304,6 +307,8 @@ test-native: $(TK)
 	./build/audit_regressions.tke
 	./$(TK) build tests/for_loops.tk -o build/for_loops.tke
 	./build/for_loops.tke
+	./$(TK) build tests/module_main.tk -o build/module_main.tke
+	./build/module_main.tke
 	./$(TK) build examples/while.tk -o build/while.tke
 	./build/while.tke
 	./$(TK) build examples/calendar.tk -o build/calendar.tke

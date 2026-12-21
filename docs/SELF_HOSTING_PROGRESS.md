@@ -1,6 +1,6 @@
 # Tk self-hosting progress
 
-Current checkpoint: **v0.9.113**. Tk is not independent yet: the active
+Current checkpoint: **v0.9.114**. Tk is not independent yet: the active
 lexer/parser/type checker/code generator are the C11 bootstrap in `src/tk.c`,
 and `tk build` emits temporary C and invokes the host `cc`.
 
@@ -18,7 +18,6 @@ and `tk build` emits temporary C and invokes the host `cc`.
 ## Still required for independence
 
 1. Scanner keyword IDs.
-2. Module loading so Tk-written components can be imported, not copied.
 3. Tk-written parser and type checker consuming the scanner token array.
 4. Capacity-aware array growth (current `push` copies: quadratic).
 5. Tk code generator emitting executables without generated C / host `cc`.

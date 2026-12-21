@@ -1,0 +1,2 @@
+use "invalid_module_cycle_a.tk"
+fn cycle_b()->i32 { ret 1 }

@@ -20,7 +20,7 @@ fn main()->i32 {
   emit("else", "control", "Alternative branch", true)
   emit("while", "control", "Condition-controlled loop", true)
   emit("return", "control", "Return from a function", true)
-  emit("use", "modules", "Declare a module import; loading is not implemented", true)
+  emit("use", "modules", "Import a Tk module file", true)
   emit("true", "values", "Boolean true literal", true)
   emit("false", "values", "Boolean false literal", true)
   emit("for", "control", "Range or array iteration loop", true)

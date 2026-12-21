@@ -103,7 +103,9 @@ static Stmt*parse_statement(Parser*p){Token t=*cur(p);if(is(p,TK_LBRACE))return 
  if(accept_word(p,"break")||accept_word(p,"brk")){accept(p,TK_SEMI);return new_stmt(ST_BREAK,t);}if(accept_word(p,"continue")||accept_word(p,"cnt")){accept(p,TK_SEMI);return new_stmt(ST_CONTINUE,t);}if(accept_word(p,"return")){Stmt*s=new_stmt(ST_RETURN,t);if(!is(p,TK_RBRACE)&&!is(p,TK_EOF)&&!is(p,TK_SEMI))s->expr=parse_expr(p,1);accept(p,TK_SEMI);return s;}
  if(is(p,TK_IDENT)&&p->p+1<p->t->n&&p->t->v[p->p+1].kind==TK_LBRACKET){Stmt*s=new_stmt(ST_INDEX_ASSIGN,t);s->name=tok_text(p,t);p->p+=2;s->condition=parse_expr(p,1);expect(p,TK_RBRACKET,"expected ']' after index");expect(p,TK_ASSIGN,"expected '=' in index assignment");s->expr=parse_expr(p,1);accept(p,TK_SEMI);return s;}if(is(p,TK_IDENT)&&p->p+1<p->t->n&&p->t->v[p->p+1].kind==TK_ASSIGN){Stmt*s=new_stmt(ST_ASSIGN,t);s->name=tok_text(p,t);p->p+=2;s->expr=parse_expr(p,1);accept(p,TK_SEMI);return s;}
  Stmt*s=new_stmt(ST_EXPR,t);s->expr=parse_expr(p,1);accept(p,TK_SEMI);return s;}
-static Function*parse_program(Parser*p){Function*head=NULL,**tail=&head;while(!is(p,TK_EOF)&&!p->failed){if(accept(p,TK_HASH)){unsigned ln=prev(p)->line;while(!is(p,TK_EOF)&&cur(p)->line==ln)p->p++;continue;}if(accept_word(p,"use")){fprintf(stderr,"TK-W001: %u:%u: use declarations are not implemented yet; import ignored\n",prev(p)->line,prev(p)->col);while(!is(p,TK_EOF)&&!is(p,TK_SEMI)&&cur(p)->line==prev(p)->line)p->p++;accept(p,TK_SEMI);continue;}Token t=*cur(p);if(!accept_word(p,"fn")){parse_error(p,"expected function declaration (fn name)");break;}if(!expect(p,TK_IDENT,"expected function name"))break;Function*f=calloc(1,sizeof(*f));f->name=tok_text(p,*prev(p));expect(p,TK_LPAREN,"expected '(' after function name");if(!is(p,TK_RPAREN)){do{if(!expect(p,TK_IDENT,"expected parameter name"))break;f->params=realloc(f->params,(f->param_count+1)*sizeof(char*));f->types=realloc(f->types,(f->param_count+1)*sizeof(char*));f->params[f->param_count]=tok_text(p,*prev(p));f->types[f->param_count]=NULL;if(accept(p,TK_COLON)){if(!expect(p,TK_IDENT,"expected parameter type"))break;f->types[f->param_count]=tok_text(p,*prev(p));}f->param_count++;}while(accept(p,TK_COMMA));}expect(p,TK_RPAREN,"expected ')' after parameters");if(accept(p,TK_ARROW)){if(!expect(p,TK_IDENT,"expected return type"))break;f->return_type=tok_text(p,*prev(p));}f->body=parse_block(p);*tail=f;tail=&f->next;(void)t;}return head;}
+typedef struct Import{char*path;Token tok;struct Import*next;}Import;
+static Import*current_imports=NULL;
+static Function*parse_program(Parser*p){current_imports=NULL;Function*head=NULL,**tail=&head;while(!is(p,TK_EOF)&&!p->failed){if(accept(p,TK_HASH)){unsigned ln=prev(p)->line;while(!is(p,TK_EOF)&&cur(p)->line==ln)p->p++;continue;}if(accept_word(p,"use")){Token ut=*prev(p);if(!is(p,TK_STRING)){parse_error(p,"expected module path string after use");break;}Token st=*cur(p);p->p++;Import*im=calloc(1,sizeof(*im));im->tok=ut;im->path=malloc(st.length>1?st.length-1:1);if(st.length>=2){memcpy(im->path,p->src+st.start+1,st.length-2);im->path[st.length-2]=0;}else im->path[0]=0;Import**tail=&current_imports;while(*tail)tail=&(*tail)->next;*tail=im;accept(p,TK_SEMI);continue;}Token t=*cur(p);if(!accept_word(p,"fn")){parse_error(p,"expected function declaration (fn name)");break;}if(!expect(p,TK_IDENT,"expected function name"))break;Function*f=calloc(1,sizeof(*f));f->name=tok_text(p,*prev(p));expect(p,TK_LPAREN,"expected '(' after function name");if(!is(p,TK_RPAREN)){do{if(!expect(p,TK_IDENT,"expected parameter name"))break;f->params=realloc(f->params,(f->param_count+1)*sizeof(char*));f->types=realloc(f->types,(f->param_count+1)*sizeof(char*));f->params[f->param_count]=tok_text(p,*prev(p));f->types[f->param_count]=NULL;if(accept(p,TK_COLON)){if(!expect(p,TK_IDENT,"expected parameter type"))break;f->types[f->param_count]=tok_text(p,*prev(p));}f->param_count++;}while(accept(p,TK_COMMA));}expect(p,TK_RPAREN,"expected ')' after parameters");if(accept(p,TK_ARROW)){if(!expect(p,TK_IDENT,"expected return type"))break;f->return_type=tok_text(p,*prev(p));}f->body=parse_block(p);*tail=f;tail=&f->next;(void)t;}return head;}
 
 typedef enum{V_INT,V_FLOAT,V_STRING,V_BOOL,V_VOID,V_ARRAY} ValueKind;typedef struct Value Value;struct Value{ValueKind kind;long long i;double f;char*s;Value*items;size_t len;};
 typedef struct Var{char*name;Value value;bool mut;struct Var*next;}Var;
@@ -346,23 +348,114 @@ static bool c_emit_program(FILE*out){
     }
     {Function*mf=find_function("main");if(mf&&!strcmp(canon_type(mf->return_type?mf->return_type:"void"),"void"))fputs("int main(void) { tk_fn_main(); return 0; }\n",out);else fputs("int main(void) { return (int)tk_fn_main(); }\n",out);}return !ferror(out);
 }
+
+/* Module loading: use "relative/path.tk" imports functions from another
+ * Tk file, resolved relative to the importing file. Imported main() is
+ * skipped so self-test files can be reused as modules. Cycles are errors;
+ * each file is loaded once. */
+typedef struct PathNode{char*path;struct PathNode*next;}PathNode;
+static PathNode*loaded_paths=NULL;
+static PathNode*loading_paths=NULL;
+static bool path_list_has(PathNode*n,const char*path){for(;n;n=n->next)if(!strcmp(n->path,path))return true;return false;}
+static void path_list_add(PathNode**n,const char*path){PathNode*x=calloc(1,sizeof(*x));x->path=malloc(strlen(path)+1);strcpy(x->path,path);x->next=*n;*n=x;}
+static void path_list_remove(PathNode**n,const char*path){while(*n){if(!strcmp((*n)->path,path)){*n=(*n)->next;return;}n=&(*n)->next;}}
+static char*normalize_path(const char*path){
+    char*copy=malloc(strlen(path)+1);strcpy(copy,path);
+    for(char*q=copy;*q;q++)if(*q=='\\')*q='/';
+    char**parts=NULL;size_t count=0;bool absolute=copy[0]=='/';
+    for(char*part=copy;;){
+        while(*part=='/')part++;
+        if(!*part)break;
+        char*slash=strchr(part,'/');
+        if(slash)*slash=0;
+        if(!strcmp(part,".")){if(!slash)break;part=slash+1;continue;}
+        if(!strcmp(part,"..")){
+            if(count&&strcmp(parts[count-1],".."))count--;
+            else if(!absolute){parts=realloc(parts,(count+1)*sizeof(char*));parts[count++]=part;}
+            if(!slash)break;part=slash+1;continue;
+        }
+        parts=realloc(parts,(count+1)*sizeof(char*));parts[count++]=part;
+        if(!slash)break;
+        part=slash+1;
+    }
+    size_t total=2;for(size_t i=0;i<count;i++)total+=strlen(parts[i])+1;
+    char*out=malloc(total);out[0]=0;if(absolute)strcat(out,"/");
+    for(size_t i=0;i<count;i++){if(i)strcat(out,"/");strcat(out,parts[i]);}
+    if(!count&&!absolute)strcpy(out,".");
+    return out;
+}
+static char*join_module_path(const char*importer,const char*module){
+    if(module[0]=='/'||(module[0]&&module[1]==':'))return normalize_path(module);
+    const char*slash=strrchr(importer,'/');
+    const char*bslash=strrchr(importer,'\\');
+    if(bslash&&(!slash||bslash>slash))slash=bslash;
+    if(!slash)return normalize_path(module);
+    size_t dir=(size_t)(slash-importer);
+    char*joined=malloc(dir+strlen(module)+2);
+    memcpy(joined,importer,dir);joined[dir]='/';strcpy(joined+dir+1,module);
+    char*norm=normalize_path(joined);free(joined);return norm;
+}
+static Function*append_functions(Function*head,Function*more){
+    if(!head)return more;
+    Function*tail=head;while(tail->next)tail=tail->next;tail->next=more;return head;
+}
+static bool load_file(const char*path,bool is_root,Function**out){
+    char*norm=normalize_path(path);
+    if(path_list_has(loaded_paths,norm)){*out=NULL;return true;}
+    if(path_list_has(loading_paths,norm)){
+        fprintf(stderr,"TK-M001: module cycle detected at %s\n",norm);return false;
+    }
+    size_t len=0;char*text=read_file(norm,&len);
+    if(!text){fprintf(stderr,"TK-M001: cannot load module: %s\n",norm);return false;}
+    Tokens ts={0};
+    if(!lex_all(text,len,&ts)){fprintf(stderr,"TK-M001: module failed to lex: %s\n",norm);return false;}
+    Parser parser={text,&ts,0,false};
+    Function*own=parse_program(&parser);
+    Import*imports=current_imports;
+    if(parser.failed){fprintf(stderr,"TK-M001: module failed to parse: %s\n",norm);return false;}
+    path_list_add(&loading_paths,norm);
+    Function*merged=NULL;
+    for(Import*im=imports;im;im=im->next){
+        char*child=join_module_path(norm,im->path);
+        Function*child_fns=NULL;
+        if(!load_file(child,false,&child_fns)){
+            fprintf(stderr,"TK-M001: %u:%u: imported from %s\n",im->tok.line,im->tok.col,norm);
+            return false;
+        }
+        merged=append_functions(merged,child_fns);
+    }
+    path_list_remove(&loading_paths,norm);
+    path_list_add(&loaded_paths,norm);
+    if(!is_root){
+        Function**link=&own;
+        while(*link){
+            if(!strcmp((*link)->name,"main")){*link=(*link)->next;}
+            else link=&(*link)->next;
+        }
+    }
+    *out=append_functions(merged,own);
+    return true;
+}
+static bool load_program(const char*path){
+    loaded_paths=NULL;loading_paths=NULL;functions=NULL;
+    return load_file(path,true,&functions);
+}
 static bool has_suffix(const char*s,const char*suf){size_t a=strlen(s),b=strlen(suf);return a>=b&&!strcmp(s+a-b,suf);}
 static char *default_tke_path(const char*src){size_t n=strlen(src);char*p=malloc(n+5);strcpy(p,src);if(has_suffix(p,".tk"))p[n-3]=0;strcat(p,".tke");return p;}
 static bool safe_shell_path(const char*p){const char*bad="\"\n\r$`;&|<>%!^";for(;*p;p++)if(strchr(bad,*p))return false;return true;}
 static int command_build(const char*src,const char*outpath){
     if(!has_suffix(outpath,".tke")){fprintf(stderr,"TK-B001: output filename must end in .tke\n");return 2;}
     if(!safe_shell_path(src)||!safe_shell_path(outpath)){fprintf(stderr,"TK-B001: shell-special characters in paths are not supported\n");return 2;}
-    size_t len=0;char*text=read_file(src,&len);if(!text){fprintf(stderr,"TK-I001: cannot read file: %s\n",src);return 2;}
-    Tokens ts={0};if(!lex_all(text,len,&ts)){free(ts.v);free(text);return 1;}Parser p={text,&ts,0,false};functions=parse_program(&p);if(p.failed){free(ts.v);free(text);return 1;}
-    Function*mf=find_function("main");if(!mf){fprintf(stderr,"TK-S001: program must define fn main()\n");free(ts.v);free(text);return 1;}if(mf->param_count){fprintf(stderr,"TK-B002: native entry fn main() cannot take parameters\n");free(ts.v);free(text);return 1;}if(strcmp(canon_type(mf->return_type?mf->return_type:"void"),"int")&&strcmp(canon_type(mf->return_type?mf->return_type:"void"),"void")){fprintf(stderr,"TK-B002: native fn main() must return an integer type (for example i32)\n");free(ts.v);free(text);return 1;}if(!type_check_program()){free(ts.v);free(text);return 1;}
-    size_t tn=strlen(outpath)+12;char*tmp=malloc(tn);snprintf(tmp,tn,"%s.tkgen.c",outpath);FILE*f=fopen(tmp,"wb");if(!f){fprintf(stderr,"TK-B003: cannot create temporary C source\n");free(tmp);free(ts.v);free(text);return 2;}
-    bool ok=c_emit_program(f);if(fclose(f)!=0)ok=false;if(!ok){fprintf(stderr,"TK-B004: program uses a feature not yet supported by the native backend\n");remove(tmp);free(tmp);free(ts.v);free(text);return 1;}
-    char*cmd=malloc(strlen(tmp)+strlen(outpath)+128);snprintf(cmd,strlen(tmp)+strlen(outpath)+128,"cc -std=c11 -O2 -Wall -Wextra -Wpedantic \"%s\" -o \"%s\"",tmp,outpath);fprintf(stdout,"Tk native build: %s -> %s\n",src,outpath);int rc=system(cmd);remove(tmp);free(cmd);free(tmp);free(ts.v);free(text);if(rc!=0){fprintf(stderr,"TK-B005: native C compiler failed (ensure GCC/Clang is installed and on PATH)\n");return 1;}puts("Build successful: native executable created.");return 0;
+    if(!load_program(src))return 1;
+    Function*mf=find_function("main");if(!mf){fprintf(stderr,"TK-S001: program must define fn main()\n");return 1;}if(mf->param_count){fprintf(stderr,"TK-B002: native entry fn main() cannot take parameters\n");return 1;}if(strcmp(canon_type(mf->return_type?mf->return_type:"void"),"int")&&strcmp(canon_type(mf->return_type?mf->return_type:"void"),"void")){fprintf(stderr,"TK-B002: native fn main() must return an integer type (for example i32)\n");return 1;}if(!type_check_program())return 1;
+    size_t tn=strlen(outpath)+12;char*tmp=malloc(tn);snprintf(tmp,tn,"%s.tkgen.c",outpath);FILE*f=fopen(tmp,"wb");if(!f){fprintf(stderr,"TK-B003: cannot create temporary C source\n");free(tmp);return 2;}
+    bool ok=c_emit_program(f);if(fclose(f)!=0)ok=false;if(!ok){fprintf(stderr,"TK-B004: program uses a feature not yet supported by the native backend\n");remove(tmp);free(tmp);return 1;}
+    char*cmd=malloc(strlen(tmp)+strlen(outpath)+128);snprintf(cmd,strlen(tmp)+strlen(outpath)+128,"cc -std=c11 -O2 -Wall -Wextra -Wpedantic \"%s\" -o \"%s\"",tmp,outpath);fprintf(stdout,"Tk native build: %s -> %s\n",src,outpath);int rc=system(cmd);remove(tmp);free(cmd);free(tmp);if(rc!=0){fprintf(stderr,"TK-B005: native C compiler failed (ensure GCC/Clang is installed and on PATH)\n");return 1;}puts("Build successful: native executable created.");return 0;
 }
 
-static int command_ast(const char*path){size_t len=0;char*src=read_file(path,&len);if(!src){fprintf(stderr,"TK-I001: cannot read file: %s\n",path);return 2;}Tokens ts={0};if(!lex_all(src,len,&ts)){free(ts.v);free(src);return 1;}Parser p={src,&ts,0,false};functions=parse_program(&p);if(p.failed){free(ts.v);free(src);return 1;}printf("{\n  \"language\": \"Tk\",\n  \"version\": \"0.3.0\",\n  \"node\": \"Program\",\n  \"functions\": [");bool first=true;for(Function*f=functions;f;f=f->next){printf("%s\n    {\"node\":\"Function\",\"name\":\"%s\",\"parameters\":[",first?"":",",f->name);for(size_t i=0;i<f->param_count;i++)printf("%s{\"name\":\"%s\",\"type\":\"%s\"}",i?",":"",f->params[i],f->types[i]?f->types[i]:"inferred");printf("],\"return_type\":\"%s\"}",f->return_type?f->return_type:"void");first=false;}printf("\n  ]\n}\n");free(ts.v);free(src);return 0;}
+static int command_ast(const char*path){if(!load_program(path))return 1;printf("{\n  \"language\": \"Tk\",\n  \"version\": \"0.3.0\",\n  \"node\": \"Program\",\n  \"functions\": [");bool first=true;for(Function*f=functions;f;f=f->next){printf("%s\n    {\"node\":\"Function\",\"name\":\"%s\",\"parameters\":[",first?"":",",f->name);for(size_t i=0;i<f->param_count;i++)printf("%s{\"name\":\"%s\",\"type\":\"%s\"}",i?",":"",f->params[i],f->types[i]?f->types[i]:"inferred");printf("],\"return_type\":\"%s\"}",f->return_type?f->return_type:"void");first=false;}printf("\n  ]\n}\n");return 0;}
 
-static int run_program(const char*path,bool run){size_t len=0;char*src=read_file(path,&len);if(!src){fprintf(stderr,"TK-I001: cannot read file: %s\n",path);return 2;}Tokens ts={0};bool lexok=lex_all(src,len,&ts);if(!lexok){free(ts.v);free(src);return 1;}Parser p={src,&ts,0,false};functions=parse_program(&p);if(p.failed){free(ts.v);free(src);return 1;}Function*mainf=functions;while(mainf&&strcmp(mainf->name,"main"))mainf=mainf->next;if(!mainf){fprintf(stderr,"TK-S001: program must define fn main()\n");free(ts.v);free(src);return 1;}if(!type_check_program()){free(ts.v);free(src);return 1;}if(run){runtime_failed=false;Value result=call_function("main",NULL,0,(Token){0},0);if(runtime_failed){free(ts.v);free(src);return 1;}if(result.kind==V_INT){int code=(int)(result.i&255);free(ts.v);free(src);return code;}free(ts.v);free(src);return 0;}size_t fn_count=0;for(Function*f=functions;f;f=f->next)fn_count++;printf("OK: parsed %s (%zu function%s)\n",path,fn_count,fn_count==1?"":"s");free(ts.v);free(src);return 0;}
+static int run_program(const char*path,bool run){if(!load_program(path))return 1;Function*mainf=find_function("main");if(!mainf){fprintf(stderr,"TK-S001: program must define fn main()\n");return 1;}if(!type_check_program())return 1;if(run){runtime_failed=false;Value result=call_function("main",NULL,0,(Token){0},0);if(runtime_failed)return 1;if(result.kind==V_INT)return (int)(result.i&255);return 0;}size_t fn_count=0;for(Function*f=functions;f;f=f->next)fn_count++;printf("OK: parsed %s (%zu function%s)\n",path,fn_count,fn_count==1?"":"s");return 0;}
 static int command_tokens(const char*path){size_t len=0;char*src=read_file(path,&len);if(!src){fprintf(stderr,"TK-I001: cannot read file: %s\n",path);return 2;}Lexer l={src,len,0,1,1,false};for(;;){Token t=next_token(&l);printf("%u:%u %-9s ",t.line,t.col,names[t.kind]);if(t.length)printf("%.*s",(int)t.length,src+t.start);putchar('\n');if(t.kind==TK_EOF)break;}free(src);return l.failed?1:0;}
 static void usage(void){puts("Tk bootstrap 0.7.0\nUsage:\n  tk --version                 Show compiler version\n  tk keywords                  List the 100 reserved keywords\n  tk keyword <word>            Explain one keyword\n  tk tokens <file.tk>          Print tokens\n  tk check <file.tk>           Parse and type-check\n  tk run <file.tk>             Interpret a Tk program\n  tk ast <file.tk>             Export AST summary\n  tk build <file.tk> [-o x.tke] Build a native executable");}
 int main(int argc,char**argv){if(argc==2&&!strcmp(argv[1],"keywords"))return command_keywords();if(argc==3&&!strcmp(argv[1],"keyword"))return command_keyword(argv[2]);if(argc==2&&(!strcmp(argv[1],"--version")||!strcmp(argv[1],"-V"))){puts("Tk bootstrap 0.7.0 (C11 bootstrap; 100-word keyword registry; experimental native C backend)");return 0;}if(argc==3&&!strcmp(argv[1],"build")){char*out=default_tke_path(argv[2]);int r=command_build(argv[2],out);free(out);return r;}if(argc==5&&!strcmp(argv[1],"build")&&!strcmp(argv[3],"-o"))return command_build(argv[2],argv[4]);if(argc!=3){usage();return 2;}if(!strcmp(argv[1],"tokens"))return command_tokens(argv[2]);if(!strcmp(argv[1],"ast"))return command_ast(argv[2]);if(!strcmp(argv[1],"check"))return run_program(argv[2],false);if(!strcmp(argv[1],"run"))return run_program(argv[2],true);usage();return 2;}
