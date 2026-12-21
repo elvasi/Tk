@@ -28,5 +28,5 @@ Legend: 🟢 full ready · 🟡 almost done · 🟠 skeleton / little progress �
 | Old docs on GitHub | 🔵 | changelogs removed; dead model files next |
 | Windows build crash | 🔵 | runs verified; clean build crashes, page-by-page probing fix awaiting laptop test |
 
-Suites: make test 110 PASS, make test-native 120 PASS.
+Suites: make test 69 PASS, make test-native 75 PASS.
 
