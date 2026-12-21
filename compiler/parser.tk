@@ -13,7 +13,7 @@ use "file_scanner.tk"
 stc Parser { src:str, tokens:array, pos:i32, nodes:array, ast:array, parents:array, depths:array, depth:i32, errors:i32 }
 
 fn p_new(src:str)->Parser {
-  var nodes=[]
+  var nodes:array=[]
   for i in 0..17 { nodes=push(nodes,0) }
   ret Parser{src:src, tokens:scan_text(src), pos:0, nodes:nodes, ast:[], parents:[], depths:[], depth:0, errors:0}
 }
@@ -40,7 +40,7 @@ fn p_advance(var p:Parser)->Parser {
   ret p
 }
 fn p_node(var p:Parser,kind:i32)->Parser {
-  var nodes=p.nodes
+  var nodes:array=p.nodes
   nodes[kind]=nodes[kind]+1
   p.nodes=nodes
   var parent:i32=0-1
@@ -281,10 +281,10 @@ fn p_fn(var p:Parser)->Parser {
   if p_char(p)==59 {
     // forward declaration: re-mark the fn node as kind 16
     var last:i32=len(p.ast)-1
-    var ast=p.ast
+    var ast:array=p.ast
     ast[last]=16+(ast[last]/32)*32
     p.ast=ast
-    var nodes=p.nodes
+    var nodes:array=p.nodes
     nodes[1]=nodes[1]-1
     p.nodes=nodes
     ret p_advance(p)

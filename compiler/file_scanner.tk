@@ -147,7 +147,7 @@ fn scan_one(src:str,cursor:i32)->i64 {
 }
 
 fn scan_text(src:str)->array {
-  var tokens=[]
+  var tokens:array=[]
   var i:i32=scan_skip(src,0)
   if i<0 { ret push(tokens,scan_pack(9,0,len(src))) }
   whl i<len(src) {
@@ -218,7 +218,7 @@ fn scan_count_lines(src:str)->i32 {
 }
 
 fn scan_report(name:str,src:str)->i32 {
-  let tokens=scan_text(src)
+  let tokens:array=scan_text(src)
   out(name)
   out("bytes",len(src),"lines",scan_count_lines(src),"tokens",len(tokens))
   out("identifiers",scan_count_kind(tokens,1),"numbers",scan_count_kind(tokens,2))
@@ -236,26 +236,26 @@ fn scan_report(name:str,src:str)->i32 {
 fn main()->i32 {
   var failures:i32=0
   let sample:str="#tk 0.1\nfn main()->i32 { // comment\n let s:str=\"a\\\"b\"\n ret 42 }\n"
-  let sample_tokens=scan_text(sample)
+  let sample_tokens:array=scan_text(sample)
   if scan_count_kind(sample_tokens,9)!=0 { out("SCANNER SAMPLE ERROR FAIL"); failures=failures+1 }
   if scan_count_kind(sample_tokens,5)!=1 { out("SCANNER SAMPLE STRING FAIL"); failures=failures+1 }
   if scan_count_kind(sample_tokens,2)!=2 { out("SCANNER SAMPLE NUMBER FAIL"); failures=failures+1 }
   if scan_count_kind(sample_tokens,6)!=3 { out("SCANNER SAMPLE KEYWORD FAIL"); failures=failures+1 }
   if scan_count_kind(sample_tokens,7)!=2 { out("SCANNER SAMPLE TYPE FAIL"); failures=failures+1 }
-  let word_tokens=scan_text("fn whl ret brk cnt stc enm mtc typ els i32 bol v0d custom_name")
+  let word_tokens:array=scan_text("fn whl ret brk cnt stc enm mtc typ els i32 bol v0d custom_name")
   if scan_count_kind(word_tokens,6)!=10 { out("SCANNER KEYWORD SET FAIL"); failures=failures+1 }
   if scan_count_kind(word_tokens,7)!=3 { out("SCANNER TYPE SET FAIL"); failures=failures+1 }
   if scan_count_kind(word_tokens,1)!=1 { out("SCANNER IDENTIFIER SET FAIL"); failures=failures+1 }
-  let prefix_tokens=scan_text("letter fnord whilex i32x")
+  let prefix_tokens:array=scan_text("letter fnord whilex i32x")
   if scan_count_kind(prefix_tokens,1)!=4 { out("SCANNER PREFIX IDENTIFIER FAIL"); failures=failures+1 }
   if len(sample_tokens)<15 { out("SCANNER SAMPLE TOKEN COUNT FAIL"); failures=failures+1 }
 
-  let bad_tokens=scan_text("let s=\"unterminated")
+  let bad_tokens:array=scan_text("let s=\"unterminated")
   if scan_count_kind(bad_tokens,9)!=1 { out("SCANNER UNTERMINATED STRING FAIL"); failures=failures+1 }
-  let comment_tokens=scan_text("a /* unclosed")
+  let comment_tokens:array=scan_text("a /* unclosed")
   if scan_count_kind(comment_tokens,9)!=1 { out("SCANNER UNCLOSED COMMENT FAIL"); failures=failures+1 }
   let diag_src:str="fn main()->i32 {\n let s:str=\"x\n}"
-  let diag_tokens=scan_text(diag_src)
+  let diag_tokens:array=scan_text(diag_src)
   let diag_bad:i32=scan_first_error(diag_tokens)
   if diag_bad<0 { out("SCANNER DIAGNOSTIC MISSING FAIL"); failures=failures+1 }
   if diag_bad>=0 {
