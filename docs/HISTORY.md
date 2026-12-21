@@ -31,3 +31,4 @@ only a short index so old notes do not contradict the present.
 - v0.9.131 — structs/enums/match in native codegen.
 - v0.9.132 — file I/O in native codegen.
 - v0.9.133 — modules, str tools, const, concat in native codegen.
+- v0.9.134 bootstrap: Tk compiles Tk, stage1 == stage2 byte-identical

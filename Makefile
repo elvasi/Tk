@@ -151,6 +151,9 @@ test: $(TK)
 	./$(TK) run compiler/region_model.tk
 	./$(TK) run tests/region_model.tk
 
+bootstrap: $(TK)
+	sh tools/bootstrap.sh
+
 test-native: $(TK)
 	./$(TK) build examples/math.tk -o build/math.tke
 	./build/math.tke

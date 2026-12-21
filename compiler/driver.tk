@@ -1,0 +1,14 @@
+// Tk compiler driver, written in Tk.
+// Reads path from build/tk_input_path.txt, writes build/tk_output (ELF executable).
+use "native_codegen.tk"
+fn main()->i32 {
+  let code:array=native_codegen_file(fs.read("build/tk_input_path.txt"))
+  if len(code)==0 {
+    out("Tk driver: compile failed")
+    ret 1
+  }
+  fs.write_bytes("build/tk_output",elf_executable(code))
+  out("Tk driver: wrote build/tk_output")
+  out(len(code))
+  ret 0
+}

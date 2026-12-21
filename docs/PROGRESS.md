@@ -1,4 +1,4 @@
-# Tk progress — v0.9.133
+# Tk progress — v0.9.134
 
 Legend: 🟢 full ready · 🟡 almost done · 🟠 skeleton / little progress ·
 🔴 still needs a lot of work · 🔵 bugs, errors, warnings
@@ -14,16 +14,16 @@ Legend: 🟢 full ready · 🟡 almost done · 🟠 skeleton / little progress �
 | Arrays / strings / file I/O | 🟡 | works; push copies, fs.read cap 64KiB |
 | Type checker (Tk) | 🟠 | stage 4; variable/parameter types missing |
 | Interpreter (Tk) | 🟠 | stage 1; integer/boolean only |
-| Independence | 🟠 | C bootstrap still runs the Tk stages |
-| Bootstrap test Tk compiles Tk | 🔴 | not done yet — next |
+| Independence | 🟡 | Tk compiles Tk; C bootstrap still runs/checks programs |
+| Bootstrap test Tk compiles Tk | 🟢 | stage1 == stage2 byte-identical, make bootstrap |
 | Generics, opt/res | 🔴 | words exist, types don't |
 | Windows / Mac / phone | 🔴 | PE + Mach-O writers missing |
 | Benchmark proof | 🔴 | token claim unproven |
 | Packages, REPL, tools | 🔴 | not started |
 | Own OS (unnamed) | 🔴 | last stage, far |
 | Memory leaks | 🔵 | bootstrap + generated code |
-| push quadratic | 🔵 | copies whole array every time |
-| Frame limit | 🔵 | native codegen 64 slots per function |
+| push quadratic | 🟢 | capacity-aware arrays, doubling growth |
+| Frame limit | 🟡 | 64 KiB frame per function |
 | Old docs on GitHub | 🔵 | 57 trash files, cleanup paused |
 | Windows unverified | 🔵 | Linux tested only |
 
