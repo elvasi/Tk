@@ -10,12 +10,12 @@
 
 use "file_scanner.tk"
 
-stc Parser { src:str, tokens:array, pos:i32, nodes:array, ast:array, errors:i32 }
+stc Parser { src:str, tokens:array, pos:i32, nodes:array, ast:array, parents:array, depths:array, depth:i32, errors:i32 }
 
 fn p_new(src:str)->Parser {
   var nodes=[]
   for i in 0..16 { nodes=push(nodes,0) }
-  ret Parser{src:src, tokens:scan_text(src), pos:0, nodes:nodes, ast:[], errors:0}
+  ret Parser{src:src, tokens:scan_text(src), pos:0, nodes:nodes, ast:[], parents:[], depths:[], depth:0, errors:0}
 }
 fn p_at_end(var p:Parser)->bol { ret p.pos>=len(p.tokens) }
 fn p_kind(var p:Parser)->i32 {
@@ -43,7 +43,14 @@ fn p_node(var p:Parser,kind:i32)->Parser {
   var nodes=p.nodes
   nodes[kind]=nodes[kind]+1
   p.nodes=nodes
+  var parent:i32=0-1
+  var i:i32=len(p.ast)-1
+  whl i>=0 {
+    if p.depths[i]==p.depth-1 { parent=i; i=0-1 } els { i=i-1 }
+  }
   p.ast=push(p.ast,kind+p.pos*16)
+  p.parents=push(p.parents,parent)
+  p.depths=push(p.depths,p.depth)
   ret p
 }
 fn p_error(var p:Parser,msg:str)->Parser {
@@ -165,9 +172,11 @@ fn p_expr(var p:Parser)->Parser {
 fn p_block(var p:Parser)->Parser {
   p=p_node(p,14)
   p=p_expect_char(p,123,"expected {")
+  p.depth=p.depth+1
   whl p_char(p)!=125 && !p_at_end(p) && p.errors==0 {
     if p_char(p)==59 { p=p_advance(p) } els { p=p_stmt(p) }
   }
+  p.depth=p.depth-1
   ret p_expect_char(p,125,"expected }")
 }
 
@@ -270,7 +279,10 @@ fn p_fn(var p:Parser)->Parser {
     p=p_expect_name(p,"expected return type")
   }
   if p_char(p)==59 { ret p_advance(p) }
-  ret p_block(p)
+  p.depth=p.depth+1
+  p=p_block(p)
+  p.depth=p.depth-1
+  ret p
 }
 
 fn p_struct(var p:Parser)->Parser {
@@ -347,6 +359,13 @@ fn parse_report(name:str,src:str)->i32 {
   out("vars",p.nodes[4],"ifs",p.nodes[5],"whiles",p.nodes[6],"fors",p.nodes[7],"matches",p.nodes[8])
   out("returns",p.nodes[9],"calls",p.nodes[10],"binary",p.nodes[11],"blocks",p.nodes[14])
   out("ast nodes retained",len(p.ast))
+  var linked:i32=0
+  var max_depth:i32=0
+  for i in 0..len(p.ast) {
+    if p.parents[i]>=0 { linked=linked+1 }
+    if p.depths[i]>max_depth { max_depth=p.depths[i] }
+  }
+  out("ast linked to parent",linked,"max depth",max_depth)
   ret p.errors
 }
 
@@ -359,6 +378,18 @@ fn main()->i32 {
   for i in 1..16 { ast_total=ast_total+sample.nodes[i] }
   if len(sample.ast)!=ast_total { out("PARSER AST RETAIN FAIL",len(sample.ast),ast_total); failures=failures+1 }
   if len(sample.ast)==0 || sample.ast[0]%16!=1 { out("PARSER AST FIRST NODE FAIL"); failures=failures+1 }
+  var chain_ok:bol=false
+  for i in 0..len(sample.ast) {
+    if sample.parents[i]>=i { out("PARSER AST PARENT ORDER FAIL"); failures=failures+1 }
+    if sample.ast[i]%16==9 {
+      var up:i32=sample.parents[i]
+      whl up>=0 {
+        if sample.ast[up]%16==1 { chain_ok=true }
+        up=sample.parents[up]
+      }
+    }
+  }
+  if !chain_ok { out("PARSER AST RETURN-TO-FN CHAIN FAIL"); failures=failures+1 }
   let bad:Parser=parse_program("fn main()->i32 { let x= }")
   if bad.errors==0 { out("PARSER BAD ACCEPTED FAIL"); failures=failures+1 }
   let own:str=fs.read("compiler/parser.tk")
