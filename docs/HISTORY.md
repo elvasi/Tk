@@ -742,3 +742,4 @@ published release binary.
 - Still missing in interpreter: arrays, structs, enums, modules,
   fs/str builtins. C reference interpreter remains for those.
 - Bootstrap byte-identical, suites pass.
+- v0.9.153 deep audit fixes

@@ -361,7 +361,8 @@ static bool c_emit_stmt(FILE*out,Stmt*s,TScope*scope,int depth){
         const char*m=type_expr(s->condition,scope);EnumDecl*d=find_enum(m);if(!d)return false;
         for(int i=0;i<depth;i++)fputs("  ",out);
         fprintf(out,"{ TkEnum_%s tk_match_%u_%u = ",d->name,s->tok.line,s->tok.col);
-        if(!c_emit_expr(out,s->condition,scope))return false;fputs("; ",out);
+        if(!c_emit_expr(out,s->condition,scope))return false;
+        fputs("; ",out);
         bool first=true;
         for(size_t i=0;i<s->count;i++){
             Stmt*arm=s->items[i];
@@ -549,11 +550,13 @@ static char*normalize_path(const char*path){
         if(!*part)break;
         char*slash=strchr(part,'/');
         if(slash)*slash=0;
-        if(!strcmp(part,".")){if(!slash)break;part=slash+1;continue;}
+        if(!strcmp(part,".")){if(!slash)break;
+            part=slash+1;continue;}
         if(!strcmp(part,"..")){
             if(count&&strcmp(parts[count-1],".."))count--;
             else if(!absolute){parts=realloc(parts,(count+1)*sizeof(char*));parts[count++]=part;}
-            if(!slash)break;part=slash+1;continue;
+            if(!slash)break;
+            part=slash+1;continue;
         }
         parts=realloc(parts,(count+1)*sizeof(char*));parts[count++]=part;
         if(!slash)break;

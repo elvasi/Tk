@@ -7,10 +7,10 @@ fn tk_loop_break(s:i32)->i32 { if s!=0 { return -1 }; return 1 }
 fn tk_loop_continue(s:i32)->i32 { if s!=0 { return -1 }; return 2 }
 fn tk_loop_condition(s:i32,truth:bool)->i32 { if s!=0 { return -1 }; if truth { return 0 }; return 3 }
 fn tk_loop_backedge(s:i32)->i32 { if s==0 || s==2 { return 0 }; if s==1 || s==3 { return 3 }; return -1 }
-fn tk_loop_range_valid(start:i64,stop:i64,step:i64)->bool { if step==0 { return false }; if step>0 && start>stop { return true }; if step<0 && start<stop { return true }; return true }
-fn tk_loop_range_has(start:i64,stop:i64,step:i64,current:i64)->bool {
- if step==0 { return false }
- if step>0 { return current>=start && current<stop }
+fn tk_loop_range_valid(start:i64,stop:i64,step_val:i64)->bool { if step_val==0 { return false }; if step_val>0 && start>stop { return true }; if step_val<0 && start<stop { return true }; return true }
+fn tk_loop_range_has(start:i64,stop:i64,step_val:i64,current:i64)->bool {
+ if step_val==0 { return false }
+ if step_val>0 { return current>=start && current<stop }
  return current<=start && current>stop
 }
 fn main()->i32 {
