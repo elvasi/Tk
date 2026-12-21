@@ -88,7 +88,7 @@ fn p_primary(var p:Parser)->Parser {
   if p_at_end(p) { ret p_error(p,"expected expression") }
   let k:i32=p_kind(p)
   if k==2 || k==5 { ret p_node(p_advance(p),12) }
-  if p_is(p,"true") || p_is(p,"false") { ret p_node(p_advance(p),12) }
+  if p_is(p,"true") || p_is(p,"false") || p_is(p,"none") { ret p_node(p_advance(p),12) }
   if p_char(p)==40 {
     p=p_advance(p)
     p=p_expr(p)
@@ -106,7 +106,7 @@ fn p_primary(var p:Parser)->Parser {
     p=p_advance(p)
     ret p_primary(p)
   }
-  if k==1 || k==7 {
+  if k==1 || k==7 || p_is(p,"some") || p_is(p,"ok") || p_is(p,"err") || p_is(p,"is_some") || p_is(p,"is_none") || p_is(p,"is_ok") || p_is(p,"is_err") || p_is(p,"unwrap") || p_is(p,"unwrap_err") {
     let first:i32=p.src[scan_start(p.tokens[p.pos])]
     p=p_node(p_advance(p),13)
     // struct literal: Name{field: expr, ...} (capitalised type name)

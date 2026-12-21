@@ -372,6 +372,17 @@ fn ng_primary(var g:NGen)->NGen {
       g=ng_byte(g,88)
       ret ng_jump(g,[232],0-5)
     }
+    if text=="some" || text=="ok" {
+      g.expr_str=false; g=ng_mov_imm(g,16); g=ng_jump(g,[232],0-4)
+      g=ng_bytes(g,[72,199,0,1,0,0,0,89,72,137,72,8]); ret g
+    }
+    if text=="err" {
+      g.expr_str=false; g=ng_mov_imm(g,16); g=ng_jump(g,[232],0-4)
+      g=ng_bytes(g,[72,199,0,0,0,0,0,89,72,137,72,8]); ret g
+    }
+    if text=="is_some" || text=="is_ok" { g.expr_str=false; g=ng_byte(g,88); ret ng_bytes(g,[72,139,0]) }
+    if text=="is_none" || text=="is_err" { g.expr_str=false; g=ng_byte(g,88); ret ng_bytes(g,[72,139,0,72,131,240,1]) }
+    if text=="unwrap" || text=="unwrap_err" { g.expr_str=false; g=ng_byte(g,88); ret ng_bytes(g,[72,139,64,8]) }
     if text=="exec_from" { g.expr_str=false; g=ng_bytes(g,[89,88]); ret ng_jump(g,[232],0-36) }
     if text=="argc" { g.expr_str=false; ret ng_jump(g,[232],0-16) }
     if text=="argv" { g.expr_str=true; g=ng_jump(g,[232],0-17); ret ng_bytes(g,[72,131,196,8]) }
@@ -395,6 +406,10 @@ fn ng_primary(var g:NGen)->NGen {
     g=ng_expr(g)
     g.pos=save_pos
     ret g
+  }
+  if text=="none" {
+    g=ng_mov_imm(g,16); g=ng_jump(g,[232],0-4)
+    ret ng_bytes(g,[72,199,0,0,0,0,0,72,199,64,8,0,0,0,0])
   }
   let slot:i32=ng_slot(g,text)
   if slot<0 {
