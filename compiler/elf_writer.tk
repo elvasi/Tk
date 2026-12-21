@@ -42,9 +42,9 @@ fn elf_executable(code:array)->array {
   b=put16(b,0)
   b=put16(b,0)
   b=put16(b,0)
-  // program header: PT_LOAD, R+X, whole file
+  // program header: PT_LOAD, R+W+X, whole file (argv slot is writable data)
   b=put32(b,1)
-  b=put32(b,5)
+  b=put32(b,7)
   b=put64(b,0)
   b=put64(b,4194304)
   b=put64(b,4194304)
