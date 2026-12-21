@@ -553,7 +553,7 @@ fn ng_emit_trap(var g:NGen,msg:str)->NGen {
 }
 fn ng_exit(var g:NGen)->NGen {
   if g.target_val==1 {
-    g=ng_bytes(g,[137,193,72,131,236,40])
+    g=ng_bytes(g,[137,193,72,131,236,32])
     ret ng_iat_call(g,2)
   }
   g=ng_bytes(g,[72,137,199])
