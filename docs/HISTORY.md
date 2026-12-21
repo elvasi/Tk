@@ -48,3 +48,4 @@ only a short index so old notes do not contradict the present.
 - v0.9.148 generic functions stage 1
 - v0.9.149 keywords in Tk driver
 - v0.9.150 Mach-O writer + mac target stage 1
+- v0.9.151 macOS fs/exec syscall numbers

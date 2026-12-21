@@ -1062,6 +1062,21 @@ fn native_codegen_target(src:str,target_val:i32)->array {
   g=ng_bytes(g,[72, 137, 69, 248, 72, 137, 24, 72, 49, 201, 76, 137, 226, 72, 1, 202, 73, 59, 85, 0, 115, 19, 73, 139, 84, 213, 8, 72, 139, 69, 248, 72, 137, 84, 200, 8, 72, 255, 193, 235, 225, 72, 139, 69, 248, 72, 199, 68, 200, 8, 0, 0, 0, 0, 73, 139, 69, 0, 73, 141, 84, 197, 16, 72, 137, 223, 72, 139, 117, 248, 72, 199, 192, 59, 0, 0, 0, 15, 5, 72, 199, 192, 127, 0, 0, 0, 65, 93, 65, 92, 91, 201, 195])
   let chmod_pos:i32=len(g.code)
   g=ng_bytes(g,[72,137,199,72,199,198,237,1,0,0,72,199,192,90,0,0,0,15,5,195])
+  if g.target_val==2 {
+    for pi in fs_write_pos..len(g.code)-8 {
+      if g.code[pi]==72 && g.code[pi+1]==199 && g.code[pi+2]==192 && g.code[pi+4]==0 && g.code[pi+5]==0 && g.code[pi+6]==0 && g.code[pi+7]==15 && g.code[pi+8]==5 {
+        var mac_num:i64=0
+        if g.code[pi+3]==0 { mac_num=3 }
+        if g.code[pi+3]==1 { mac_num=4 }
+        if g.code[pi+3]==2 { mac_num=5 }
+        if g.code[pi+3]==3 { mac_num=6 }
+        if g.code[pi+3]==21 { mac_num=33 }
+        if g.code[pi+3]==59 { mac_num=59 }
+        if g.code[pi+3]==90 { mac_num=15 }
+        if mac_num>0 { g.code[pi+3]=mac_num; g.code[pi+6]=2 }
+      }
+    }
+  }
   let bounds_pos:i32=len(g.code)
   g=ng_emit_trap(g,"Tk runtime error: array index out of bounds")
   let div_trap_pos:i32=len(g.code)
