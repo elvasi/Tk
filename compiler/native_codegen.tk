@@ -382,7 +382,8 @@ fn ng_primary(var g:NGen)->NGen {
     }
     if text=="is_some" || text=="is_ok" { g.expr_str=false; g=ng_byte(g,88); ret ng_bytes(g,[72,139,0]) }
     if text=="is_none" || text=="is_err" { g.expr_str=false; g=ng_byte(g,88); ret ng_bytes(g,[72,139,0,72,131,240,1]) }
-    if text=="unwrap" || text=="unwrap_err" { g.expr_str=false; g=ng_byte(g,88); ret ng_bytes(g,[72,139,64,8]) }
+    if text=="unwrap" { g.expr_str=false; g=ng_byte(g,88); g=ng_bytes(g,[72,131,56,1]); g=ng_jump(g,[15,133],0-38); ret ng_bytes(g,[72,139,64,8]) }
+    if text=="unwrap_err" { g.expr_str=false; g=ng_byte(g,88); g=ng_bytes(g,[72,131,56,0]); g=ng_jump(g,[15,133],0-38); ret ng_bytes(g,[72,139,64,8]) }
     if text=="exec_from" { g.expr_str=false; g=ng_bytes(g,[89,88]); ret ng_jump(g,[232],0-36) }
     if text=="argc" { g.expr_str=false; ret ng_jump(g,[232],0-16) }
     if text=="argv" { g.expr_str=true; g=ng_jump(g,[232],0-17); ret ng_bytes(g,[72,131,196,8]) }
@@ -1093,6 +1094,8 @@ fn native_codegen_target(src:str,target_val:i32)->array {
   g=ng_emit_trap(g,"Tk runtime error: string index out of bounds")
   let ovf_trap_pos:i32=len(g.code)
   g=ng_emit_trap(g,"Tk runtime error: integer overflow")
+  let unwrap_trap_pos:i32=len(g.code)
+  g=ng_emit_trap(g,"Tk runtime error: unwrap on none/err")
   let data_start:i32=len(g.code)
   g=ng_bytes(g,g.data)
   let argc_pos:i32=len(g.code)
@@ -1234,6 +1237,7 @@ fn native_codegen_target(src:str,target_val:i32)->array {
     if g.fix_label[i]==0-32 { target_val=str_trap_pos }
     if g.fix_label[i]==0-33 { target_val=str_index_pos }
     if g.fix_label[i]==0-34 { target_val=ovf_trap_pos }
+    if g.fix_label[i]==0-38 { target_val=unwrap_trap_pos }
     if g.target_val==1 && g.fix_label[i]==0 { target_val=win_print_pos }
     if g.target_val==1 && g.fix_label[i]==0-2 { target_val=win_print_str_pos }
     if g.target_val==1 && g.fix_label[i]==0-4 { target_val=win_alloc_pos }
