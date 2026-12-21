@@ -16,6 +16,8 @@
 // - calls resolve to a defined function or a builtin
 // - literal returns match the declared return type family
 // - literal initialisers match the declared variable type family
+// - binary operators between literals respect type families
+// - if/whl conditions are not non-boolean literals
 
 use "parser.tk"
 
@@ -173,6 +175,31 @@ fn tc_check(var p:Parser,imported:str)->i32 {
       errors=errors+1
     }
   }
+  for t in 1..len(p.tokens)-1 {
+    let op:str=tc_token_text(p,t)
+    if op=="+" || op=="-" || op=="*" || op=="/" || op=="%" || op=="==" || op=="!=" || op=="<" || op==">" || op=="<=" || op==">=" || op=="&&" || op=="||" {
+      let left:str=tc_literal_family(p,t-1)
+      let right:str=tc_literal_family(p,t+1)
+      if left!="" && right!="" {
+        var bad:bol=false
+        if op=="&&" || op=="||" { if left!="bol" || right!="bol" { bad=true } }
+        els if op=="+" { if left!=right && !((left=="int" && right=="float") || (left=="float" && right=="int")) { bad=true } }
+        els if op=="==" || op=="!=" { if left!=right && !((left=="int" && right=="float") || (left=="float" && right=="int")) { bad=true } }
+        els { if left=="str" || right=="str" || left=="bol" || right=="bol" { bad=true } }
+        if bad {
+          out("TK type error: operator",op,"between",left,"and",right)
+          errors=errors+1
+        }
+      }
+    }
+    if op=="if" || op=="whl" || op=="while" {
+      let cond:str=tc_literal_family(p,t+1)
+      if cond!="" && cond!="bol" {
+        out("TK type error: condition literal is",cond,"not bol")
+        errors=errors+1
+      }
+    }
+  }
   if mains==0 {
     out("TK type error: program must define fn main()")
     errors=errors+1
@@ -234,6 +261,10 @@ fn main()->i32 {
   if tc_report("sample bad return type (expected error)",bad_ret)==0 { failures=failures+1 }
   let bad_var:str="fn main()->i32 { let x:bol=42; ret 0 }"
   if tc_report("sample bad variable type (expected error)",bad_var)==0 { failures=failures+1 }
+  let bad_expr:str="fn main()->i32 { let x:i32=1+\"a\"; ret x }"
+  if tc_report("sample bad expression (expected error)",bad_expr)==0 { failures=failures+1 }
+  let bad_cond:str="fn main()->i32 { if 1 { ret 1 } ret 0 }"
+  if tc_report("sample bad condition (expected error)",bad_cond)==0 { failures=failures+1 }
   if tc_report("compiler/parser.tk",fs.read("compiler/parser.tk"))!=0 { failures=failures+1 }
   if tc_report("compiler/file_scanner.tk",fs.read("compiler/file_scanner.tk"))!=0 { failures=failures+1 }
   if tc_report("compiler/type_checker.tk",fs.read("compiler/type_checker.tk"))!=0 { failures=failures+1 }
