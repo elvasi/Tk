@@ -748,3 +748,4 @@ published release binary.
 - v0.9.156 fix Windows print string register (access violation)
 - v0.9.157 Windows stack probing for 64KiB frames
 - v0.9.158 Windows verified by elvasi (Hello, Tk! + driver usage); fix ExitProcess stack alignment
+- v0.9.159 fix Windows VirtualAlloc size register

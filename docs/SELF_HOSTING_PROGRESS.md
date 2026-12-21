@@ -1,6 +1,6 @@
 # Tk self-hosting progress
 
-Current checkpoint: **v0.9.158**. Tk is not independent yet: the active
+Current checkpoint: **v0.9.159**. Tk is not independent yet: the active
 lexer/parser/type checker/code generator are the C11 bootstrap in `src/tk.c`,
 and `tk build` emits temporary C and invokes the host `cc`.
 
