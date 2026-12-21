@@ -1,0 +1,187 @@
+#tk 0.1
+#mode app
+
+// Tk-written whole-file scanner.
+//
+// This is a self-hosting step, not a model: it reads real files with
+// fs.read, scans the bytes in Tk, and stores packed tokens in a Tk array.
+// Token kinds: 1=identifier, 2=number, 3=punctuation, 4=operator,
+// 5=string, 9=error. A packed token is kind + length*16 + start*16777216.
+
+fn scan_class(b:i32)->i32 {
+  if b>=65 && b<=90 { ret 1 }
+  if b>=97 && b<=122 { ret 1 }
+  if b==95 || b>=128 { ret 1 }
+  if b>=48 && b<=57 { ret 2 }
+  if b==32 || b==9 || b==10 || b==13 { ret 3 }
+  if b==40 || b==41 || b==123 || b==125 || b==91 || b==93 { ret 4 }
+  if b==44 || b==58 || b==59 || b==46 || b==35 { ret 4 }
+  if b==43 || b==45 || b==42 || b==47 || b==37 || b==61 { ret 5 }
+  if b==33 || b==60 || b==62 || b==38 || b==124 { ret 5 }
+  if b==94 || b==126 || b==63 { ret 5 }
+  if b==34 { ret 6 }
+  ret 0
+}
+
+fn scan_pair(a:i32,b:i32)->bol {
+  if a==61 && b==61 { ret true }
+  if a==33 && b==61 { ret true }
+  if a==60 && b==61 { ret true }
+  if a==62 && b==61 { ret true }
+  if a==60 && b==60 { ret true }
+  if a==62 && b==62 { ret true }
+  if a==38 && b==38 { ret true }
+  if a==124 && b==124 { ret true }
+  if a==45 && b==62 { ret true }
+  if a==61 && b==62 { ret true }
+  ret false
+}
+
+fn scan_skip(src:str,cursor:i32)->i32 {
+  var i:i32=cursor
+  var scanning:bol=true
+  whl scanning {
+    whl i<len(src) && scan_class(src[i])==3 { i=i+1 }
+    if i+1<len(src) && src[i]==47 && src[i+1]==47 {
+      i=i+2
+      whl i<len(src) && src[i]!=10 && src[i]!=13 { i=i+1 }
+    } els {
+      if i+1<len(src) && src[i]==47 && src[i+1]==42 {
+        i=i+2
+        var closed:bol=false
+        whl i+1<len(src) && !closed {
+          if src[i]==42 && src[i+1]==47 { closed=true; i=i+2 } els { i=i+1 }
+        }
+        if !closed { ret -1 }
+      } els { scanning=false }
+    }
+  }
+  ret i
+}
+
+fn scan_pack(kind:i32,start:i32,tok_len:i32)->i64 {
+  ret kind+tok_len*16+start*16777216
+}
+fn scan_kind(word:i64)->i32 { ret word%16 }
+fn scan_length(word:i64)->i32 { ret (word/16)%1048576 }
+fn scan_start(word:i64)->i32 { ret word/16777216 }
+
+fn scan_one(src:str,cursor:i32)->i64 {
+  let start:i32=cursor
+  let b:i32=src[start]
+  let c:i32=scan_class(b)
+  var i:i32=start
+  if c==1 {
+    i=i+1
+    whl i<len(src) && (scan_class(src[i])==1 || scan_class(src[i])==2) { i=i+1 }
+    ret scan_pack(1,start,i-start)
+  }
+  if c==2 {
+    i=i+1
+    whl i<len(src) && scan_class(src[i])==2 { i=i+1 }
+    if i+1<len(src) && src[i]==46 && scan_class(src[i+1])==2 {
+      i=i+1
+      whl i<len(src) && scan_class(src[i])==2 { i=i+1 }
+    }
+    if i<len(src) && (src[i]==101 || src[i]==69) {
+      var j:i32=i+1
+      if j<len(src) && (src[j]==43 || src[j]==45) { j=j+1 }
+      if j<len(src) && scan_class(src[j])==2 {
+        i=j
+        whl i<len(src) && scan_class(src[i])==2 { i=i+1 }
+      }
+    }
+    ret scan_pack(2,start,i-start)
+  }
+  if c==6 {
+    i=i+1
+    whl i<len(src) && src[i]!=34 {
+      if src[i]==10 || src[i]==13 { ret scan_pack(9,start,i-start) }
+      if src[i]==92 {
+        if i+1>=len(src) { ret scan_pack(9,start,len(src)-start) }
+        i=i+2
+      } els { i=i+1 }
+    }
+    if i>=len(src) { ret scan_pack(9,start,len(src)-start) }
+    ret scan_pack(5,start,i+1-start)
+  }
+  if c==4 { ret scan_pack(3,start,1) }
+  if c==5 {
+    var tok_len:i32=1
+    if i+1<len(src) && scan_pair(b,src[i+1]) { tok_len=2 }
+    ret scan_pack(4,start,tok_len)
+  }
+  ret scan_pack(9,start,1)
+}
+
+fn scan_text(src:str)->array {
+  var tokens=[]
+  var i:i32=scan_skip(src,0)
+  if i<0 { ret push(tokens,scan_pack(9,0,len(src))) }
+  whl i<len(src) {
+    let word:i64=scan_one(src,i)
+    tokens=push(tokens,word)
+    i=scan_start(word)+scan_length(word)
+    i=scan_skip(src,i)
+    if i<0 {
+      tokens=push(tokens,scan_pack(9,len(src),0))
+      ret tokens
+    }
+  }
+  ret tokens
+}
+
+fn scan_count_kind(tokens:array,kind:i32)->i32 {
+  var total:i32=0
+  var i:i32=0
+  whl i<len(tokens) {
+    if scan_kind(tokens[i])==kind { total=total+1 }
+    i=i+1
+  }
+  ret total
+}
+
+fn scan_count_lines(src:str)->i32 {
+  if len(src)==0 { ret 0 }
+  var lines:i32=1
+  var i:i32=0
+  whl i<len(src) {
+    if src[i]==10 && i+1<len(src) { lines=lines+1 }
+    i=i+1
+  }
+  ret lines
+}
+
+fn scan_report(name:str,src:str)->i32 {
+  let tokens=scan_text(src)
+  out(name)
+  out("bytes",len(src),"lines",scan_count_lines(src),"tokens",len(tokens))
+  out("identifiers",scan_count_kind(tokens,1),"numbers",scan_count_kind(tokens,2))
+  out("punctuation",scan_count_kind(tokens,3),"operators",scan_count_kind(tokens,4))
+  out("strings",scan_count_kind(tokens,5),"errors",scan_count_kind(tokens,9))
+  ret scan_count_kind(tokens,9)
+}
+
+fn main()->i32 {
+  var failures:i32=0
+  let sample:str="#tk 0.1\nfn main()->i32 { // comment\n let s:str=\"a\\\"b\"\n ret 42 }\n"
+  let sample_tokens=scan_text(sample)
+  if scan_count_kind(sample_tokens,9)!=0 { out("SCANNER SAMPLE ERROR FAIL"); failures=failures+1 }
+  if scan_count_kind(sample_tokens,5)!=1 { out("SCANNER SAMPLE STRING FAIL"); failures=failures+1 }
+  if scan_count_kind(sample_tokens,2)!=2 { out("SCANNER SAMPLE NUMBER FAIL"); failures=failures+1 }
+  if len(sample_tokens)<15 { out("SCANNER SAMPLE TOKEN COUNT FAIL"); failures=failures+1 }
+
+  let bad_tokens=scan_text("let s=\"unterminated")
+  if scan_count_kind(bad_tokens,9)!=1 { out("SCANNER UNTERMINATED STRING FAIL"); failures=failures+1 }
+  let comment_tokens=scan_text("a /* unclosed")
+  if scan_count_kind(comment_tokens,9)!=1 { out("SCANNER UNCLOSED COMMENT FAIL"); failures=failures+1 }
+
+  let own:str=fs.read("compiler/file_scanner.tk")
+  if scan_report("compiler/file_scanner.tk",own)!=0 { out("SCANNER OWN SOURCE FAIL"); failures=failures+1 }
+  let hello:str=fs.read("examples/hello.tk")
+  if scan_report("examples/hello.tk",hello)!=0 { out("SCANNER HELLO FAIL"); failures=failures+1 }
+
+  if failures!=0 { ret 1 }
+  out("Tk-written file scanner: PASS")
+  ret 0
+}

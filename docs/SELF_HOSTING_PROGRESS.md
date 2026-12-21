@@ -47,3 +47,18 @@ A Tk-written operator model now defines stable IDs and longest-match behavior fo
 Added `compiler/win64_codegen.tk`. This executable Tk module emits six machine-code bytes for `mov eax, imm32; ret`, packed little-endian into an i64, and validates zero, 42, INT32_MAX and byte bounds. It is included in `make test` and `make test-native`.
 
 This does not remove the bootstrap. The active parser/type checker remain in `src/tk.c`; `tk build` still emits C and invokes `cc`; there is no PE/COFF writer, general AST lowering, register allocator, or Tk-native source-file writer. Windows physical verification remains pending.
+
+
+## v0.9.109 update — Tk-written whole-file scanner
+
+Added `compiler/file_scanner.tk`. Unlike the earlier packed-cell and model
+components, it reads real files with `fs.read`, scans bytes in Tk, and stores
+packed tokens (kind, length, start offset) in a Tk integer array. Its self-test
+scans its own source and `examples/hello.tk` with zero error tokens, in both
+`make test` and `make test-native`.
+
+Still required before this becomes the compiler lexer: module loading or another
+integration path, keyword classification, line/column diagnostics, capacity-aware
+array growth (current `push` copies), a Tk-written parser consuming the token
+array, and bootstrap-equivalence tests. The active compiler remains the C
+bootstrap and `tk build` still emits C and invokes `cc`.
