@@ -1,67 +1,46 @@
-# Tk v0.2 — AI quick reference
+# Tk — AI quick reference
 
-## Current status
+Current checkpoint: **v0.9.112**. The active compiler is a C11 bootstrap;
+Tk is not self-hosted yet. `tk build` emits temporary C and invokes `cc`.
 
-Tk v0.2 is an experimental C11 bootstrap containing a lexer, parser, AST and tree-walking interpreter. It is not self-hosting and does not generate native machine code.
+## Syntax that works today
 
-## Canonical syntax in this subset
-
-```text
-fn function_name(a:i32,b:i32)->i32 {
-  return a+b
-}
+```tk
+#tk 0.1
+#mode app
 
 fn main()->i32 {
-  let fixed:i32=10
-  var changeable:i32=20
-  changeable=changeable+fixed
-  if changeable>20 {
-    out("value:",changeable)
-  } else {
-    out("small")
-  }
-  return 0
+  var total:i32=0
+  for i in 0..10 { total=total+i }
+  let xs=[5,6,7]
+  for x in xs { total=total+x }
+  let message:str="total="+"done"
+  out(message,total)
+  ret 0
 }
 ```
 
-## Semantics currently implemented
-
-- `let name[:type] = expression`: immutable local variable.
-- `var name[:type] = expression`: mutable local variable.
-- `name = expression`: assignment to an existing mutable variable.
-- Function arguments are immutable local bindings.
-- Blocks introduce lexical scopes.
-- `return expression` exits the current function.
-- `if condition { ... } else { ... }` selects a branch.
-- `out(...)` and `print(...)` write arguments separated by spaces and end with a newline.
-- Integer and floating-point arithmetic, comparisons, `&&`, `||`, unary `-` and `!` are interpreted.
-- String literals support `\\n`, `\\t`, `\\r` and escaped characters.
+- Compact spellings: `els`, `whl`, `ret`, `brk`, `cnt`, `bol`, `v0d`
+  (legacy `else`/`while`/`return`/`break`/`continue`/`bool`/`void` also work).
+- `let` immutable, `var` mutable; typed functions; blocks are scopes.
+- Integer arrays: literals, indexing, `len`, index assignment, `push`.
+- Text file I/O: `fs.read`, `fs.write`, `fs.exists`; `len(text)`, `text[i]`.
+- `for i in start..end`, `for i in start..=end step n`, `for x in array`.
+  Loop variables are immutable; step zero is a runtime error.
+- String concatenation/equality; integer overflow traps.
 
 ## Commands
 
-```text
-tk tokens file.tk
-tk check file.tk
-tk run file.tk
+```sh
+make && make test && make test-native
+./build/tk check file.tk
+./build/tk run file.tk
+./build/tk build file.tk -o file.tke
+./build/tk keywords
 ```
 
-## Do not assume these features exist
+## Do not assume these exist yet
 
-Static type checking, ownership/borrowing, automatic memory management, loops, arrays, structs, enums, modules, native code generation, `.tke`, TAI, GPU, neural networks and operating-system development are not implemented in this version.
-
-## AI coding rules
-
-1. Use only the syntax listed above when targeting v0.2.
-2. Do not invent library functions beyond `out` and `print`.
-3. Keep functions explicitly declared with `fn`.
-4. Use `let` for immutable and `var` for mutable variables.
-5. Test generated programs with `tk check` and `tk run`.
-6. Treat type annotations as documentation for now; they are not yet checked.
-
-## v0.3 compiler interface
-
-- `tk check file.tk`: lexes, parses and runs the current conservative primitive type checker.
-- `tk ast file.tk`: emits JSON with program/version and function names, parameter names/types and return types. This is a signature summary, not a complete recursive AST.
-- `TK-T001` diagnostics include source line/column and expected/received type information.
-
-The JSON output is generated from the same parsed function representation as the compiler; it is not a second source of truth.
+Structs, enums, match, modules/imports, generics, `opt`/`res` types,
+generic/nested arrays, maps, byte buffers, command-line arguments, FFI,
+direct native code generation, self-hosting. Windows/MSYS2 is unverified.

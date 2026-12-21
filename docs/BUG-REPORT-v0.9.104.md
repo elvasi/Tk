@@ -1,3 +1,7 @@
+# RESOLVED — historical bug report (v0.9.104)
+
+All items below were fixed in v0.9.105–v0.9.111. Kept only as a record; do not treat as current bugs. See docs/CHANGELOG-v0.9.111.md.
+
 # Tk v0.9.104 — bug hunt report
 
 Tested by building v0.9.104 and running adversarial programs against

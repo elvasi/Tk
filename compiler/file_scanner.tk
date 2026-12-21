@@ -34,6 +34,7 @@ fn scan_pair(a:i32,b:i32)->bol {
   if a==124 && b==124 { ret true }
   if a==45 && b==62 { ret true }
   if a==61 && b==62 { ret true }
+  if a==46 && b==46 { ret true }
   ret false
 }
 
@@ -130,7 +131,13 @@ fn scan_one(src:str,cursor:i32)->i64 {
     if i>=len(src) { ret scan_pack(9,start,len(src)-start) }
     ret scan_pack(5,start,i+1-start)
   }
-  if c==4 { ret scan_pack(3,start,1) }
+  if c==4 {
+    if b==46 && i+1<len(src) && src[i+1]==46 {
+      if i+2<len(src) && src[i+2]==61 { ret scan_pack(4,start,3) }
+      ret scan_pack(4,start,2)
+    }
+    ret scan_pack(3,start,1)
+  }
   if c==5 {
     var tok_len:i32=1
     if i+1<len(src) && scan_pair(b,src[i+1]) { tok_len=2 }
