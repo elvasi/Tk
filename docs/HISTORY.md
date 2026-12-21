@@ -26,3 +26,4 @@ only a short index so old notes do not contradict the present.
 - v0.9.126 — byte I/O and Tk-written ELF writer.
 - v0.9.127 — Tk source to ELF executable, no external tools.
 - v0.9.128 — user functions in native codegen.
+- v0.9.129 — strings in native codegen.

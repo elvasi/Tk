@@ -184,7 +184,7 @@ test-native: $(TK)
 	@chmod +x build/tk_elf_test && ./build/tk_elf_test | grep -qx "Tk ELF" && echo "Tk ELF executable: PASS"
 	./$(TK) build compiler/native_codegen.tk -o build/native_codegen.tke
 	./build/native_codegen.tke
-	@chmod +x build/tk_native_test && ./build/tk_native_test > build/tk_native_out.txt && grep -qx 45 build/tk_native_out.txt && grep -qx 55 build/tk_native_out.txt && grep -qx 42 build/tk_native_out.txt && grep -qx 1 build/tk_native_out.txt && echo "Tk source-to-ELF executable: PASS"
+	@chmod +x build/tk_native_test && ./build/tk_native_test > build/tk_native_out.txt && grep -qx 45 build/tk_native_out.txt && grep -qx 55 build/tk_native_out.txt && grep -qx 42 build/tk_native_out.txt && grep -qx "Tk strings work" build/tk_native_out.txt && grep -qx 15 build/tk_native_out.txt && grep -qx 84 build/tk_native_out.txt && grep -qx 1 build/tk_native_out.txt && echo "Tk source-to-ELF executable: PASS"
 	@if command -v as >/dev/null && command -v ld >/dev/null; then as build/codegen_test.s -o build/codegen_test.o && ld build/codegen_test.o -o build/codegen_test && ./build/codegen_test | grep -qx 45 && echo "Tk codegen executable: PASS"; fi
 	./build/win64_codegen.tke
 	./$(TK) build tests/geom_stdlib.tk -o build/geom_stdlib.tke
