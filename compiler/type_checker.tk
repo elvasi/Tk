@@ -56,7 +56,7 @@ fn tc_ancestor_node(var p:Parser,node:i32,kind:i32)->i32 {
 }
 
 fn tc_is_builtin(name:str)->bol {
-  ret name=="out" || name=="print" || name=="len" || name=="push" || name=="fs" || name=="str"
+  ret name=="out" || name=="print" || name=="len" || name=="push" || name=="fs" || name=="str" || name=="argc" || name=="argv" || name=="env" || name=="input"
 }
 
 fn tc_family(type_name:str)->str {
@@ -121,7 +121,7 @@ fn tc_check(var p:Parser,imported:str)->i32 {
     if kind==4 {
       let name:str=tc_token_text(p,p.ast[i]/32)
       for j in 0..i {
-        if tc_kind(p,j)==4 && tc_token_text(p,p.ast[j]/32)==name && tc_ancestor_node(p,j,1)==tc_ancestor_node(p,i,1) && tc_ancestor_node(p,i,1)>=0 {
+        if tc_kind(p,j)==4 && tc_token_text(p,p.ast[j]/32)==name && p.parents[j]==p.parents[i] && tc_ancestor_node(p,i,1)>=0 {
           out("TK type error: duplicate variable",name)
           errors=errors+1
         }

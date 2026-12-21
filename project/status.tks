@@ -2,7 +2,7 @@
 #mode app
 
 // TKS v1 executable project status. States describe verified implementation.
-fn tk_project_version()->str { return "0.9.104" }
+fn tk_project_version()->str { return "0.9.137" }
 fn tk_project_name()->str { return "Tk" }
 fn tk_project_format()->str { return "TKS/1" }
 
@@ -14,19 +14,19 @@ fn tk_token_layout_state()->str { return "foundation" }
 fn tk_operator_model_state()->str { return "foundation" }
 fn tk_precedence_model_state()->str { return "foundation" }
 fn tk_bitwise_operator_state()->str { return "foundation" }
-fn tk_parser_state()->str { return "legacy" }
+fn tk_parser_state()->str { return "tk_written_ast_in_driver_check" }
 fn tk_expression_parser_control_state()->str { return "foundation" }
 fn tk_ast_descriptor_state()->str { return "foundation" }
 fn tk_token_cursor_state()->str { return "foundation" }
 fn tk_parser_state_state()->str { return "foundation" }
 fn tk_ast_validate_state()->str { return "foundation" }
 fn tk_type_rules_state()->str { return "foundation" }
-fn tk_typechecker_state()->str { return "legacy" }
+fn tk_typechecker_state()->str { return "tk_written_stage4_in_driver_check" }
 fn tk_ir_state()->str { return "missing" }
-fn tk_codegen_state()->str { return "legacy_with_tk_owned_win64_instruction_encoder_prototype" }
+fn tk_codegen_state()->str { return "tk_written_native_elf_bootstrap_byte_identical" }
 fn tk_runtime_state()->str { return "legacy" }
 fn tk_stdlib_state()->str { return "foundation" }
-fn tk_selfhost_state()->str { return "prototype_bounded_frontend_plus_win64_instruction_encoder_and_two_chunk_add_encoder" }
+fn tk_selfhost_state()->str { return "driver_recompiles_itself_byte_identical_c_bootstrap_still_runs_and_checks" }
 fn tk_ui_state()->str { return "missing" }
 fn tk_web_state()->str { return "missing" }
 fn tk_os_state()->str { return "missing" }

@@ -1,14 +1,33 @@
 // Tk compiler driver, written in Tk.
-// Usage: tk_driver input.tk [output]   (default output: build/tk_output)
+// Usage:
+//   tk_driver build input.tk [output]   compile to ELF executable
+//   tk_driver check input.tk            Tk scanner+parser+type checker
+//   tk_driver input.tk [output]         same as build
+//   tk_driver --version
 use "native_codegen.tk"
+use "type_checker.tk"
 fn main()->i32 {
   if argc()<2 {
-    out("usage: tk_driver input.tk [output]")
+    out("usage: tk_driver build input.tk [output] | check input.tk | --version")
     ret 2
   }
+  if argv(1)=="--version" { out("Tk driver 0.9.137 (written in Tk)"); ret 0 }
+  if argv(1)=="check" {
+    if argc()<3 { out("usage: tk_driver check input.tk"); ret 2 }
+    let errors:i32=tc_report(argv(2),fs.read(argv(2)))
+    if errors>0 { ret 1 }
+    ret 0
+  }
+  var input:str=argv(1)
   var output:str="build/tk_output"
-  if argc()>2 { output=argv(2) }
-  let code:array=native_codegen_file(argv(1))
+  if argv(1)=="build" {
+    if argc()<3 { out("usage: tk_driver build input.tk [output]"); ret 2 }
+    input=argv(2)
+    if argc()>3 { output=argv(3) }
+  } els {
+    if argc()>2 { output=argv(2) }
+  }
+  let code:array=native_codegen_file(input)
   if len(code)==0 {
     out("Tk driver: compile failed")
     ret 1

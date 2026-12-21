@@ -1,12 +1,15 @@
 # Tk project status
 
-Current checkpoint: **v0.9.136**. Checkpoint history lives in
+Current checkpoint: **v0.9.137**. Checkpoint history lives in
 [HISTORY.md](HISTORY.md) and in git; this file only describes the present.
 
 ## Working today (verified on Linux, interpreter and native)
 
 - C11 bootstrap compiler (`src/tk.c`); `tk build` emits temporary C and
-  invokes the host `cc`. Tk is not self-hosted yet.
+  invokes the host `cc`. The Tk-written driver (`compiler/driver.tk`,
+  `build`/`check`/`--version`) compiles to ELF with no C/cc/as/ld and
+  recompiles itself byte-identically (`make bootstrap`). Self-recompiling
+  driver: yes. Fully independent toolchain: not yet.
 - Compact canonical spellings `els`, `whl`, `ret`, `brk`, `cnt`, `bol`, `v0d`
   alongside legacy long forms.
 - Typed functions, `let`/`var`, int/float/bool/str values, string

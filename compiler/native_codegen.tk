@@ -358,8 +358,8 @@ fn ng_primary(var g:NGen)->NGen {
       ret ng_jump(g,[232],0-5)
     }
     if text=="argc" { g.expr_str=false; ret ng_jump(g,[232],0-16) }
-    if text=="argv" { g.expr_str=true; ret ng_jump(g,[232],0-17) }
-    if text=="env" { g.expr_str=true; ret ng_jump(g,[232],0-18) }
+    if text=="argv" { g.expr_str=true; g=ng_jump(g,[232],0-17); ret ng_bytes(g,[72,131,196,8]) }
+    if text=="env" { g.expr_str=true; g=ng_jump(g,[232],0-18); ret ng_bytes(g,[72,131,196,8]) }
     if text=="input" { g.expr_str=true; g=ng_bytes(g,[72,141,5]); g.data_fix_pos=push(g.data_fix_pos,len(g.code)); g.data_fix_off=push(g.data_fix_off,len(g.data)); g=ng_imm32(g,0); let stdin_path:str="/dev/stdin"; for chi in 0..len(stdin_path) { g.data=push(g.data,stdin_path[chi]) }; g.data=push(g.data,0); ret ng_jump(g,[232],0-6) }
     let flabel:i32=ng_fn_label(g,text)
     if flabel<0 {
@@ -662,26 +662,26 @@ fn ng_stmt(var g:NGen)->NGen {
     g=ng_declare(g,"__limit"+cg_label_text(start_label))
     let limit_slot:i32=ng_slot(g,"__limit"+cg_label_text(start_label))
     g=ng_expr(g); g=ng_store(g,limit_slot)
-    var step:i64=1
+    var step_val:i64=1
     if ng_is(g,"step") {
       g=ng_adv(g)
-      if ng_is(g,"-") { step=0-1; g=ng_adv(g); g=ng_adv(g) } els { g=ng_adv(g) }
+      if ng_is(g,"-") { step_val=0-1; g=ng_adv(g); g=ng_adv(g) } els { g=ng_adv(g) }
     }
     g=ng_new_label(g); let cont_label:i32=g.label_id
     g=ng_new_label(g); let end_label:i32=g.label_id
     g=ng_mark(g,start_label)
     g=ng_load(g,slot)
     g=ng_bytes(g,[72,59,133]); g=ng_imm32(g,4294967296-(limit_slot+1)*8)
-    if step>0 && inclusive { g=ng_jump(g,[15,143],end_label) }
-    if step>0 && !inclusive { g=ng_jump(g,[15,141],end_label) }
-    if step<0 && inclusive { g=ng_jump(g,[15,140],end_label) }
-    if step<0 && !inclusive { g=ng_jump(g,[15,142],end_label) }
+    if step_val>0 && inclusive { g=ng_jump(g,[15,143],end_label) }
+    if step_val>0 && !inclusive { g=ng_jump(g,[15,141],end_label) }
+    if step_val<0 && inclusive { g=ng_jump(g,[15,140],end_label) }
+    if step_val<0 && !inclusive { g=ng_jump(g,[15,142],end_label) }
     g.break_labels=push(g.break_labels,end_label)
     g.cont_labels=push(g.cont_labels,cont_label)
     g=ng_block(g)
     g=ng_mark(g,cont_label)
     g=ng_load(g,slot)
-    g=ng_bytes(g,[72,131,192]); g=ng_byte(g,step)
+    g=ng_bytes(g,[72,131,192]); g=ng_byte(g,step_val)
     g=ng_store(g,slot)
     g=ng_jump(g,[233],start_label)
     ret ng_mark(g,end_label)
@@ -996,26 +996,26 @@ fn native_codegen(src:str)->array {
   if g.err_id>0 { ret [] }
   for i in 0..len(g.fix_pos) {
     let at_pos:i64=g.fix_pos[i]
-    var target:i64=0
-    if g.fix_label[i]>=0 { target=g.label_pos[g.fix_label[i]] }
-    if g.fix_label[i]==0-2 { target=print_str_pos }
-    if g.fix_label[i]==0-3 { target=strlen_pos }
-    if g.fix_label[i]==0-4 { target=alloc_pos }
-    if g.fix_label[i]==0-5 { target=push_pos }
-    if g.fix_label[i]==0-6 { target=fs_read_pos }
-    if g.fix_label[i]==0-7 { target=fs_write_pos }
-    if g.fix_label[i]==0-8 { target=fs_exists_pos }
-    if g.fix_label[i]==0-9 { target=fs_wb_pos }
-    if g.fix_label[i]==0-10 { target=fs_rb_pos }
-    if g.fix_label[i]==0-11 { target=str_find_pos }
-    if g.fix_label[i]==0-12 { target=str_slice_pos }
-    if g.fix_label[i]==0-13 { target=str_contains_pos }
-    if g.fix_label[i]==0-14 { target=str_concat_pos }
-    if g.fix_label[i]==0-15 { target=str_eq_pos }
-    if g.fix_label[i]==0-16 { target=argc_pos }
-    if g.fix_label[i]==0-17 { target=argv_pos }
-    if g.fix_label[i]==0-18 { target=env_pos }
-    var rel:i64=target-(at_pos+4)
+    var target_val:i64=0
+    if g.fix_label[i]>=0 { target_val=g.label_pos[g.fix_label[i]] }
+    if g.fix_label[i]==0-2 { target_val=print_str_pos }
+    if g.fix_label[i]==0-3 { target_val=strlen_pos }
+    if g.fix_label[i]==0-4 { target_val=alloc_pos }
+    if g.fix_label[i]==0-5 { target_val=push_pos }
+    if g.fix_label[i]==0-6 { target_val=fs_read_pos }
+    if g.fix_label[i]==0-7 { target_val=fs_write_pos }
+    if g.fix_label[i]==0-8 { target_val=fs_exists_pos }
+    if g.fix_label[i]==0-9 { target_val=fs_wb_pos }
+    if g.fix_label[i]==0-10 { target_val=fs_rb_pos }
+    if g.fix_label[i]==0-11 { target_val=str_find_pos }
+    if g.fix_label[i]==0-12 { target_val=str_slice_pos }
+    if g.fix_label[i]==0-13 { target_val=str_contains_pos }
+    if g.fix_label[i]==0-14 { target_val=str_concat_pos }
+    if g.fix_label[i]==0-15 { target_val=str_eq_pos }
+    if g.fix_label[i]==0-16 { target_val=argc_pos }
+    if g.fix_label[i]==0-17 { target_val=argv_pos }
+    if g.fix_label[i]==0-18 { target_val=env_pos }
+    var rel:i64=target_val-(at_pos+4)
     for k in 0..4 {
       var bval:i64=rel%256
       if bval<0 { bval=bval+256 }
