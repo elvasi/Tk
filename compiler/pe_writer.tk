@@ -27,7 +27,7 @@ fn pe_put64(var b:PeBytes,var v:i64)->PeBytes { for i in 0..8 { b=pe_put8(b,v); 
 fn pe_put_bytes(var b:PeBytes,src:array)->PeBytes { for i in 0..len(src) { b=pe_put8(b,src[i]) } ret b }
 
 fn pe_align(v:i64,a:i64)->i64 { ret (v+a-1)/a*a }
-fn pe_iat_rva(code_len:i64)->i64 { ret 4096+code_len+80 }
+fn pe_iat_rva(code_len:i64)->i64 { ret 4096+code_len+128 }
 fn pe_patch32(var code:array,at:i64,var v:i64)->array {
   for i in 0..4 {
     var bval:i64=v%256
@@ -46,14 +46,20 @@ fn pe_executable(code:array)->array {
   let hdr:i64=512
   let imp_off:i64=len(code)
   let ilt_off:i64=imp_off+40
-  let iat_off:i64=ilt_off+40
-  let dll_off:i64=iat_off+40
-  // hint/name entries after "kernel32.dll\0" (13 bytes)
-  let e0:i64=dll_off+13
+  let iat_off:i64=ilt_off+88
+  let dll_off:i64=iat_off+88
+  // hint/name entries after "kernel32.dll\0" (13 bytes), even-aligned
+  let e0:i64=dll_off+14
   let e1:i64=e0+16
   let e2:i64=e1+12
   let e3:i64=e2+14
-  let total_size:i64=e3+15
+  let e4:i64=e3+16
+  let e5:i64=e4+18
+  let e6:i64=e5+26
+  let e7:i64=e6+14
+  let e8:i64=e7+12
+  let e9:i64=e8+14
+  let total_size:i64=e9+14
   let sec_size:i64=pe_align(total_size,512)
   var b:PeBytes=PeBytes{buf:[]}
   b=pe_put_bytes(b,[77,90])
@@ -88,19 +94,22 @@ fn pe_executable(code:array)->array {
   for i in 0..5 { b=pe_put32(b,0) }
   // ILT then IAT
   for rep in 0..2 {
-    b=pe_put64(b,sec_rva+e0); b=pe_put64(b,sec_rva+e1); b=pe_put64(b,sec_rva+e2); b=pe_put64(b,sec_rva+e3); b=pe_put64(b,0)
+    b=pe_put64(b,sec_rva+e0); b=pe_put64(b,sec_rva+e1); b=pe_put64(b,sec_rva+e2); b=pe_put64(b,sec_rva+e3); b=pe_put64(b,sec_rva+e4); b=pe_put64(b,sec_rva+e5); b=pe_put64(b,sec_rva+e6); b=pe_put64(b,sec_rva+e7); b=pe_put64(b,sec_rva+e8); b=pe_put64(b,sec_rva+e9); b=pe_put64(b,0)
   }
   let dll_name:str="kernel32.dll"
   for i in 0..len(dll_name) { b=pe_put8(b,dll_name[i]) }
-  b=pe_put8(b,0)
-  let n0:str="GetStdHandle"
-  b=pe_put16(b,0); for i in 0..len(n0) { b=pe_put8(b,n0[i]) }; b=pe_put8(b,0); b=pe_put8(b,0)
-  let n1:str="WriteFile"
-  b=pe_put16(b,0); for i in 0..len(n1) { b=pe_put8(b,n1[i]) }; b=pe_put8(b,0)
-  let n2:str="ExitProcess"
-  b=pe_put16(b,0); for i in 0..len(n2) { b=pe_put8(b,n2[i]) }; b=pe_put8(b,0)
-  let n3:str="VirtualAlloc"
-  b=pe_put16(b,0); for i in 0..len(n3) { b=pe_put8(b,n3[i]) }; b=pe_put8(b,0)
+  b=pe_put8(b,0); b=pe_put8(b,0)
+  let names:str="GetStdHandle|WriteFile|ExitProcess|VirtualAlloc|GetCommandLineA|GetEnvironmentVariableA|CreateFileA|ReadFile|CloseHandle|GetFileSize|"
+  var start:i32=0
+  for ni in 0..len(names) {
+    if names[ni]==124 {
+      b=pe_put16(b,0)
+      for k in start..ni { b=pe_put8(b,names[k]) }
+      b=pe_put8(b,0)
+      if (ni-start)%2==0 { b=pe_put8(b,0) }
+      start=ni+1
+    }
+  }
   whl len(b.buf)<hdr+sec_size { b.buf=push(b.buf,0) }
   ret b.buf
 }

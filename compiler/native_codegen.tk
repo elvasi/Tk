@@ -281,7 +281,7 @@ fn ng_primary(var g:NGen)->NGen {
     if argc==2 { g=ng_byte(g,89) }
     g=ng_byte(g,88)
     if text=="fs" && member=="write" { g.expr_str=false; ret ng_jump(g,[232],0-7) }
-    if text=="fs" && member=="read" { g.expr_str=true; ret ng_jump(g,[232],0-6) }
+    if text=="fs" && member=="read" { g.expr_str=true; if g.target_val==1 { ret ng_jump(g,[232],0-35) } ret ng_jump(g,[232],0-6) }
     if text=="fs" && member=="exists" { g.expr_str=false; ret ng_jump(g,[232],0-8) }
     if text=="fs" && member=="write_bytes" { g.expr_str=false; ret ng_jump(g,[232],0-9) }
     if text=="fs" && member=="read_bytes" { g.expr_str=false; ret ng_jump(g,[232],0-10) }
@@ -374,7 +374,7 @@ fn ng_primary(var g:NGen)->NGen {
     if text=="argc" { g.expr_str=false; ret ng_jump(g,[232],0-16) }
     if text=="argv" { g.expr_str=true; g=ng_jump(g,[232],0-17); ret ng_bytes(g,[72,131,196,8]) }
     if text=="env" { g.expr_str=true; g=ng_jump(g,[232],0-18); ret ng_bytes(g,[72,131,196,8]) }
-    if text=="input" { g.expr_str=true; g=ng_bytes(g,[72,141,5]); g.data_fix_pos=push(g.data_fix_pos,len(g.code)); g.data_fix_off=push(g.data_fix_off,len(g.data)); g=ng_imm32(g,0); let stdin_path:str="/dev/stdin"; for chi in 0..len(stdin_path) { g.data=push(g.data,stdin_path[chi]) }; g.data=push(g.data,0); ret ng_jump(g,[232],0-6) }
+    if text=="input" { g.expr_str=true; g=ng_bytes(g,[72,141,5]); g.data_fix_pos=push(g.data_fix_pos,len(g.code)); g.data_fix_off=push(g.data_fix_off,len(g.data)); g=ng_imm32(g,0); let stdin_path:str="/dev/stdin"; for chi in 0..len(stdin_path) { g.data=push(g.data,stdin_path[chi]) }; g.data=push(g.data,0); if g.target_val==1 { ret ng_jump(g,[232],0-35) } ret ng_jump(g,[232],0-6) }
     let flabel:i32=ng_fn_label(g,text)
     if flabel<0 {
       out("TK native codegen error: unknown function",text)
@@ -1052,6 +1052,82 @@ fn native_codegen_target(src:str,target_val:i32)->array {
   let win_alloc_pos:i32=len(g.code)
   g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 48, 72, 137, 250, 49, 201, 65, 184, 0, 48, 0, 0, 65, 185, 4, 0, 0, 0]); g=ng_iat_call(g,3)
   g=ng_bytes(g,[72, 131, 196, 48, 93, 195])
+  let win_argc_pos:i32=len(g.code)
+  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 48])
+  g=ng_iat_call(g,4)
+  g=ng_bytes(g,[72, 137, 193, 72, 49, 192, 72, 49, 210, 76, 15, 182, 1, 77, 133, 192, 116, 63, 73, 131, 248, 34, 116, 29, 73, 131, 248, 32, 116, 37, 73, 131, 248, 9, 116, 31, 72, 133, 210, 117, 35, 72, 255, 192, 72, 199, 194, 1, 0, 0, 0, 235, 23, 72, 131, 242, 1, 72, 133, 210, 117, 14, 72, 255, 192, 235, 9, 72, 131, 250, 2, 116, 3, 72, 49, 210, 72, 255, 193, 235, 184, 201, 195])
+  let win_argv_pos:i32=len(g.code)
+  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 64, 83, 65, 84, 65, 85, 76, 139, 101, 16])
+  g=ng_iat_call(g,4)
+  g=ng_bytes(g,[72, 137, 195, 77, 49, 237, 72, 15, 182, 3, 72, 131, 248, 32, 116, 6, 72, 131, 248, 9, 117, 5, 72, 255, 195, 235, 235, 77, 57, 229, 116, 74, 72, 15, 182, 3, 72, 133, 192, 116, 56, 72, 131, 248, 34, 116, 17, 72, 131, 248, 32, 116, 39, 72, 131, 248, 9, 116, 33, 72, 255, 195, 235, 224, 72, 255, 195, 72, 15, 182, 3, 72, 133, 192, 116, 21, 72, 131, 248, 34, 116, 5, 72, 255, 195, 235, 236, 72, 255, 195, 235, 196, 73, 255, 197, 235, 165, 72, 141, 5, 113, 0, 0, 0, 235, 104, 128, 59, 34, 117, 21, 72, 255, 195, 72, 137, 217, 128, 57, 0, 116, 39, 128, 57, 34, 116, 34, 72, 255, 193, 235, 241, 72, 137, 217, 72, 15, 182, 1, 72, 133, 192, 116, 17, 72, 131, 248, 32, 116, 11, 72, 131, 248, 9, 116, 5, 72, 255, 193, 235, 230, 72, 41, 217, 72, 137, 77, 248, 72, 141, 65, 1])
+  g=ng_jump(g,[232],0-4)
+  g=ng_bytes(g,[72, 137, 194, 72, 49, 201, 72, 59, 77, 248, 115, 14, 76, 15, 182, 4, 11, 68, 136, 4, 10, 72, 255, 193, 235, 236, 198, 4, 10, 0, 72, 137, 208, 65, 93, 65, 92, 91, 201, 195, 0])
+  let win_env_pos:i32=len(g.code)
+  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 64, 83, 72, 139, 93, 16, 72, 199, 192, 0, 128, 0, 0])
+  g=ng_jump(g,[232],0-4)
+  g=ng_bytes(g,[72, 137, 69, 248, 72, 137, 217, 72, 137, 194, 73, 199, 192, 0, 128, 0, 0])
+  g=ng_iat_call(g,5)
+  g=ng_bytes(g,[72, 133, 192, 117, 7, 72, 139, 69, 248, 198, 0, 0, 72, 139, 69, 248, 91, 201, 195])
+  let win_input_pos:i32=len(g.code)
+  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 64, 72, 199, 192, 0, 16, 0, 0])
+  g=ng_jump(g,[232],0-4)
+  g=ng_bytes(g,[72, 137, 69, 248, 72, 199, 193, 246, 255, 255, 255])
+  g=ng_iat_call(g,0)
+  g=ng_bytes(g,[72, 137, 193, 72, 139, 85, 248, 73, 199, 192, 255, 15, 0, 0, 76, 141, 77, 240, 72, 199, 68, 36, 32, 0, 0, 0, 0])
+  g=ng_iat_call(g,7)
+  g=ng_bytes(g,[72, 139, 77, 240, 72, 139, 69, 248, 72, 133, 201, 116, 23, 72, 15, 182, 84, 8, 255, 72, 131, 250, 10, 116, 6, 72, 131, 250, 13, 117, 5, 72, 255, 201, 235, 228, 198, 4, 8, 0, 201, 195])
+  let win_fs_read_pos:i32=len(g.code)
+  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 96, 83, 72, 137, 193, 72, 186, 0, 0, 0, 128, 0, 0, 0, 0, 73, 199, 192, 1, 0, 0, 0, 77, 49, 201, 72, 199, 68, 36, 32, 3, 0, 0, 0, 72, 199, 68, 36, 40, 128, 0, 0, 0, 72, 199, 68, 36, 48, 0, 0, 0, 0])
+  g=ng_iat_call(g,6)
+  g=ng_bytes(g,[72, 131, 248, 255, 116, 84, 72, 137, 195, 72, 137, 193, 72, 49, 210])
+  g=ng_iat_call(g,9)
+  g=ng_bytes(g,[72, 137, 69, 248, 72, 141, 64, 1])
+  g=ng_jump(g,[232],0-4)
+  g=ng_bytes(g,[72, 137, 69, 240, 72, 137, 217, 72, 137, 194, 76, 139, 69, 248, 76, 141, 77, 232, 72, 199, 68, 36, 32, 0, 0, 0, 0])
+  g=ng_iat_call(g,7)
+  g=ng_bytes(g,[72, 137, 217])
+  g=ng_iat_call(g,8)
+  g=ng_bytes(g,[72, 139, 69, 240, 72, 139, 77, 232, 198, 4, 8, 0, 235, 7, 72, 141, 5, 3, 0, 0, 0, 91, 201, 195, 0])
+  let win_fs_write_pos:i32=len(g.code)
+  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 96, 83, 65, 84, 73, 137, 204, 72, 137, 193, 72, 199, 194, 0, 0, 0, 64, 77, 49, 192, 77, 49, 201, 72, 199, 68, 36, 32, 2, 0, 0, 0, 72, 199, 68, 36, 40, 128, 0, 0, 0, 72, 199, 68, 36, 48, 0, 0, 0, 0])
+  g=ng_iat_call(g,6)
+  g=ng_bytes(g,[72, 131, 248, 255, 116, 66, 72, 137, 195, 76, 137, 224, 72, 49, 210, 128, 60, 16, 0, 116, 5, 72, 255, 194, 235, 245, 72, 137, 217, 77, 137, 224, 73, 135, 208, 76, 141, 77, 248, 72, 199, 68, 36, 32, 0, 0, 0, 0])
+  g=ng_iat_call(g,1)
+  g=ng_bytes(g,[72, 137, 217])
+  g=ng_iat_call(g,8)
+  g=ng_bytes(g,[72, 199, 192, 1, 0, 0, 0, 235, 3, 72, 49, 192, 65, 92, 91, 201, 195])
+  let win_fs_exists_pos:i32=len(g.code)
+  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 96, 72, 137, 193, 72, 186, 0, 0, 0, 128, 0, 0, 0, 0, 73, 199, 192, 1, 0, 0, 0, 77, 49, 201, 72, 199, 68, 36, 32, 3, 0, 0, 0, 72, 199, 68, 36, 40, 128, 0, 0, 0, 72, 199, 68, 36, 48, 0, 0, 0, 0])
+  g=ng_iat_call(g,6)
+  g=ng_bytes(g,[72, 131, 248, 255, 116, 18, 72, 137, 193])
+  g=ng_iat_call(g,8)
+  g=ng_bytes(g,[72, 199, 192, 1, 0, 0, 0, 201, 195, 72, 49, 192, 201, 195])
+  let win_fs_wb_pos:i32=len(g.code)
+  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 96, 83, 65, 84, 65, 85, 73, 137, 204, 72, 137, 193, 72, 199, 194, 0, 0, 0, 64, 77, 49, 192, 77, 49, 201, 72, 199, 68, 36, 32, 2, 0, 0, 0, 72, 199, 68, 36, 40, 128, 0, 0, 0, 72, 199, 68, 36, 48, 0, 0, 0, 0])
+  g=ng_iat_call(g,6)
+  g=ng_bytes(g,[72, 131, 248, 255, 116, 86, 72, 137, 195, 73, 139, 4, 36])
+  g=ng_jump(g,[232],0-4)
+  g=ng_bytes(g,[73, 137, 197, 72, 49, 201, 73, 59, 12, 36, 115, 15, 73, 139, 84, 204, 16, 65, 136, 84, 13, 0, 72, 255, 193, 235, 235, 72, 137, 217, 76, 137, 234, 77, 139, 4, 36, 76, 141, 77, 248, 72, 199, 68, 36, 32, 0, 0, 0, 0])
+  g=ng_iat_call(g,1)
+  g=ng_bytes(g,[72, 137, 217])
+  g=ng_iat_call(g,8)
+  g=ng_bytes(g,[72, 199, 192, 1, 0, 0, 0, 235, 3, 72, 49, 192, 65, 93, 65, 92, 91, 201, 195])
+  let win_fs_rb_pos:i32=len(g.code)
+  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 96, 83, 65, 84, 72, 137, 193, 72, 186, 0, 0, 0, 128, 0, 0, 0, 0, 73, 199, 192, 1, 0, 0, 0, 77, 49, 201, 72, 199, 68, 36, 32, 3, 0, 0, 0, 72, 199, 68, 36, 40, 128, 0, 0, 0, 72, 199, 68, 36, 48, 0, 0, 0, 0])
+  g=ng_iat_call(g,6)
+  g=ng_bytes(g,[72, 131, 248, 255, 15, 132, 136, 0, 0, 0, 72, 137, 195, 72, 137, 193, 72, 49, 210])
+  g=ng_iat_call(g,9)
+  g=ng_bytes(g,[72, 137, 69, 248, 72, 141, 64, 1])
+  g=ng_jump(g,[232],0-4)
+  g=ng_bytes(g,[72, 137, 69, 240, 72, 137, 217, 72, 137, 194, 76, 139, 69, 248, 76, 141, 77, 232, 72, 199, 68, 36, 32, 0, 0, 0, 0])
+  g=ng_iat_call(g,7)
+  g=ng_bytes(g,[72, 137, 217])
+  g=ng_iat_call(g,8)
+  g=ng_bytes(g,[72, 139, 69, 232, 72, 141, 4, 197, 16, 0, 0, 0])
+  g=ng_jump(g,[232],0-4)
+  g=ng_bytes(g,[73, 137, 196, 72, 139, 77, 232, 73, 137, 12, 36, 73, 137, 76, 36, 8, 72, 49, 201, 72, 59, 77, 232, 115, 19, 72, 139, 85, 240, 72, 15, 182, 20, 10, 73, 137, 84, 204, 16, 72, 255, 193, 235, 231, 76, 137, 224, 235, 27, 72, 199, 192, 16, 0, 0, 0])
+  g=ng_jump(g,[232],0-4)
+  g=ng_bytes(g,[72, 199, 0, 0, 0, 0, 0, 72, 199, 64, 8, 0, 0, 0, 0, 65, 92, 91, 201, 195])
   for i in 0..len(g.fix_pos) {
     if g.fix_label[i]==0-2 { g.label_pos=push(g.label_pos,print_str_pos) }
     if g.fix_label[i]==0-3 { g.label_pos=push(g.label_pos,strlen_pos) }
@@ -1097,7 +1173,16 @@ fn native_codegen_target(src:str,target_val:i32)->array {
     if g.target_val==1 && g.fix_label[i]==0 { target_val=win_print_pos }
     if g.target_val==1 && g.fix_label[i]==0-2 { target_val=win_print_str_pos }
     if g.target_val==1 && g.fix_label[i]==0-4 { target_val=win_alloc_pos }
-    if g.fix_label[i]<=0-20 && g.fix_label[i]>=0-23 { target_val=4096+len(g.code)+80+(0-20-g.fix_label[i])*8 }
+    if g.target_val==1 && g.fix_label[i]==0-6 { target_val=win_fs_read_pos }
+    if g.target_val==1 && g.fix_label[i]==0-7 { target_val=win_fs_write_pos }
+    if g.target_val==1 && g.fix_label[i]==0-8 { target_val=win_fs_exists_pos }
+    if g.target_val==1 && g.fix_label[i]==0-9 { target_val=win_fs_wb_pos }
+    if g.target_val==1 && g.fix_label[i]==0-10 { target_val=win_fs_rb_pos }
+    if g.target_val==1 && g.fix_label[i]==0-16 { target_val=win_argc_pos }
+    if g.target_val==1 && g.fix_label[i]==0-17 { target_val=win_argv_pos }
+    if g.target_val==1 && g.fix_label[i]==0-18 { target_val=win_env_pos }
+    if g.fix_label[i]==0-35 { target_val=win_input_pos }
+    if g.fix_label[i]<=0-20 && g.fix_label[i]>=0-29 { target_val=4096+len(g.code)+128+(0-20-g.fix_label[i])*8 }
     var rel:i64=target_val-(at_pos+4)
     for k in 0..4 {
       var bval:i64=rel%256
