@@ -11,7 +11,7 @@ Legend: 🟢 full ready · 🟡 almost done · 🟠 skeleton / little progress �
 | Native codegen (Tk) | 🟡 | almost full language; floats + bounds missing |
 | Modules | 🟡 | native loader works; no namespaces |
 | Structs / enums / match | 🟡 | works; no methods, no equality |
-| Arrays / strings / file I/O | 🟡 | works; push copies, fs.read cap 64KiB |
+| Arrays / strings / file I/O | 🟡 | works; capacity push, binary-safe bytes |
 | Type checker (Tk) | 🟠 | stage 4; variable/parameter types missing |
 | Interpreter (Tk) | 🟠 | stage 1; integer/boolean only |
 | Independence | 🟡 | Tk compiles Tk; C bootstrap still runs/checks programs |
@@ -27,4 +27,4 @@ Legend: 🟢 full ready · 🟡 almost done · 🟠 skeleton / little progress �
 | Old docs on GitHub | 🔵 | 57 trash files, cleanup paused |
 | Windows unverified | 🔵 | Linux tested only |
 
-Suites: make test 110 PASS, make test-native 119 PASS.
+Suites: make test 110 PASS, make test-native 120 PASS.
