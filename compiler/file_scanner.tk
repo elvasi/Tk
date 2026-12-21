@@ -163,6 +163,14 @@ fn scan_text(src:str)->array {
   ret tokens
 }
 
+fn scan_token_is(src:str,word:i64,text:str)->bol {
+  if scan_length(word)!=len(text) { ret false }
+  for i in 0..len(text) {
+    if src[scan_start(word)+i]!=text[i] { ret false }
+  }
+  ret true
+}
+
 fn scan_count_kind(tokens:array,kind:i32)->i32 {
   var total:i32=0
   for i in 0..len(tokens) {

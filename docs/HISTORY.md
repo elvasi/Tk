@@ -13,3 +13,4 @@ only a short index so old notes do not contradict the present.
 - v0.9.113 — scanner line/column diagnostics.
 - v0.9.114 — module loading.
 - v0.9.115 — structs, enums, match.
+- v0.9.116 — Tk-written parser.

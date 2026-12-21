@@ -67,6 +67,7 @@ test: $(TK)
 	./$(TK) run compiler/token_record.tk
 	./$(TK) run compiler/selfhost_lexer.tk
 	./$(TK) run compiler/file_scanner.tk
+	./$(TK) run compiler/parser.tk
 	./$(TK) run compiler/win64_codegen.tk
 	./$(TK) run tests/geom_stdlib.tk
 	./$(TK) run tests/compact_registry.tk
@@ -163,6 +164,8 @@ test-native: $(TK)
 	./build/token_record.tke
 	./build/selfhost_lexer.tke
 	./build/file_scanner.tke
+	./$(TK) build compiler/parser.tk -o build/parser.tke
+	./build/parser.tke
 	./build/win64_codegen.tke
 	./$(TK) build tests/geom_stdlib.tk -o build/geom_stdlib.tke
 	./build/geom_stdlib.tke

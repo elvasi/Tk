@@ -1,0 +1,362 @@
+#tk 0.1
+#mode app
+
+// Tk-written parser: consumes the Tk-written scanner token array and
+// validates Tk grammar, counting AST nodes by kind.
+// Node kinds: 1 fn, 2 struct, 3 enum, 4 var, 5 if, 6 while, 7 for,
+// 8 match, 9 return, 10 call, 11 binary, 12 literal, 13 ident, 14 block,
+// 15 use. This is the independence step after the scanner: the C bootstrap
+// still parses programs for execution, this parser proves Tk can parse Tk.
+
+use "file_scanner.tk"
+
+stc Parser { src:str, tokens:array, pos:i32, nodes:array, errors:i32 }
+
+fn p_new(src:str)->Parser {
+  var nodes=[]
+  for i in 0..16 { nodes=push(nodes,0) }
+  ret Parser{src:src, tokens:scan_text(src), pos:0, nodes:nodes, errors:0}
+}
+fn p_at_end(var p:Parser)->bol { ret p.pos>=len(p.tokens) }
+fn p_kind(var p:Parser)->i32 {
+  if p_at_end(p) { ret 0 }
+  ret scan_kind(p.tokens[p.pos])
+}
+fn p_char(var p:Parser)->i32 {
+  if p_at_end(p) { ret 0 }
+  ret p.src[scan_start(p.tokens[p.pos])]
+}
+fn p_char2(var p:Parser)->i32 {
+  if p_at_end(p) { ret 0 }
+  if scan_length(p.tokens[p.pos])<2 { ret 0 }
+  ret p.src[scan_start(p.tokens[p.pos])+1]
+}
+fn p_is(var p:Parser,text:str)->bol {
+  if p_at_end(p) { ret false }
+  ret scan_token_is(p.src,p.tokens[p.pos],text)
+}
+fn p_advance(var p:Parser)->Parser {
+  if p.pos<len(p.tokens) { p.pos=p.pos+1 }
+  ret p
+}
+fn p_node(var p:Parser,kind:i32)->Parser {
+  var nodes=p.nodes
+  nodes[kind]=nodes[kind]+1
+  p.nodes=nodes
+  ret p
+}
+fn p_error(var p:Parser,msg:str)->Parser {
+  if p.errors==0 {
+    var at:i32=len(p.src)
+    if p.pos<len(p.tokens) { at=scan_start(p.tokens[p.pos]) }
+    out("TK parse error at line",scan_line(p.src,at),"col",scan_col(p.src,at),msg)
+  }
+  p.errors=p.errors+1
+  ret p_advance(p)
+}
+fn p_expect_char(var p:Parser,c:i32,msg:str)->Parser {
+  if p_char(p)==c { ret p_advance(p) }
+  ret p_error(p,msg)
+}
+fn p_accept_char(var p:Parser,c:i32)->Parser {
+  if p_char(p)==c { ret p_advance(p) }
+  ret p
+}
+fn p_accept_word(var p:Parser,text:str)->Parser {
+  if p_is(p,text) { ret p_advance(p) }
+  ret p
+}
+fn p_expect_name(var p:Parser,msg:str)->Parser {
+  let k:i32=p_kind(p)
+  if k==1 || k==7 { ret p_advance(p) }
+  ret p_error(p,msg)
+}
+
+fn p_expr(var p:Parser)->Parser;
+fn p_block(var p:Parser)->Parser;
+fn p_stmt(var p:Parser)->Parser;
+
+fn p_primary(var p:Parser)->Parser {
+  if p_at_end(p) { ret p_error(p,"expected expression") }
+  let k:i32=p_kind(p)
+  if k==2 || k==5 { ret p_node(p_advance(p),12) }
+  if p_is(p,"true") || p_is(p,"false") { ret p_node(p_advance(p),12) }
+  if p_char(p)==40 {
+    p=p_advance(p)
+    p=p_expr(p)
+    ret p_expect_char(p,41,"expected )")
+  }
+  if p_char(p)==91 {
+    p=p_advance(p)
+    whl p_char(p)!=93 && !p_at_end(p) && p.errors==0 {
+      p=p_expr(p)
+      p=p_accept_char(p,44)
+    }
+    ret p_expect_char(p,93,"expected ]")
+  }
+  if p_char(p)==45 || p_char(p)==33 {
+    p=p_advance(p)
+    ret p_primary(p)
+  }
+  if k==1 || k==7 {
+    let first:i32=p.src[scan_start(p.tokens[p.pos])]
+    p=p_node(p_advance(p),13)
+    // struct literal: Name{field: expr, ...} (capitalised type name)
+    if p_char(p)==123 && first>=65 && first<=90 {
+      p=p_advance(p)
+      whl p_char(p)!=125 && !p_at_end(p) && p.errors==0 {
+        p=p_expect_name(p,"expected field name")
+        p=p_expect_char(p,58,"expected : in struct literal")
+        p=p_expr(p)
+        p=p_accept_char(p,44)
+      }
+      ret p_expect_char(p,125,"expected } in struct literal")
+    }
+    ret p
+  }
+  ret p_error(p,"expected expression")
+}
+
+fn p_postfix(var p:Parser)->Parser {
+  p=p_primary(p)
+  var done:bol=false
+  whl !done && p.errors==0 {
+    if p_char(p)==40 {
+      p=p_node(p_advance(p),10)
+      whl p_char(p)!=41 && !p_at_end(p) && p.errors==0 {
+        p=p_expr(p)
+        p=p_accept_char(p,44)
+      }
+      p=p_expect_char(p,41,"expected ) after arguments")
+    } els if p_char(p)==91 {
+      p=p_advance(p)
+      p=p_expr(p)
+      p=p_expect_char(p,93,"expected ] after index")
+    } els if p_char(p)==46 && scan_length(p.tokens[p.pos])==1 {
+      p=p_advance(p)
+      p=p_expect_name(p,"expected name after dot")
+    } els {
+      done=true
+    }
+  }
+  ret p
+}
+
+fn p_is_binary(var p:Parser)->bol {
+  if p_at_end(p) { ret false }
+  if p_kind(p)!=4 { ret false }
+  let c:i32=p_char(p)
+  if c==43 || c==45 || c==42 || c==47 || c==37 { ret true }
+  if c==60 || c==62 || c==61 || c==33 { ret true }
+  if c==38 || c==124 { ret true }
+  ret false
+}
+
+fn p_expr(var p:Parser)->Parser {
+  p=p_postfix(p)
+  whl p_is_binary(p) && p.errors==0 {
+    p=p_node(p_advance(p),11)
+    p=p_postfix(p)
+  }
+  ret p
+}
+
+fn p_block(var p:Parser)->Parser {
+  p=p_node(p,14)
+  p=p_expect_char(p,123,"expected {")
+  whl p_char(p)!=125 && !p_at_end(p) && p.errors==0 {
+    if p_char(p)==59 { p=p_advance(p) } els { p=p_stmt(p) }
+  }
+  ret p_expect_char(p,125,"expected }")
+}
+
+fn p_stmt(var p:Parser)->Parser {
+  if p_char(p)==123 { ret p_block(p) }
+  if p_is(p,"let") || p_is(p,"var") {
+    p=p_node(p_advance(p),4)
+    p=p_expect_name(p,"expected variable name")
+    if p_char(p)==58 {
+      p=p_advance(p)
+      p=p_expect_name(p,"expected type name")
+    }
+    p=p_expect_char(p,61,"expected = in declaration")
+    p=p_expr(p)
+    ret p_accept_char(p,59)
+  }
+  if p_is(p,"if") {
+    p=p_node(p_advance(p),5)
+    p=p_expr(p)
+    p=p_block(p)
+    if p_is(p,"els") || p_is(p,"else") {
+      p=p_advance(p)
+      if p_is(p,"if") { ret p_stmt(p) }
+      ret p_block(p)
+    }
+    ret p
+  }
+  if p_is(p,"whl") || p_is(p,"while") {
+    p=p_node(p_advance(p),6)
+    p=p_expr(p)
+    ret p_block(p)
+  }
+  if p_is(p,"for") {
+    p=p_node(p_advance(p),7)
+    p=p_expect_name(p,"expected loop variable")
+    if p_is(p,"in") { p=p_advance(p) } els { p=p_error(p,"expected in") }
+    p=p_expr(p)
+    if p_char(p)==46 && p_char2(p)==46 {
+      p=p_advance(p)
+      p=p_expr(p)
+      if p_is(p,"step") {
+        p=p_advance(p)
+        p=p_expr(p)
+      }
+    }
+    ret p_block(p)
+  }
+  if p_is(p,"mtc") || p_is(p,"match") {
+    p=p_node(p_advance(p),8)
+    p=p_expr(p)
+    p=p_expect_char(p,123,"expected { after match value")
+    whl p_char(p)!=125 && !p_at_end(p) && p.errors==0 {
+      if p_char(p)==59 || p_char(p)==44 { p=p_advance(p) } els {
+        p=p_expect_name(p,"expected match variant")
+        if p_char(p)==40 {
+          p=p_advance(p)
+          p=p_expect_name(p,"expected payload binding")
+          p=p_expect_char(p,41,"expected ) after binding")
+        }
+        if p_char(p)==61 && p_char2(p)==62 { p=p_advance(p) } els { p=p_error(p,"expected =>") }
+        p=p_block(p)
+      }
+    }
+    ret p_expect_char(p,125,"expected } after match")
+  }
+  if p_is(p,"ret") || p_is(p,"return") {
+    p=p_node(p_advance(p),9)
+    if p_char(p)!=125 && p_char(p)!=59 && !p_at_end(p) { p=p_expr(p) }
+    ret p_accept_char(p,59)
+  }
+  if p_is(p,"brk") || p_is(p,"break") || p_is(p,"cnt") || p_is(p,"continue") {
+    p=p_advance(p)
+    ret p_accept_char(p,59)
+  }
+  // assignment, field/index assignment, or expression statement
+  p=p_expr(p)
+  if p_char(p)==61 && scan_length(p.tokens[p.pos])==1 {
+    p=p_advance(p)
+    p=p_expr(p)
+  }
+  ret p_accept_char(p,59)
+}
+
+fn p_fn(var p:Parser)->Parser {
+  p=p_node(p_advance(p),1)
+  p=p_expect_name(p,"expected function name")
+  p=p_expect_char(p,40,"expected ( after function name")
+  whl p_char(p)!=41 && !p_at_end(p) && p.errors==0 {
+    p=p_accept_word(p,"var")
+    p=p_expect_name(p,"expected parameter name")
+    if p_char(p)==58 {
+      p=p_advance(p)
+      p=p_expect_name(p,"expected parameter type")
+    }
+    p=p_accept_char(p,44)
+  }
+  p=p_expect_char(p,41,"expected ) after parameters")
+  if p_char(p)==45 && p_char2(p)==62 {
+    p=p_advance(p)
+    p=p_expect_name(p,"expected return type")
+  }
+  if p_char(p)==59 { ret p_advance(p) }
+  ret p_block(p)
+}
+
+fn p_struct(var p:Parser)->Parser {
+  p=p_node(p_advance(p),2)
+  p=p_expect_name(p,"expected struct name")
+  p=p_expect_char(p,123,"expected { after struct name")
+  whl p_char(p)!=125 && !p_at_end(p) && p.errors==0 {
+    if p_char(p)==44 || p_char(p)==59 { p=p_advance(p) } els {
+      p=p_expect_name(p,"expected field name")
+      p=p_expect_char(p,58,"expected : after field name")
+      p=p_expect_name(p,"expected field type")
+      p=p_accept_char(p,44)
+    }
+  }
+  ret p_expect_char(p,125,"expected } after struct")
+}
+
+fn p_enum(var p:Parser)->Parser {
+  p=p_node(p_advance(p),3)
+  p=p_expect_name(p,"expected enum name")
+  p=p_expect_char(p,123,"expected { after enum name")
+  whl p_char(p)!=125 && !p_at_end(p) && p.errors==0 {
+    if p_char(p)==44 || p_char(p)==59 { p=p_advance(p) } els {
+      p=p_expect_name(p,"expected variant name")
+      if p_char(p)==40 {
+        p=p_advance(p)
+        p=p_expect_name(p,"expected payload type")
+        p=p_expect_char(p,41,"expected ) after payload type")
+      }
+      p=p_accept_char(p,44)
+    }
+  }
+  ret p_expect_char(p,125,"expected } after enum")
+}
+
+fn parse_program(src:str)->Parser {
+  var p:Parser=p_new(src)
+  whl !p_at_end(p) && p.errors==0 {
+    if p_char(p)==35 {
+      // directive line: skip tokens on the same line
+      let line:i32=scan_line(src,scan_start(p.tokens[p.pos]))
+      whl !p_at_end(p) && scan_line(src,scan_start(p.tokens[p.pos]))==line {
+        p=p_advance(p)
+      }
+    } els if p_is(p,"use") {
+      p=p_node(p_advance(p),15)
+      if p_kind(p)==5 { p=p_advance(p) } els { p=p_error(p,"expected module path string") }
+      p=p_accept_char(p,59)
+    } els if p_is(p,"fn") {
+      p=p_fn(p)
+    } els if p_is(p,"stc") || p_is(p,"struct") {
+      p=p_struct(p)
+    } els if p_is(p,"enm") || p_is(p,"enum") {
+      p=p_enum(p)
+    } els {
+      p=p_error(p,"expected fn, stc, enm, or use")
+    }
+  }
+  ret p
+}
+
+fn parse_report(name:str,src:str)->i32 {
+  let p:Parser=parse_program(src)
+  out(name)
+  out("tokens",len(p.tokens),"errors",p.errors)
+  out("functions",p.nodes[1],"structs",p.nodes[2],"enums",p.nodes[3],"uses",p.nodes[15])
+  out("vars",p.nodes[4],"ifs",p.nodes[5],"whiles",p.nodes[6],"fors",p.nodes[7],"matches",p.nodes[8])
+  out("returns",p.nodes[9],"calls",p.nodes[10],"binary",p.nodes[11],"blocks",p.nodes[14])
+  ret p.errors
+}
+
+fn main()->i32 {
+  var failures:i32=0
+  let sample:Parser=parse_program("fn main()->i32 { let x:i32=1+2; if x>2 { ret x } els { ret 0 } }")
+  if sample.errors!=0 { out("PARSER SAMPLE FAIL"); failures=failures+1 }
+  if sample.nodes[1]!=1 || sample.nodes[4]!=1 || sample.nodes[5]!=1 { out("PARSER SAMPLE NODES FAIL"); failures=failures+1 }
+  let bad:Parser=parse_program("fn main()->i32 { let x= }")
+  if bad.errors==0 { out("PARSER BAD ACCEPTED FAIL"); failures=failures+1 }
+  let own:str=fs.read("compiler/parser.tk")
+  if parse_report("compiler/parser.tk",own)!=0 { out("PARSER OWN SOURCE FAIL"); failures=failures+1 }
+  let scanner:str=fs.read("compiler/file_scanner.tk")
+  if parse_report("compiler/file_scanner.tk",scanner)!=0 { out("PARSER SCANNER FAIL"); failures=failures+1 }
+  let hello:str=fs.read("examples/hello.tk")
+  if parse_report("examples/hello.tk",hello)!=0 { out("PARSER HELLO FAIL"); failures=failures+1 }
+  let sem:str=fs.read("examples/structs_enums_match.tk")
+  if parse_report("examples/structs_enums_match.tk",sem)!=0 { out("PARSER SEM FAIL"); failures=failures+1 }
+  if failures!=0 { ret 1 }
+  out("Tk-written parser: PASS")
+  ret 0
+}
