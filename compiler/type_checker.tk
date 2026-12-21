@@ -56,7 +56,7 @@ fn tc_ancestor_node(var p:Parser,node:i32,kind:i32)->i32 {
 }
 
 fn tc_is_builtin(name:str)->bol {
-  ret name=="out" || name=="print" || name=="len" || name=="push" || name=="fs" || name=="str" || name=="argc" || name=="argv" || name=="env" || name=="input"
+  ret name=="out" || name=="print" || name=="len" || name=="push" || name=="fs" || name=="str" || name=="argc" || name=="argv" || name=="env" || name=="input" || name=="exec_from"
 }
 
 fn tc_family(type_name:str)->str {

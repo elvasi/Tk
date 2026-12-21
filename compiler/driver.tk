@@ -9,10 +9,32 @@ use "type_checker.tk"
 use "pe_writer.tk"
 fn main()->i32 {
   if argc()<2 {
-    out("usage: tk_driver build input.tk [output] | check input.tk | --version")
+    out("usage: tk_driver build|run|check|tokens|ast input.tk [output] | --version")
     ret 2
   }
-  if argv(1)=="--version" { out("Tk driver 0.9.137 (written in Tk)"); ret 0 }
+  if argv(1)=="--version" { out("Tk driver 0.9.145 (written in Tk)"); ret 0 }
+  if argv(1)=="tokens" {
+    if argc()<3 { out("usage: tk_driver tokens input.tk"); ret 2 }
+    let src:str=fs.read(argv(2))
+    let tokens:array=scan_text(src)
+    for i in 0..len(tokens) {
+      out(scan_kind(tokens[i])); out(str.slice(src,scan_start(tokens[i]),scan_start(tokens[i])+scan_length(tokens[i])))
+    }
+    ret 0
+  }
+  if argv(1)=="ast" {
+    if argc()<3 { out("usage: tk_driver ast input.tk"); ret 2 }
+    let errors:i32=parse_report(argv(2),fs.read(argv(2)))
+    if errors>0 { ret 1 }
+    ret 0
+  }
+  if argv(1)=="run" {
+    if argc()<3 { out("usage: tk_driver run input.tk [args...]"); ret 2 }
+    let code:array=native_codegen_file(argv(2))
+    if len(code)==0 { out("Tk driver: compile failed"); ret 1 }
+    fs.write_bytes("build/.tk_run_tmp",elf_executable(code)); fs.make_executable("build/.tk_run_tmp")
+    ret exec_from("build/.tk_run_tmp",3)
+  }
   if argv(1)=="check" {
     if argc()<3 { out("usage: tk_driver check input.tk"); ret 2 }
     let errors:i32=tc_report(argv(2),fs.read(argv(2)))
@@ -36,7 +58,7 @@ fn main()->i32 {
     out("Tk driver: compile failed")
     ret 1
   }
-  if windows { fs.write_bytes(output,pe_executable(code)) } els { fs.write_bytes(output,elf_executable(code)) }
+  if windows { fs.write_bytes(output,pe_executable(code)) } els { fs.write_bytes(output,elf_executable(code)); fs.make_executable(output) }
   out("Tk driver: wrote "+output)
   out(len(code))
   ret 0

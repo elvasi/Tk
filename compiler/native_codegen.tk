@@ -280,6 +280,7 @@ fn ng_primary(var g:NGen)->NGen {
     if argc==3 { g=ng_byte(g,90); g=ng_byte(g,89) }
     if argc==2 { g=ng_byte(g,89) }
     g=ng_byte(g,88)
+    if text=="fs" && member=="make_executable" { g.expr_str=false; ret ng_jump(g,[232],0-37) }
     if text=="fs" && member=="write" { g.expr_str=false; ret ng_jump(g,[232],0-7) }
     if text=="fs" && member=="read" { g.expr_str=true; if g.target_val==1 { ret ng_jump(g,[232],0-35) } ret ng_jump(g,[232],0-6) }
     if text=="fs" && member=="exists" { g.expr_str=false; ret ng_jump(g,[232],0-8) }
@@ -371,6 +372,7 @@ fn ng_primary(var g:NGen)->NGen {
       g=ng_byte(g,88)
       ret ng_jump(g,[232],0-5)
     }
+    if text=="exec_from" { g.expr_str=false; g=ng_bytes(g,[89,88]); ret ng_jump(g,[232],0-36) }
     if text=="argc" { g.expr_str=false; ret ng_jump(g,[232],0-16) }
     if text=="argv" { g.expr_str=true; g=ng_jump(g,[232],0-17); ret ng_bytes(g,[72,131,196,8]) }
     if text=="env" { g.expr_str=true; g=ng_jump(g,[232],0-18); ret ng_bytes(g,[72,131,196,8]) }
@@ -1021,6 +1023,13 @@ fn native_codegen_target(src:str,target_val:i32)->array {
   g=ng_jump(g,[232],0-3)
   g=ng_bytes(g,[72,137,194,89,88,72,57,209,115,1,195])
   g=ng_jump(g,[233],0-32)
+  let sys_exec_pos:i32=len(g.code)
+  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 64, 83, 65, 84, 65, 85, 72, 137, 195, 73, 137, 204, 76, 139, 45])
+  g.data_fix_pos=push(g.data_fix_pos,len(g.code)); g.data_fix_off=push(g.data_fix_off,0); g=ng_imm32(g,0)
+  g=ng_bytes(g,[73, 139, 69, 0, 76, 41, 224, 72, 131, 192, 2, 72, 193, 224, 3]); g=ng_jump(g,[232],0-4)
+  g=ng_bytes(g,[72, 137, 69, 248, 72, 137, 24, 72, 49, 201, 76, 137, 226, 72, 1, 202, 73, 59, 85, 0, 115, 19, 73, 139, 84, 213, 8, 72, 139, 69, 248, 72, 137, 84, 200, 8, 72, 255, 193, 235, 225, 72, 139, 69, 248, 72, 199, 68, 200, 8, 0, 0, 0, 0, 73, 139, 69, 0, 73, 141, 84, 197, 16, 72, 137, 223, 72, 139, 117, 248, 72, 199, 192, 59, 0, 0, 0, 15, 5, 72, 199, 192, 127, 0, 0, 0, 65, 93, 65, 92, 91, 201, 195])
+  let chmod_pos:i32=len(g.code)
+  g=ng_bytes(g,[72,137,199,72,199,198,237,1,0,0,72,199,192,90,0,0,0,15,5,195])
   let bounds_pos:i32=len(g.code)
   g=ng_emit_trap(g,"Tk runtime error: array index out of bounds")
   let div_trap_pos:i32=len(g.code)
@@ -1182,6 +1191,8 @@ fn native_codegen_target(src:str,target_val:i32)->array {
     if g.target_val==1 && g.fix_label[i]==0-17 { target_val=win_argv_pos }
     if g.target_val==1 && g.fix_label[i]==0-18 { target_val=win_env_pos }
     if g.fix_label[i]==0-35 { target_val=win_input_pos }
+    if g.fix_label[i]==0-36 { target_val=sys_exec_pos }
+    if g.fix_label[i]==0-37 { target_val=chmod_pos }
     if g.fix_label[i]<=0-20 && g.fix_label[i]>=0-29 { target_val=4096+len(g.code)+128+(0-20-g.fix_label[i])*8 }
     var rel:i64=target_val-(at_pos+4)
     for k in 0..4 {

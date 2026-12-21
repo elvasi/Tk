@@ -42,3 +42,4 @@ only a short index so old notes do not contradict the present.
 - v0.9.142 native div/string traps, short-circuit &&/||
 - v0.9.143 imm64 literals, overflow traps, INT_MIN print
 - v0.9.144 Windows fs/argv/env/input routines
+- v0.9.145 driver run/tokens/ast, release script
