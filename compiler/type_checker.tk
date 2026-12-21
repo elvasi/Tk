@@ -12,6 +12,8 @@
 // - every var/let is inside a function
 // - every match is inside a function
 // - no duplicate function names
+// - no duplicate variables in one function
+// - calls resolve to a defined function or a builtin
 
 use "parser.tk"
 
@@ -34,7 +36,26 @@ fn tc_fn_name_at(var p:Parser,node:i32)->str {
   ret str.slice(p.src,scan_start(tok),scan_start(tok)+scan_length(tok))
 }
 
-fn tc_check(var p:Parser)->i32 {
+fn tc_token_text(var p:Parser,at:i32)->str {
+  if at<0 || at>=len(p.tokens) { ret "" }
+  let tok:i32=p.tokens[at]
+  ret str.slice(p.src,scan_start(tok),scan_start(tok)+scan_length(tok))
+}
+
+fn tc_ancestor_node(var p:Parser,node:i32,kind:i32)->i32 {
+  var up:i32=p.parents[node]
+  whl up>=0 {
+    if tc_kind(p,up)==kind { ret up }
+    up=p.parents[up]
+  }
+  ret 0-1
+}
+
+fn tc_is_builtin(name:str)->bol {
+  ret name=="out" || name=="print" || name=="len" || name=="push" || name=="fs" || name=="str"
+}
+
+fn tc_check(var p:Parser,imported:str)->i32 {
   var errors:i32=p.errors
   var mains:i32=0
   for i in 0..len(p.ast) {
@@ -56,6 +77,31 @@ fn tc_check(var p:Parser)->i32 {
       out("TK type error: variable outside function")
       errors=errors+1
     }
+    if kind==4 {
+      let name:str=tc_token_text(p,p.ast[i]/32)
+      for j in 0..i {
+        if tc_kind(p,j)==4 && tc_token_text(p,p.ast[j]/32)==name && tc_ancestor_node(p,j,1)==tc_ancestor_node(p,i,1) && tc_ancestor_node(p,i,1)>=0 {
+          out("TK type error: duplicate variable",name)
+          errors=errors+1
+        }
+      }
+    }
+    if kind==10 {
+      var prev:i32=i-1
+      whl prev>=0 && tc_kind(p,prev)!=13 { prev=prev-1 }
+      if prev>=0 {
+        let call_name:str=tc_token_text(p,p.ast[prev]/32-1)
+        var known:bol=tc_is_builtin(call_name) || str.contains(imported,"|"+call_name+"|")
+        if len(call_name)>0 && call_name[0]>=65 && call_name[0]<=90 { known=true }
+        for j in 0..len(p.ast) {
+          if (tc_kind(p,j)==1 || tc_kind(p,j)==16) && tc_fn_name_at(p,j)==call_name { known=true }
+        }
+        if !known {
+          out("TK type error: call to unknown function",call_name)
+          errors=errors+1
+        }
+      }
+    }
     if kind==8 && !tc_has_ancestor(p,i,1) {
       out("TK type error: match outside function")
       errors=errors+1
@@ -72,9 +118,36 @@ fn tc_check(var p:Parser)->i32 {
   ret errors
 }
 
+fn tc_imported_names(path:str,src:str)->str {
+  var names:str="|"
+  var p:Parser=parse_program(src)
+  var dir:str=""
+  let slash:i32=str.find(path,"/")
+  if slash>=0 {
+    var last:i32=slash
+    for i in 0..len(path) { if path[i]==47 { last=i } }
+    dir=str.slice(path,0,last+1)
+  }
+  for i in 0..len(p.tokens) {
+    if scan_token_is(src,p.tokens[i],"use") && i+1<len(p.tokens) {
+      let tok:i32=p.tokens[i+1]
+      let rel:str=str.slice(src,scan_start(tok)+1,scan_start(tok)+scan_length(tok)-1)
+      let full:str=dir+rel
+      if fs.exists(full) {
+        var q:Parser=parse_program(fs.read(full))
+        for j in 0..len(q.ast) {
+          if tc_kind(q,j)==1 || tc_kind(q,j)==16 { names=names+tc_fn_name_at(q,j)+"|" }
+        }
+        names=names+tc_imported_names(full,fs.read(full))
+      }
+    }
+  }
+  ret names
+}
+
 fn tc_report(name:str,src:str)->i32 {
   var p:Parser=parse_program(src)
-  let errors:i32=tc_check(p)
+  let errors:i32=tc_check(p,tc_imported_names(name,src))
   out(name,"functions",p.nodes[1],"ast nodes",len(p.ast),"type errors",errors)
   ret errors
 }
@@ -87,6 +160,10 @@ fn main()->i32 {
   if tc_report("sample no main (expected error)",no_main)==0 { failures=failures+1 }
   let dup:str="fn main()->i32 { ret 0 } fn main()->i32 { ret 1 }"
   if tc_report("sample duplicate main (expected errors)",dup)==0 { failures=failures+1 }
+  let dup_var:str="fn main()->i32 { let x:i32=1; let x:i32=2; ret x }"
+  if tc_report("sample duplicate variable (expected error)",dup_var)==0 { failures=failures+1 }
+  let unknown_call:str="fn main()->i32 { ret missing_fn(1) }"
+  if tc_report("sample unknown call (expected error)",unknown_call)==0 { failures=failures+1 }
   if tc_report("compiler/parser.tk",fs.read("compiler/parser.tk"))!=0 { failures=failures+1 }
   if tc_report("compiler/file_scanner.tk",fs.read("compiler/file_scanner.tk"))!=0 { failures=failures+1 }
   if tc_report("compiler/type_checker.tk",fs.read("compiler/type_checker.tk"))!=0 { failures=failures+1 }
