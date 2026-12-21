@@ -1240,7 +1240,7 @@ fn native_codegen_target(src:str,target_val:i32)->array {
     if g.fix_label[i]==0-35 { target_val=win_input_pos }
     if g.fix_label[i]==0-36 { target_val=sys_exec_pos }
     if g.fix_label[i]==0-37 { target_val=chmod_pos }
-    if g.fix_label[i]<=0-20 && g.fix_label[i]>=0-29 { target_val=4096+len(g.code)+128+(0-20-g.fix_label[i])*8 }
+    if g.fix_label[i]<=0-20 && g.fix_label[i]>=0-29 { target_val=len(g.code)+128+(0-20-g.fix_label[i])*8 }
     var rel:i64=target_val-(at_pos+4)
     for k in 0..4 {
       var bval:i64=rel%256
