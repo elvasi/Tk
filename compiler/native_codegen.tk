@@ -289,6 +289,7 @@ fn ng_primary(var g:NGen)->NGen {
     if text=="str" && member=="slice" { g.expr_str=true; ret ng_jump(g,[232],0-12) }
     if text=="str" && member=="find" { g.expr_str=false; ret ng_jump(g,[232],0-11) }
     if text=="str" && member=="contains" { g.expr_str=false; ret ng_jump(g,[232],0-13) }
+    if text=="str" && member=="ends" { g.expr_str=false; ret ng_jump(g,[232],0-39) }
     if text=="str" && member=="starts" { g.expr_str=false;
       g=ng_jump(g,[232],0-11)
       ret ng_bytes(g,[72,131,248,0,15,148,192,72,15,182,192])
@@ -1096,6 +1097,8 @@ fn native_codegen_target(src:str,target_val:i32)->array {
   g=ng_emit_trap(g,"Tk runtime error: integer overflow")
   let unwrap_trap_pos:i32=len(g.code)
   g=ng_emit_trap(g,"Tk runtime error: unwrap on none/err")
+  let str_ends_pos:i32=len(g.code)
+  g=ng_bytes(g,[85,72,137,229,72,131,236,64,72,137,69,248,72,137,77,240,72,49,201,128,60,8,0,116,5,72,255,193,235,245,72,137,77,232,72,139,69,240,72,49,201,128,60,8,0,116,5,72,255,193,235,245,72,137,77,224,72,59,77,232,119,39,72,139,69,248,72,3,69,232,72,43,69,224,72,49,201,72,59,77,224,115,23,138,20,8,76,139,69,240,65,58,20,8,117,5,72,255,193,235,232,72,49,192,201,195,72,199,192,1,0,0,0,201,195])
   let data_start:i32=len(g.code)
   g=ng_bytes(g,g.data)
   let argc_pos:i32=len(g.code)
@@ -1238,6 +1241,7 @@ fn native_codegen_target(src:str,target_val:i32)->array {
     if g.fix_label[i]==0-33 { target_val=str_index_pos }
     if g.fix_label[i]==0-34 { target_val=ovf_trap_pos }
     if g.fix_label[i]==0-38 { target_val=unwrap_trap_pos }
+    if g.fix_label[i]==0-39 { target_val=str_ends_pos }
     if g.target_val==1 && g.fix_label[i]==0 { target_val=win_print_pos }
     if g.target_val==1 && g.fix_label[i]==0-2 { target_val=win_print_str_pos }
     if g.target_val==1 && g.fix_label[i]==0-4 { target_val=win_alloc_pos }
