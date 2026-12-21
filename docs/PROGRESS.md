@@ -1,4 +1,4 @@
-# Tk progress — v0.9.135
+# Tk progress — v0.9.136
 
 Legend: 🟢 full ready · 🟡 almost done · 🟠 skeleton / little progress ·
 🔴 still needs a lot of work · 🔵 bugs, errors, warnings
@@ -19,7 +19,7 @@ Legend: 🟢 full ready · 🟡 almost done · 🟠 skeleton / little progress �
 | Generics, opt/res | 🔴 | words exist, types don't |
 | Windows / Mac / phone | 🔴 | PE + Mach-O writers missing |
 | Benchmark proof | 🔴 | token claim unproven |
-| Packages, REPL, tools | 🔴 | not started |
+| Packages, REPL, tools | 🟠 | argv/env/input done; packages/REPL next |
 | Own OS (unnamed) | 🔴 | last stage, far |
 | Memory leaks | 🔵 | bootstrap + generated code |
 | push quadratic | 🟢 | capacity-aware arrays, doubling growth |
