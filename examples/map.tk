@@ -1,0 +1,30 @@
+stc Map { keys:array, vals:array }
+fn map_new()->Map { ret Map{keys:[], vals:[]} }
+fn map_set(var m:Map,key:str,value:i64)->Map {
+  for i in 0..len(m.keys) {
+    let existing:str=m.keys[i]
+    if existing==key { m.vals[i]=value; ret m }
+  }
+  m.keys=push(m.keys,key)
+  m.vals=push(m.vals,value)
+  ret m
+}
+fn map_get(var m:Map,key:str)->i64 {
+  for i in 0..len(m.keys) {
+    let existing:str=m.keys[i]
+    if existing==key { ret m.vals[i] }
+  }
+  ret 0-1
+}
+fn map_has(var m:Map,key:str)->bol { ret map_get(m,key)!=0-1 }
+fn main()->i32 {
+  var m:Map=map_new()
+  m=map_set(m,"elvasi",23)
+  m=map_set(m,"tk",161)
+  m=map_set(m,"elvasi",24)
+  out(map_get(m,"elvasi"))
+  out(map_get(m,"tk"))
+  out(map_has(m,"missing"))
+  out(len(m.keys))
+  ret 0
+}
