@@ -62,3 +62,11 @@ integration path, keyword classification, line/column diagnostics, capacity-awar
 array growth (current `push` copies), a Tk-written parser consuming the token
 array, and bootstrap-equivalence tests. The active compiler remains the C
 bootstrap and `tk build` still emits C and invokes `cc`.
+
+
+## v0.9.110 update — keyword/type classification
+
+The Tk-written file scanner now separates ordinary identifiers from 111 keyword
+spellings (registry plus compact/canonical forms) and 25 type names, using exact
+word matching in Tk. Its self-test covers compact spellings and prefix words
+such as `letter` / `fnord`, which remain identifiers.

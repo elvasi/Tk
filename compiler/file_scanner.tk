@@ -6,7 +6,7 @@
 // This is a self-hosting step, not a model: it reads real files with
 // fs.read, scans the bytes in Tk, and stores packed tokens in a Tk array.
 // Token kinds: 1=identifier, 2=number, 3=punctuation, 4=operator,
-// 5=string, 9=error. A packed token is kind + length*16 + start*16777216.
+// 5=string, 6=keyword, 7=type, 9=error. A packed token is kind + length*16 + start*16777216.
 
 fn scan_class(b:i32)->i32 {
   if b>=65 && b<=90 { ret 1 }
@@ -66,6 +66,31 @@ fn scan_kind(word:i64)->i32 { ret word%16 }
 fn scan_length(word:i64)->i32 { ret (word/16)%1048576 }
 fn scan_start(word:i64)->i32 { ret word/16777216 }
 
+
+fn scan_blob_has(blob:str,src:str,start:i32,tok_len:i32)->bol {
+  var i:i32=0
+  whl i<len(blob) {
+    if blob[i]==124 {
+      var j:i32=0
+      var same:bol=true
+      whl j<tok_len {
+        if i+1+j>=len(blob) || blob[i+1+j]!=src[start+j] { same=false; j=tok_len } els { j=j+1 }
+      }
+      if same && i+1+tok_len<len(blob) && blob[i+1+tok_len]==124 { ret true }
+    }
+    i=i+1
+  }
+  ret false
+}
+
+fn scan_word_kind(src:str,start:i32,tok_len:i32)->i32 {
+  let keywords:str="|fn|let|var|if|else|while|return|use|true|false|for|in|break|continue|match|case|default|when|loop|until|then|yield|defer|try|catch|finally|throw|panic|recover|outcome|option|some|none|success|err|struct|enum|union|type|trait|impl|where|self|Self|mut|const|static|ref|move|copy|shared|alloc|free|arena|stack|heap|unsafe|safe|volatile|atomic|thread|async|await|spawn|parallel|mutex|lock|unlock|channel|select|module|import|export|package|public|private|protected|internal|extern|link|abi|inline|noinline|comptime|compile|runtime|vector|simd|gpu|kernel|device|target|feature|debug|release|test|bench|reflect|macro|asm|els|whl|ret|brk|cnt|stc|enm|mtc|typ|step|as|"
+  let types:str="|str|string|bol|bool|i8|i16|i32|i64|i128|u8|u16|u32|u64|usize|f32|f64|chr|byt|v0d|void|opt|res|array|int|float|"
+  if scan_blob_has(types,src,start,tok_len) { ret 7 }
+  if scan_blob_has(keywords,src,start,tok_len) { ret 6 }
+  ret 1
+}
+
 fn scan_one(src:str,cursor:i32)->i64 {
   let start:i32=cursor
   let b:i32=src[start]
@@ -74,7 +99,7 @@ fn scan_one(src:str,cursor:i32)->i64 {
   if c==1 {
     i=i+1
     whl i<len(src) && (scan_class(src[i])==1 || scan_class(src[i])==2) { i=i+1 }
-    ret scan_pack(1,start,i-start)
+    ret scan_pack(scan_word_kind(src,start,i-start),start,i-start)
   }
   if c==2 {
     i=i+1
@@ -158,7 +183,8 @@ fn scan_report(name:str,src:str)->i32 {
   out("bytes",len(src),"lines",scan_count_lines(src),"tokens",len(tokens))
   out("identifiers",scan_count_kind(tokens,1),"numbers",scan_count_kind(tokens,2))
   out("punctuation",scan_count_kind(tokens,3),"operators",scan_count_kind(tokens,4))
-  out("strings",scan_count_kind(tokens,5),"errors",scan_count_kind(tokens,9))
+  out("strings",scan_count_kind(tokens,5),"keywords",scan_count_kind(tokens,6))
+  out("types",scan_count_kind(tokens,7),"errors",scan_count_kind(tokens,9))
   ret scan_count_kind(tokens,9)
 }
 
@@ -169,6 +195,14 @@ fn main()->i32 {
   if scan_count_kind(sample_tokens,9)!=0 { out("SCANNER SAMPLE ERROR FAIL"); failures=failures+1 }
   if scan_count_kind(sample_tokens,5)!=1 { out("SCANNER SAMPLE STRING FAIL"); failures=failures+1 }
   if scan_count_kind(sample_tokens,2)!=2 { out("SCANNER SAMPLE NUMBER FAIL"); failures=failures+1 }
+  if scan_count_kind(sample_tokens,6)!=3 { out("SCANNER SAMPLE KEYWORD FAIL"); failures=failures+1 }
+  if scan_count_kind(sample_tokens,7)!=2 { out("SCANNER SAMPLE TYPE FAIL"); failures=failures+1 }
+  let word_tokens=scan_text("fn whl ret brk cnt stc enm mtc typ els i32 bol v0d custom_name")
+  if scan_count_kind(word_tokens,6)!=10 { out("SCANNER KEYWORD SET FAIL"); failures=failures+1 }
+  if scan_count_kind(word_tokens,7)!=3 { out("SCANNER TYPE SET FAIL"); failures=failures+1 }
+  if scan_count_kind(word_tokens,1)!=1 { out("SCANNER IDENTIFIER SET FAIL"); failures=failures+1 }
+  let prefix_tokens=scan_text("letter fnord whilex i32x")
+  if scan_count_kind(prefix_tokens,1)!=4 { out("SCANNER PREFIX IDENTIFIER FAIL"); failures=failures+1 }
   if len(sample_tokens)<15 { out("SCANNER SAMPLE TOKEN COUNT FAIL"); failures=failures+1 }
 
   let bad_tokens=scan_text("let s=\"unterminated")
