@@ -58,7 +58,7 @@ fn main()->i32 {
   emit("self", "types", "Current receiver value", false)
   emit("Self", "types", "Current implementing type", false)
   emit("mut", "memory", "Mutable reference or binding modifier", false)
-  emit("const", "memory", "Compile-time immutable value", false)
+  emit("const", "memory", "Top-level constant", true)
   emit("static", "memory", "Static storage duration", false)
   emit("ref", "memory", "Borrowed reference", false)
   emit("move", "memory", "Transfer ownership", false)

@@ -318,6 +318,13 @@ fn parse_program(src:str)->Parser {
       p=p_node(p_advance(p),15)
       if p_kind(p)==5 { p=p_advance(p) } els { p=p_error(p,"expected module path string") }
       p=p_accept_char(p,59)
+    } els if p_is(p,"const") {
+      p=p_advance(p)
+      p=p_expect_name(p,"expected constant name")
+      if p_char(p)==58 { p=p_advance(p); p=p_expect_name(p,"expected constant type") }
+      p=p_expect_char(p,61,"expected = in constant")
+      p=p_expr(p)
+      p=p_accept_char(p,59)
     } els if p_is(p,"fn") {
       p=p_fn(p)
     } els if p_is(p,"stc") || p_is(p,"struct") {

@@ -45,7 +45,7 @@ static const TkKeyword tk_keywords[] = {
  {"self","types","Current receiver value",false},
  {"Self","types","Current implementing type",false},
  {"mut","memory","Mutable reference or binding modifier",false},
- {"const","memory","Compile-time immutable value",false},
+ {"const","memory","Top-level constant",true},
  {"static","memory","Static storage duration",false},
  {"ref","memory","Borrowed reference",false},
  {"move","memory","Transfer ownership",false},

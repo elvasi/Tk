@@ -1,5 +1,1 @@
-#tk 0.7
-fn main()->i32 {
-  let async:i32=1
-  return 0
-}
+fn main()->i32 { let fn:i32=1; ret fn }

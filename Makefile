@@ -47,6 +47,7 @@ test: $(TK)
 	./$(TK) run tests/for_loops.tk
 	./$(TK) run tests/module_main.tk
 	./$(TK) run tests/structs_enums_match.tk
+	./$(TK) run tests/everyday_tools.tk
 	./$(TK) run examples/structs_enums_match.tk
 	! ./$(TK) check tests/invalid_struct_field.tk
 	! ./$(TK) check tests/invalid_match_exhaustive.tk
@@ -319,6 +320,8 @@ test-native: $(TK)
 	./build/module_main.tke
 	./$(TK) build tests/structs_enums_match.tk -o build/structs_enums_match.tke
 	./build/structs_enums_match.tke
+	./$(TK) build tests/everyday_tools.tk -o build/everyday_tools.tke
+	./build/everyday_tools.tke
 	./$(TK) build examples/while.tk -o build/while.tke
 	./build/while.tke
 	./$(TK) build examples/calendar.tk -o build/calendar.tke

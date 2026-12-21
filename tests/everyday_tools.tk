@@ -1,0 +1,19 @@
+#tk 0.1
+#mode app
+const LIMIT:i32=42
+const GREETING:str="hello tk"
+stc Bag { items:array, name:str }
+fn move(x:i32)->i32 { ret x+LIMIT }
+fn main()->i32 {
+  var bag:Bag=Bag{items:[1,2,3], name:GREETING}
+  bag.items[1]=99
+  out(bag.items)
+  out(str.slice(GREETING,0,5))
+  out(str.contains(GREETING,"tk"))
+  out(str.starts(GREETING,"hello"))
+  out(str.ends(GREETING,"tk"))
+  out(str.find(GREETING,"tk"))
+  out(move(0))
+  out("Tk everyday tools: PASS")
+  ret 0
+}
