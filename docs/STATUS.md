@@ -1,6 +1,6 @@
 # Tk project status
 
-Current checkpoint: **v0.9.132**. Checkpoint history lives in
+Current checkpoint: **v0.9.133**. Checkpoint history lives in
 [HISTORY.md](HISTORY.md) and in git; this file only describes the present.
 
 ## Working today (verified on Linux, interpreter and native)
