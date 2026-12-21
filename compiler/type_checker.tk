@@ -14,6 +14,8 @@
 // - no duplicate function names
 // - no duplicate variables in one function
 // - calls resolve to a defined function or a builtin
+// - literal returns match the declared return type family
+// - literal initialisers match the declared variable type family
 
 use "parser.tk"
 
@@ -55,9 +57,46 @@ fn tc_is_builtin(name:str)->bol {
   ret name=="out" || name=="print" || name=="len" || name=="push" || name=="fs" || name=="str"
 }
 
+fn tc_family(type_name:str)->str {
+  if type_name=="i8" || type_name=="i16" || type_name=="i32" || type_name=="i64" || type_name=="u8" || type_name=="u16" || type_name=="u32" || type_name=="u64" || type_name=="int" || type_name=="byt" || type_name=="chr" { ret "int" }
+  if type_name=="f32" || type_name=="f64" || type_name=="float" { ret "float" }
+  if type_name=="bol" || type_name=="bool" { ret "bol" }
+  if type_name=="str" || type_name=="string" { ret "str" }
+  if type_name=="v0d" || type_name=="void" { ret "v0d" }
+  ret type_name
+}
+
+fn tc_literal_family(var p:Parser,at:i32)->str {
+  if at<0 || at>=len(p.tokens) { ret "" }
+  let kind:i32=scan_kind(p.tokens[at])
+  let text:str=tc_token_text(p,at)
+  if kind==5 { ret "str" }
+  if text=="true" || text=="false" { ret "bol" }
+  if kind==2 {
+    if str.contains(text,".") || str.contains(text,"e") { ret "float" }
+    ret "int"
+  }
+  ret ""
+}
+
+fn tc_fn_return_family(var p:Parser,node:i32)->str {
+  var at:i32=p.ast[node]/32
+  whl at<len(p.tokens) {
+    let text:str=tc_token_text(p,at)
+    if text=="->" { ret tc_family(tc_token_text(p,at+1)) }
+    if text=="{" || text==";" { ret "v0d" }
+    at=at+1
+  }
+  ret "v0d"
+}
+
 fn tc_check(var p:Parser,imported:str)->i32 {
   var errors:i32=p.errors
   var mains:i32=0
+  var defined:str="|"
+  for d in 0..len(p.ast) {
+    if tc_kind(p,d)==1 || tc_kind(p,d)==16 { defined=defined+tc_fn_name_at(p,d)+"|" }
+  }
   for i in 0..len(p.ast) {
     let kind:i32=tc_kind(p,i)
     if kind==1 {
@@ -93,12 +132,39 @@ fn tc_check(var p:Parser,imported:str)->i32 {
         let call_name:str=tc_token_text(p,p.ast[prev]/32-1)
         var known:bol=tc_is_builtin(call_name) || str.contains(imported,"|"+call_name+"|")
         if len(call_name)>0 && call_name[0]>=65 && call_name[0]<=90 { known=true }
-        for j in 0..len(p.ast) {
-          if (tc_kind(p,j)==1 || tc_kind(p,j)==16) && tc_fn_name_at(p,j)==call_name { known=true }
-        }
+        if str.contains(defined,"|"+call_name+"|") { known=true }
         if !known {
           out("TK type error: call to unknown function",call_name)
           errors=errors+1
+        }
+      }
+    }
+    if kind==9 {
+      let fn_node:i32=tc_ancestor_node(p,i,1)
+      if fn_node>=0 {
+        let want:str=tc_fn_return_family(p,fn_node)
+        let got:str=tc_literal_family(p,p.ast[i]/32)
+        if got!="" && want!="" && got!=want && !(want=="float" && got=="int") {
+          out("TK type error: return literal is",got,"but function returns",want)
+          errors=errors+1
+        }
+        if want=="v0d" && got!="" {
+          out("TK type error: void function returns a value")
+          errors=errors+1
+        }
+      }
+    }
+    if kind==4 {
+      let at:i32=p.ast[i]/32
+      if tc_token_text(p,at+1)==":" {
+        let var_want:str=tc_family(tc_token_text(p,at+2))
+        var init:i32=at+3
+        if tc_token_text(p,init)=="=" {
+          let var_got:str=tc_literal_family(p,init+1)
+          if var_got!="" && var_got!=var_want && !(var_want=="float" && var_got=="int") {
+            out("TK type error: variable literal is",var_got,"but declared",var_want)
+            errors=errors+1
+          }
         }
       }
     }
@@ -164,6 +230,10 @@ fn main()->i32 {
   if tc_report("sample duplicate variable (expected error)",dup_var)==0 { failures=failures+1 }
   let unknown_call:str="fn main()->i32 { ret missing_fn(1) }"
   if tc_report("sample unknown call (expected error)",unknown_call)==0 { failures=failures+1 }
+  let bad_ret:str="fn main()->i32 { ret \"no\" }"
+  if tc_report("sample bad return type (expected error)",bad_ret)==0 { failures=failures+1 }
+  let bad_var:str="fn main()->i32 { let x:bol=42; ret 0 }"
+  if tc_report("sample bad variable type (expected error)",bad_var)==0 { failures=failures+1 }
   if tc_report("compiler/parser.tk",fs.read("compiler/parser.tk"))!=0 { failures=failures+1 }
   if tc_report("compiler/file_scanner.tk",fs.read("compiler/file_scanner.tk"))!=0 { failures=failures+1 }
   if tc_report("compiler/type_checker.tk",fs.read("compiler/type_checker.tk"))!=0 { failures=failures+1 }
