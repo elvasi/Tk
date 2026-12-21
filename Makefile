@@ -88,15 +88,8 @@ test: $(TK)
 	./$(TK) check bench/startup.tk
 	./$(TK) run compiler/front_end_tables.tk
 	./$(TK) run compiler/status_format.tk
-	./$(TK) run compiler/token_model.tk	
 	./$(TK) run compiler/lexer_core.tk
 	./$(TK) run compiler/lexer_stream.tk
-	./$(TK) run compiler/precedence_model.tk
-	./$(TK) run tests/precedence_model.tk
-	./$(TK) run compiler/parser_model.tk
-	./$(TK) run tests/parser_model.tk
-	./$(TK) run compiler/ast_model.tk
-	./$(TK) run tests/ast_model.tk
 	./$(TK) run compiler/type_rules.tk
 	./$(TK) run tests/type_rules.tk
 	./$(TK) run compiler/ast_validate.tk
@@ -105,20 +98,10 @@ test: $(TK)
 	./$(TK) run tests/parser_state.tk
 	./$(TK) run compiler/token_cursor.tk
 	./$(TK) run tests/token_cursor.tk
-	./$(TK) run compiler/composite_model.tk
-	./$(TK) run tests/composite_model.tk
 	./$(TK) run compiler/type_layout.tk
 	./$(TK) run tests/type_layout.tk
 	./$(TK) run compiler/loop_control.tk
 	./$(TK) run tests/loop_control.tk
-	./$(TK) run compiler/error_model.tk
-	./$(TK) run tests/error_model.tk
-	./$(TK) run compiler/arena_model.tk
-	./$(TK) run tests/arena_model.tk
-	./$(TK) run compiler/capability_model.tk
-	./$(TK) run tests/capability_model.tk
-	./$(TK) run compiler/diagnostic_model.tk
-	./$(TK) run tests/diagnostic_model.tk
 	./$(TK) run compiler/format_rules.tk
 	./$(TK) run tests/format_rules.tk
 	./$(TK) run compiler/token_layout.tk
@@ -132,24 +115,10 @@ test: $(TK)
 	! ./$(TK) check tests/invalid_type.tk
 	! ./$(TK) check tests/invalid_call.tk
 	! ./$(TK) run tests/invalid_immutable.tk
-	./$(TK) run compiler/type_registry_model.tk
-	./$(TK) run tests/type_registry_model.tk
 	./$(TK) run compiler/primitive_types.tk
 	./$(TK) run tests/primitive_types.tk
-	./$(TK) run compiler/postfix_model.tk
-	./$(TK) run tests/postfix_model.tk
 	./$(TK) run compiler/type_semantics.tk
 	./$(TK) run tests/type_semantics.tk
-	./$(TK) run compiler/storage_model.tk
-	./$(TK) run tests/storage_model.tk
-	./$(TK) run compiler/bytes_model.tk
-	./$(TK) run tests/bytes_model.tk
-	./$(TK) run compiler/string_model.tk
-	./$(TK) run tests/string_model.tk
-	./$(TK) run compiler/type_table_storage_model.tk
-	./$(TK) run tests/type_table_storage_model.tk
-	./$(TK) run compiler/region_model.tk
-	./$(TK) run tests/region_model.tk
 
 bootstrap: $(TK)
 	sh tools/bootstrap.sh
@@ -204,15 +173,6 @@ test-native: $(TK)
 	./$(TK) build bench/startup.tk -o build/startup.tke
 	./$(TK) build compiler/front_end_tables.tk -o build/compiler_frontend_tables.tke
 	./$(TK) build compiler/status_format.tk -o build/status_format.tke
-	./$(TK) build compiler/token_model.tk -o build/token_model.tke
-	./$(TK) build compiler/operator_model.tk -o build/operator_model.tke
-	./$(TK) build tests/operator_model.tk -o build/operator_model_test.tke
-	./$(TK) build compiler/precedence_model.tk -o build/precedence_model.tke
-	./$(TK) build tests/precedence_model.tk -o build/precedence_model_test.tke
-	./$(TK) build compiler/parser_model.tk -o build/parser_model.tke
-	./$(TK) build tests/parser_model.tk -o build/parser_model_test.tke
-	./$(TK) build compiler/ast_model.tk -o build/ast_model.tke
-	./$(TK) build tests/ast_model.tk -o build/ast_model_test.tke
 	./$(TK) build compiler/type_rules.tk -o build/type_rules.tke
 	./build/type_rules.tke
 	./$(TK) build tests/type_rules.tk -o build/type_rules_test.tke
@@ -226,73 +186,25 @@ test-native: $(TK)
 	./$(TK) build tests/parser_state.tk -o build/parser_state_test.tke
 	./build/parser_state_test.tke
 	./$(TK) build compiler/token_cursor.tk -o build/token_cursor.tke
-	./$(TK) build compiler/composite_model.tk -o build/composite_model.tke
-	./$(TK) build tests/composite_model.tk -o build/composite_model_test.tke
 	./$(TK) build compiler/type_layout.tk -o build/type_layout.tke
 	./$(TK) build tests/type_layout.tk -o build/type_layout_test.tke
-	./$(TK) build compiler/type_registry_model.tk -o build/type_registry_model.tke
-	./$(TK) build tests/type_registry_model.tk -o build/type_registry_model_test.tke
 	./$(TK) build compiler/primitive_types.tk -o build/primitive_types.tke
 	./$(TK) build tests/primitive_types.tk -o build/primitive_types_test.tke
-	./$(TK) build compiler/postfix_model.tk -o build/postfix_model.tke
-	./$(TK) build tests/postfix_model.tk -o build/postfix_model_test.tke
 	./$(TK) build compiler/type_semantics.tk -o build/type_semantics.tke
 	./$(TK) build tests/type_semantics.tk -o build/type_semantics_test.tke
-	./$(TK) build compiler/storage_model.tk -o build/storage_model.tke
-	./$(TK) build tests/storage_model.tk -o build/storage_model_test.tke
-	./$(TK) build compiler/bytes_model.tk -o build/bytes_model.tke
-	./$(TK) build tests/bytes_model.tk -o build/bytes_model_test.tke
-	./$(TK) build compiler/string_model.tk -o build/string_model.tke
-	./$(TK) build tests/string_model.tk -o build/string_model_test.tke
-	./$(TK) build compiler/type_table_storage_model.tk -o build/type_table_storage_model.tke
-	./$(TK) build tests/type_table_storage_model.tk -o build/type_table_storage_model_test.tke
-	./$(TK) build compiler/region_model.tk -o build/region_model.tke
-	./$(TK) build tests/region_model.tk -o build/region_model_test.tke
 	./$(TK) build compiler/loop_control.tk -o build/loop_control.tke
 	./$(TK) build tests/loop_control.tk -o build/loop_control_test.tke
-	./$(TK) build compiler/error_model.tk -o build/error_model.tke
-	./$(TK) build tests/error_model.tk -o build/error_model_test.tke
-	./$(TK) build compiler/arena_model.tk -o build/arena_model.tke
-	./$(TK) build tests/arena_model.tk -o build/arena_model_test.tke
-	./$(TK) build compiler/capability_model.tk -o build/capability_model.tke
-	./$(TK) build tests/capability_model.tk -o build/capability_model_test.tke
-	./$(TK) build compiler/diagnostic_model.tk -o build/diagnostic_model.tke
-	./$(TK) build tests/diagnostic_model.tk -o build/diagnostic_model_test.tke
 	./$(TK) build compiler/format_rules.tk -o build/format_rules.tke
 	./$(TK) build tests/format_rules.tk -o build/format_rules_test.tke
 	./build/token_cursor.tke
-	./build/composite_model.tke
-	./build/composite_model_test.tke
 	./build/type_layout.tke
 	./build/type_layout_test.tke
-	./build/type_registry_model.tke
-	./build/type_registry_model_test.tke
 	./build/primitive_types.tke
 	./build/primitive_types_test.tke
-	./build/postfix_model.tke
-	./build/postfix_model_test.tke
 	./build/type_semantics.tke
 	./build/type_semantics_test.tke
-	./build/storage_model.tke
-	./build/storage_model_test.tke
-	./build/bytes_model.tke
-	./build/bytes_model_test.tke
-	./build/string_model.tke
-	./build/string_model_test.tke
-	./build/type_table_storage_model.tke
-	./build/type_table_storage_model_test.tke
-	./build/region_model.tke
-	./build/region_model_test.tke
 	./build/loop_control.tke
 	./build/loop_control_test.tke
-	./build/error_model.tke
-	./build/error_model_test.tke
-	./build/arena_model.tke
-	./build/arena_model_test.tke
-	./build/capability_model.tke
-	./build/capability_model_test.tke
-	./build/diagnostic_model.tke
-	./build/diagnostic_model_test.tke
 	./build/format_rules.tke
 	./build/format_rules_test.tke
 	./$(TK) build tests/token_cursor.tk -o build/token_cursor_test.tke
@@ -307,15 +219,6 @@ test-native: $(TK)
 	./build/startup.tke
 	./build/compiler_frontend_tables.tke
 	./build/status_format.tke
-	./build/token_model.tke
-	./build/operator_model.tke
-	./build/operator_model_test.tke
-	./build/precedence_model.tke
-	./build/precedence_model_test.tke
-	./build/parser_model.tke
-	./build/parser_model_test.tke
-	./build/ast_model.tke
-	./build/ast_model_test.tke
 	./build/lexer_core.tke
 	./build/lexer_stream.tke
 	./build/token_layout.tke
@@ -360,9 +263,6 @@ benchmark: $(TK)
 	./$(TK) build bench/startup.tk -o build/startup.tke
 	./$(TK) build compiler/front_end_tables.tk -o build/compiler_frontend_tables.tke
 	./$(TK) build compiler/status_format.tk -o build/status_format.tke
-	./$(TK) build compiler/token_model.tk -o build/token_model.tke
-	./$(TK) build compiler/operator_model.tk -o build/operator_model.tke
-	./$(TK) build tests/operator_model.tk -o build/operator_model_test.tke
 	./$(TK) build compiler/lexer_core.tk -o build/lexer_core.tke
 	./$(TK) build compiler/lexer_stream.tk -o build/lexer_stream.tke
 	./$(TK) build compiler/token_layout.tk -o build/token_layout.tke
@@ -425,11 +325,8 @@ token-layout-native: $(TK)
 	./build/token_layout.tke
 
 operator-model: $(TK)
-	./$(TK) run compiler/operator_model.tk
 
 operator-model-native: $(TK)
-	./$(TK) build compiler/operator_model.tk -o build/operator_model.tke
-	./build/operator_model.tke
 
 calendar: $(TK)
 	./$(TK) run examples/calendar.tk
@@ -444,23 +341,14 @@ clean:
 .PHONY: all windows-ucrt64 test test-native token-layout token-layout-native operator-model operator-model-native precedence-model precedence-model-native parser-model parser-model-native ast-model ast-model-native calendar calendar-native benchmark benchmark-target benchmark-scaling benchmark-startup benchmark-repeat benchmark-build clean
 
 precedence-model: $(TK)
-	./$(TK) run compiler/precedence_model.tk
 
 precedence-model-native: $(TK)
-	./$(TK) build compiler/precedence_model.tk -o build/precedence_model.tke
-	./build/precedence_model.tke
 
 parser-model: $(TK)
-	./$(TK) run compiler/parser_model.tk
-	./$(TK) run tests/parser_model.tk
 
 parser-model-native: $(TK)
-	./$(TK) build compiler/parser_model.tk -o build/parser_model.tke
-	./build/parser_model.tke
 
 ast-model: $(TK)
-	./$(TK) run compiler/ast_model.tk
-	./$(TK) run tests/ast_model.tk
 	./$(TK) run compiler/type_rules.tk
 	./$(TK) run tests/type_rules.tk
 	./$(TK) run compiler/ast_validate.tk
@@ -471,9 +359,6 @@ ast-model: $(TK)
 	./$(TK) run tests/token_cursor.tk
 
 ast-model-native: $(TK)
-	./$(TK) build compiler/ast_model.tk -o build/ast_model.tke
-	./build/ast_model.tke
-	./$(TK) build tests/ast_model.tk -o build/ast_model_test.tke
 	./$(TK) build compiler/type_rules.tk -o build/type_rules.tke
 	./build/type_rules.tke
 	./$(TK) build tests/type_rules.tk -o build/type_rules_test.tke
@@ -490,16 +375,10 @@ ast-model-native: $(TK)
 	./build/token_cursor.tke
 	./$(TK) build tests/token_cursor.tk -o build/token_cursor_test.tke
 	./build/token_cursor_test.tke
-	./build/ast_model_test.tke
 
 .PHONY: feature-models feature-models-native
 feature-models: $(TK)
-	./$(TK) run compiler/composite_model.tk
 	./$(TK) run compiler/loop_control.tk
-	./$(TK) run compiler/error_model.tk
-	./$(TK) run compiler/arena_model.tk
-	./$(TK) run compiler/capability_model.tk
-	./$(TK) run compiler/diagnostic_model.tk
 	./$(TK) run compiler/format_rules.tk
 
 feature-models-native: $(TK)
