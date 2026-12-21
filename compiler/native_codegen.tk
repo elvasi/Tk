@@ -557,7 +557,7 @@ fn ng_exit(var g:NGen)->NGen {
     ret ng_iat_call(g,2)
   }
   g=ng_bytes(g,[72,137,199])
-  g=ng_mov_imm(g,60)
+  if g.target_val==2 { g=ng_mov_imm(g,536870913) } els { g=ng_mov_imm(g,60) }
   ret ng_bytes(g,[15,5])
 }
 fn ng_stmt(var g:NGen)->NGen {
@@ -1002,13 +1002,29 @@ fn native_codegen_target(src:str,target_val:i32)->array {
     }
   }
   g=ng_mark(g,0)
-  g=ng_bytes(g,ng_print_routine())
+  var print_routine:array=ng_print_routine()
+  if g.target_val==2 {
+    for pi in 0..len(print_routine)-6 {
+      if print_routine[pi]==72 && print_routine[pi+1]==199 && print_routine[pi+2]==192 && print_routine[pi+3]==1 && print_routine[pi+4]==0 {
+        print_routine[pi+3]=4; print_routine[pi+6]=2
+      }
+    }
+  }
+  g=ng_bytes(g,print_routine)
   let print_str_pos:i32=len(g.code)
-  g=ng_bytes(g,[85,72,137,229,72,137,198,72,49,210,128,60,22,0,116,5,72,255,194,235,245,72,199,192,1,0,0,0,72,199,199,1,0,0,0,15,5,72,199,192,10,0,0,0,80,72,137,230,72,199,194,1,0,0,0,72,199,192,1,0,0,0,72,199,199,1,0,0,0,15,5,88,201,195])
+  if g.target_val==2 {
+    g=ng_bytes(g,[85,72,137,229,72,137,198,72,49,210,128,60,22,0,116,5,72,255,194,235,245,72,199,192,4,0,0,2,72,199,199,1,0,0,0,15,5,72,199,192,10,0,0,0,80,72,137,230,72,199,194,1,0,0,0,72,199,192,4,0,0,2,72,199,199,1,0,0,0,15,5,88,201,195])
+  } els {
+    g=ng_bytes(g,[85,72,137,229,72,137,198,72,49,210,128,60,22,0,116,5,72,255,194,235,245,72,199,192,1,0,0,0,72,199,199,1,0,0,0,15,5,72,199,192,10,0,0,0,80,72,137,230,72,199,194,1,0,0,0,72,199,192,1,0,0,0,72,199,199,1,0,0,0,15,5,88,201,195])
+  }
   let strlen_pos:i32=len(g.code)
   g=ng_bytes(g,[72,137,193,72,49,192,128,60,1,0,116,5,72,255,192,235,245,195])
   let alloc_pos:i32=len(g.code)
-  g=ng_bytes(g,[85,72,137,229,72,137,198,72,49,255,72,199,194,3,0,0,0,73,199,194,34,0,0,0,73,199,192,255,255,255,255,77,49,201,72,199,192,9,0,0,0,15,5,201,195])
+  if g.target_val==2 {
+    g=ng_bytes(g,[85,72,137,229,72,137,198,72,49,255,72,199,194,3,0,0,0,73,199,194,2,16,0,0,73,199,192,255,255,255,255,77,49,201,72,199,192,197,0,0,2,15,5,201,195])
+  } els {
+    g=ng_bytes(g,[85,72,137,229,72,137,198,72,49,255,72,199,194,3,0,0,0,73,199,194,34,0,0,0,73,199,192,255,255,255,255,77,49,201,72,199,192,9,0,0,0,15,5,201,195])
+  }
   let push_pos:i32=len(g.code)
   g=ng_bytes(g,[85, 72, 137, 229, 72, 139, 16, 72, 59, 80, 8, 124, 75, 80, 81, 72, 139, 64, 8, 72, 209, 224, 72, 131, 248, 8, 125, 7, 72, 199, 192, 8, 0, 0, 0, 80, 72, 141, 4, 197, 16, 0, 0, 0, 232, 162, 255, 255, 255, 89, 90, 94, 72, 139, 62, 72, 137, 56, 72, 137, 72, 8, 72, 49, 201, 72, 59, 14, 125, 15, 72, 139, 124, 206, 16, 72, 137, 124, 200, 16, 72, 255, 193, 235, 236, 72, 137, 209, 72, 139, 16, 72, 137, 76, 208, 16, 72, 255, 0, 201, 195])
   let fs_write_pos:i32=len(g.code)
@@ -1280,6 +1296,10 @@ fn ng_load_module(path:str,seen:str,is_root:bol)->str {
 }
 fn native_codegen(src:str)->array { ret native_codegen_target(src,0) }
 fn native_codegen_win(src:str)->array { ret native_codegen_target(src,1) }
+fn native_codegen_mac(src:str)->array { ret native_codegen_target(src,2) }
+fn native_codegen_file_mac(path:str)->array {
+  ret native_codegen_mac(ng_load_module(path,"|",true))
+}
 fn native_codegen_file_win(path:str)->array {
   ret native_codegen_win(ng_load_module(path,"|",true))
 }

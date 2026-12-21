@@ -7,6 +7,7 @@
 use "native_codegen.tk"
 use "type_checker.tk"
 use "pe_writer.tk"
+use "macho_writer.tk"
 fn main()->i32 {
   if argc()<2 {
     out("usage: tk_driver build|run|check|tokens|ast input.tk [output] | --version")
@@ -74,14 +75,16 @@ fn main()->i32 {
     if argc()>2 { output=argv(2) }
   }
   var windows:bol=false
+  var mac:bol=false
   if len(output)>=4 && str.slice(output,len(output)-4,len(output))==".exe" { windows=true }
+  if len(output)>=4 && str.slice(output,len(output)-4,len(output))==".mac" { mac=true }
   var code:array=[]
-  if windows { code=native_codegen_file_win(input) } els { code=native_codegen_file(input) }
+  if windows { code=native_codegen_file_win(input) } els if mac { code=native_codegen_file_mac(input) } els { code=native_codegen_file(input) }
   if len(code)==0 {
     out("Tk driver: compile failed")
     ret 1
   }
-  if windows { fs.write_bytes(output,pe_executable(code)) } els { fs.write_bytes(output,elf_executable(code)); fs.make_executable(output) }
+  if windows { fs.write_bytes(output,pe_executable(code)) } els if mac { fs.write_bytes(output,macho_executable(code)); fs.make_executable(output) } els { fs.write_bytes(output,elf_executable(code)); fs.make_executable(output) }
   out("Tk driver: wrote "+output)
   out(len(code))
   ret 0

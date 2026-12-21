@@ -1,0 +1,98 @@
+#tk 0.1
+#mode app
+
+// Tk-written Mach-O 64 writer (x86_64). No assembler, no linker, no C.
+// One __TEXT segment R+W+X, LC_UNIXTHREAD entry. macOS syscall
+// numbers: write 0x2000004, exit 0x2000001.
+
+stc MachoBytes { buf:array }
+fn mo_put8(var b:MachoBytes,v:i64)->MachoBytes {
+  var bval:i64=v%256
+  if bval<0 { bval=bval+256 }
+  b.buf=push(b.buf,bval)
+  ret b
+}
+fn mo_put16(var b:MachoBytes,v:i64)->MachoBytes { b=mo_put8(b,v); ret mo_put8(b,v/256) }
+fn mo_put32(var b:MachoBytes,var v:i64)->MachoBytes {
+  for i in 0..4 {
+    var bval:i64=v%256
+    if bval<0 { bval=bval+256 }
+    b=mo_put8(b,bval)
+    v=(v-bval)/256
+  }
+  ret b
+}
+fn mo_put64(var b:MachoBytes,var v:i64)->MachoBytes {
+  for i in 0..8 { b=mo_put8(b,v); v=v/256 }
+  ret b
+}
+fn mo_put_bytes(var b:MachoBytes,src:array)->MachoBytes {
+  for i in 0..len(src) { b=mo_put8(b,src[i]) }
+  ret b
+}
+fn mo_align(v:i64,a:i64)->i64 { ret (v+a-1)/a*a }
+
+fn macho_executable(code:array)->array {
+  let hdr:i64=288
+  let total:i64=hdr+len(code)
+  let page:i64=mo_align(total,4096)
+  var b:MachoBytes=MachoBytes{buf:[]}
+  // mach_header_64: magic, cputype x86_64, subtype, MH_EXECUTE, ncmds, sizeofcmds, flags, reserved
+  b=mo_put32(b,4277009103)
+  b=mo_put32(b,16777223)
+  b=mo_put32(b,3)
+  b=mo_put32(b,2)
+  b=mo_put32(b,2)
+  b=mo_put32(b,256)
+  b=mo_put32(b,0)
+  b=mo_put32(b,0)
+  // LC_SEGMENT_64 __TEXT
+  b=mo_put32(b,25)
+  b=mo_put32(b,72)
+  let segname:str="__TEXT"
+  for i in 0..len(segname) { b=mo_put8(b,segname[i]) }
+  for i in 0..10 { b=mo_put8(b,0) }
+  b=mo_put64(b,4294967296)
+  b=mo_put64(b,page)
+  b=mo_put64(b,0)
+  b=mo_put64(b,page)
+  b=mo_put32(b,7)
+  b=mo_put32(b,7)
+  b=mo_put32(b,0)
+  b=mo_put32(b,0)
+  // LC_UNIXTHREAD, x86_THREAD_STATE64 (flavor 4, count 42)
+  b=mo_put32(b,5)
+  b=mo_put32(b,184)
+  b=mo_put32(b,4)
+  b=mo_put32(b,42)
+  // thread state: rax..r15, rip at index 16, rflags, cs, fs, gs
+  for i in 0..16 { b=mo_put64(b,0) }
+  b=mo_put64(b,4294967296+hdr)
+  for i in 0..4 { b=mo_put64(b,0) }
+  b=mo_put_bytes(b,code)
+  whl len(b.buf)<page { b.buf=push(b.buf,0) }
+  ret b.buf
+}
+
+fn macho_hello_code()->array {
+  // write(1,msg,10); exit(0); msg
+  var code:array=[72,199,192,1,0,0,0, 72,141,53,17,0,0,0, 72,199,194,10,0,0,0,
+    72,199,192,4,0,0,2, 15,5,
+    72,49,255, 72,199,192,1,0,0,2, 15,5]
+  let msg:str="Tk Mach-O\n"
+  for i in 0..len(msg) { code=push(code,msg[i]) }
+  ret code
+}
+
+fn main()->i32 {
+  let mo:array=macho_executable(macho_hello_code())
+  if !fs.write_bytes("build/tk_macho_test",mo) { out("Tk Mach-O writer: FAIL"); ret 1 }
+  let back:array=fs.read_bytes("build/tk_macho_test")
+  if len(back)!=len(mo) || back[0]!=207 || back[1]!=250 || back[2]!=237 || back[3]!=254 {
+    out("Tk Mach-O writer: FAIL verify")
+    ret 1
+  }
+  out("macho bytes",len(mo))
+  out("Tk Mach-O writer: PASS")
+  ret 0
+}
