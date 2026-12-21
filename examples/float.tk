@@ -1,0 +1,14 @@
+// Floats stage 1: fixed-point thousandths until native f64 lands.
+// 1500 means 1.500, 2250 means 2.250.
+fn f_add(a:i64,b:i64)->i64 { ret a+b }
+fn f_mul(a:i64,b:i64)->i64 { ret a*b/1000 }
+fn f_div(a:i64,b:i64)->i64 { ret a*1000/b }
+fn f_show(a:i64)->i64 { out(a/1000); out(a%1000); ret a }
+fn main()->i32 {
+  let x:i64=1500
+  let y:i64=2250
+  f_show(f_add(x,y))
+  f_show(f_mul(x,y))
+  f_show(f_div(y,x))
+  ret 0
+}
