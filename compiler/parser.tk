@@ -10,12 +10,12 @@
 
 use "file_scanner.tk"
 
-stc Parser { src:str, tokens:array, pos:i32, nodes:array, errors:i32 }
+stc Parser { src:str, tokens:array, pos:i32, nodes:array, ast:array, errors:i32 }
 
 fn p_new(src:str)->Parser {
   var nodes=[]
   for i in 0..16 { nodes=push(nodes,0) }
-  ret Parser{src:src, tokens:scan_text(src), pos:0, nodes:nodes, errors:0}
+  ret Parser{src:src, tokens:scan_text(src), pos:0, nodes:nodes, ast:[], errors:0}
 }
 fn p_at_end(var p:Parser)->bol { ret p.pos>=len(p.tokens) }
 fn p_kind(var p:Parser)->i32 {
@@ -43,6 +43,7 @@ fn p_node(var p:Parser,kind:i32)->Parser {
   var nodes=p.nodes
   nodes[kind]=nodes[kind]+1
   p.nodes=nodes
+  p.ast=push(p.ast,kind+p.pos*16)
   ret p
 }
 fn p_error(var p:Parser,msg:str)->Parser {
@@ -345,6 +346,7 @@ fn parse_report(name:str,src:str)->i32 {
   out("functions",p.nodes[1],"structs",p.nodes[2],"enums",p.nodes[3],"uses",p.nodes[15])
   out("vars",p.nodes[4],"ifs",p.nodes[5],"whiles",p.nodes[6],"fors",p.nodes[7],"matches",p.nodes[8])
   out("returns",p.nodes[9],"calls",p.nodes[10],"binary",p.nodes[11],"blocks",p.nodes[14])
+  out("ast nodes retained",len(p.ast))
   ret p.errors
 }
 
@@ -353,6 +355,10 @@ fn main()->i32 {
   let sample:Parser=parse_program("fn main()->i32 { let x:i32=1+2; if x>2 { ret x } els { ret 0 } }")
   if sample.errors!=0 { out("PARSER SAMPLE FAIL"); failures=failures+1 }
   if sample.nodes[1]!=1 || sample.nodes[4]!=1 || sample.nodes[5]!=1 { out("PARSER SAMPLE NODES FAIL"); failures=failures+1 }
+  var ast_total=0
+  for i in 1..16 { ast_total=ast_total+sample.nodes[i] }
+  if len(sample.ast)!=ast_total { out("PARSER AST RETAIN FAIL",len(sample.ast),ast_total); failures=failures+1 }
+  if len(sample.ast)==0 || sample.ast[0]%16!=1 { out("PARSER AST FIRST NODE FAIL"); failures=failures+1 }
   let bad:Parser=parse_program("fn main()->i32 { let x= }")
   if bad.errors==0 { out("PARSER BAD ACCEPTED FAIL"); failures=failures+1 }
   let own:str=fs.read("compiler/parser.tk")
