@@ -743,3 +743,4 @@ published release binary.
   fs/str builtins. C reference interpreter remains for those.
 - Bootstrap byte-identical, suites pass.
 - v0.9.153 deep audit fixes
+- v0.9.154 PE SizeOfImage fix (Windows loader rejected large exe)
