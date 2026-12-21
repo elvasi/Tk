@@ -1,0 +1,345 @@
+#tk 0.1
+#mode app
+
+// Tk source -> machine-code bytes -> ELF executable, all in Tk.
+// No C, no assembler, no linker. Subset matches compiler/codegen.tk:
+// integer/boolean values, variables, assignment, if/els, whl, for
+// ranges, brk/cnt, ret, out(integer).
+
+use "elf_writer.tk"
+use "file_scanner.tk"
+
+stc NGen { src:str, tokens:array, pos:i32, names:str, code:array, label:i32, err:i32, break_labels:array, cont_labels:array, label_pos:array, fix_pos:array, fix_label:array }
+
+fn ng_text(var g:NGen)->str {
+  if g.pos>=len(g.tokens) { ret "" }
+  let tok:i32=g.tokens[g.pos]
+  ret str.slice(g.src,scan_start(tok),scan_start(tok)+scan_length(tok))
+}
+fn ng_is(var g:NGen,word:str)->bol { ret ng_text(g)==word }
+fn ng_adv(var g:NGen)->NGen { g.pos=g.pos+1; ret g }
+fn ng_accept(var g:NGen,word:str)->NGen {
+  if ng_is(g,word) { ret ng_adv(g) }
+  ret g
+}
+fn ng_byte(var g:NGen,v:i64)->NGen { g.code=push(g.code,v%256); ret g }
+fn ng_bytes(var g:NGen,src:array)->NGen {
+  for i in 0..len(src) { g=ng_byte(g,src[i]) }
+  ret g
+}
+fn ng_imm32(var g:NGen,var v:i64)->NGen {
+  for i in 0..4 { g=ng_byte(g,v); v=v/256 }
+  ret g
+}
+fn ng_slot(var g:NGen,name:str)->i32 {
+  let at:i32=str.find(g.names,"|"+name+"|")
+  if at<0 { ret 0-1 }
+  var idx:i32=0
+  for i in 0..at { if g.names[i]==124 { idx=idx+1 } }
+  ret idx
+}
+fn ng_declare(var g:NGen,name:str)->NGen {
+  if ng_slot(g,name)<0 { g.names=g.names+name+"|" }
+  ret g
+}
+fn ng_new_label(var g:NGen)->NGen {
+  g.label=g.label+1
+  g.label_pos=push(g.label_pos,0-1)
+  ret g
+}
+fn ng_mark(var g:NGen,label:i32)->NGen {
+  g.label_pos[label]=len(g.code)
+  ret g
+}
+fn ng_jump(var g:NGen,opcode:array,label:i32)->NGen {
+  g=ng_bytes(g,opcode)
+  g.fix_pos=push(g.fix_pos,len(g.code))
+  g.fix_label=push(g.fix_label,label)
+  ret ng_imm32(g,0)
+}
+fn ng_load(var g:NGen,slot:i32)->NGen {
+  g=ng_bytes(g,[72,139,69])
+  ret ng_byte(g,256-(slot+1)*8)
+}
+fn ng_store(var g:NGen,slot:i32)->NGen {
+  g=ng_bytes(g,[72,137,69])
+  ret ng_byte(g,256-(slot+1)*8)
+}
+fn ng_mov_imm(var g:NGen,v:i64)->NGen {
+  g=ng_bytes(g,[72,199,192])
+  ret ng_imm32(g,v)
+}
+fn ng_parse_int(text:str)->i64 {
+  var v:i64=0
+  for i in 0..len(text) { v=v*10+(text[i]-48) }
+  ret v
+}
+
+fn ng_expr(var g:NGen)->NGen;
+fn ng_block(var g:NGen)->NGen;
+fn ng_stmt(var g:NGen)->NGen;
+
+fn ng_primary(var g:NGen)->NGen {
+  let text:str=ng_text(g)
+  if text=="(" {
+    g=ng_adv(g); g=ng_expr(g); ret ng_accept(g,")")
+  }
+  if text=="-" {
+    g=ng_adv(g); g=ng_primary(g); ret ng_bytes(g,[72,247,216])
+  }
+  if text=="!" {
+    g=ng_adv(g); g=ng_primary(g)
+    g=ng_bytes(g,[72,131,248,0,15,148,192,72,15,182,192])
+    ret g
+  }
+  if text=="true" { g=ng_adv(g); ret ng_mov_imm(g,1) }
+  if text=="false" { g=ng_adv(g); ret ng_mov_imm(g,0) }
+  let kind:i32=scan_kind(g.tokens[g.pos])
+  g=ng_adv(g)
+  if kind==2 { ret ng_mov_imm(g,ng_parse_int(text)) }
+  let slot:i32=ng_slot(g,text)
+  if slot<0 {
+    out("TK native codegen error: unknown variable",text)
+    g.err=g.err+1
+    ret ng_mov_imm(g,0)
+  }
+  ret ng_load(g,slot)
+}
+fn ng_binary_tail(var g:NGen,op:str)->NGen {
+  g=ng_bytes(g,[72,137,193,88])
+  if op=="*" { ret ng_bytes(g,[72,15,175,193]) }
+  if op=="/" { ret ng_bytes(g,[72,153,72,247,249]) }
+  if op=="%" { g=ng_bytes(g,[72,153,72,247,249]); ret ng_bytes(g,[72,137,208]) }
+  if op=="+" { ret ng_bytes(g,[72,1,200]) }
+  if op=="-" { ret ng_bytes(g,[72,41,200]) }
+  if op=="&&" { g=ng_bytes(g,[72,33,200]) }
+  if op=="||" { g=ng_bytes(g,[72,9,200]) }
+  if op=="&&" || op=="||" {
+    ret ng_bytes(g,[72,131,248,0,15,149,192,72,15,182,192])
+  }
+  g=ng_bytes(g,[72,57,200,15])
+  if op=="==" { g=ng_byte(g,148) }
+  if op=="!=" { g=ng_byte(g,149) }
+  if op=="<" { g=ng_byte(g,156) }
+  if op==">" { g=ng_byte(g,159) }
+  if op=="<=" { g=ng_byte(g,158) }
+  if op==">=" { g=ng_byte(g,157) }
+  g=ng_byte(g,192)
+  ret ng_bytes(g,[72,15,182,192])
+}
+fn ng_mul(var g:NGen)->NGen {
+  g=ng_primary(g)
+  whl ng_is(g,"*") || ng_is(g,"/") || ng_is(g,"%") {
+    let op:str=ng_text(g); g=ng_adv(g); g=ng_byte(g,80)
+    g=ng_primary(g); g=ng_binary_tail(g,op)
+  }
+  ret g
+}
+fn ng_add(var g:NGen)->NGen {
+  g=ng_mul(g)
+  whl ng_is(g,"+") || ng_is(g,"-") {
+    let op:str=ng_text(g); g=ng_adv(g); g=ng_byte(g,80)
+    g=ng_mul(g); g=ng_binary_tail(g,op)
+  }
+  ret g
+}
+fn ng_cmp(var g:NGen)->NGen {
+  g=ng_add(g)
+  whl ng_is(g,"==") || ng_is(g,"!=") || ng_is(g,"<") || ng_is(g,">") || ng_is(g,"<=") || ng_is(g,">=") {
+    let op:str=ng_text(g); g=ng_adv(g); g=ng_byte(g,80)
+    g=ng_add(g); g=ng_binary_tail(g,op)
+  }
+  ret g
+}
+fn ng_expr(var g:NGen)->NGen {
+  g=ng_cmp(g)
+  whl ng_is(g,"&&") || ng_is(g,"||") {
+    let op:str=ng_text(g); g=ng_adv(g); g=ng_byte(g,80)
+    g=ng_cmp(g); g=ng_binary_tail(g,op)
+  }
+  ret g
+}
+fn ng_block(var g:NGen)->NGen {
+  g=ng_accept(g,"{")
+  whl !ng_is(g,"}") && g.pos<len(g.tokens) && g.err==0 {
+    g=ng_stmt(g); g=ng_accept(g,";")
+  }
+  ret ng_accept(g,"}")
+}
+fn ng_exit(var g:NGen)->NGen {
+  g=ng_bytes(g,[72,137,199])
+  g=ng_mov_imm(g,60)
+  ret ng_bytes(g,[15,5])
+}
+fn ng_stmt(var g:NGen)->NGen {
+  let text:str=ng_text(g)
+  if text=="let" || text=="var" {
+    g=ng_adv(g)
+    let name:str=ng_text(g); g=ng_adv(g)
+    if ng_is(g,":") { g=ng_adv(g); g=ng_adv(g) }
+    g=ng_accept(g,"=")
+    g=ng_declare(g,name)
+    g=ng_expr(g)
+    ret ng_store(g,ng_slot(g,name))
+  }
+  if text=="ret" || text=="return" {
+    g=ng_adv(g)
+    if ng_is(g,"}") || ng_is(g,";") { g=ng_mov_imm(g,0) } els { g=ng_expr(g) }
+    ret ng_exit(g)
+  }
+  if text=="brk" || text=="break" {
+    g=ng_adv(g)
+    ret ng_jump(g,[233],g.break_labels[len(g.break_labels)-1])
+  }
+  if text=="cnt" || text=="continue" {
+    g=ng_adv(g)
+    ret ng_jump(g,[233],g.cont_labels[len(g.cont_labels)-1])
+  }
+  if text=="out" || text=="print" {
+    g=ng_adv(g); g=ng_accept(g,"("); g=ng_expr(g); g=ng_accept(g,")")
+    ret ng_jump(g,[232],0)
+  }
+  if text=="if" {
+    g=ng_adv(g); g=ng_expr(g)
+    g=ng_new_label(g); let else_label:i32=g.label
+    g=ng_new_label(g); let end_label:i32=g.label
+    g=ng_bytes(g,[72,131,248,0])
+    g=ng_jump(g,[15,132],else_label)
+    g=ng_block(g)
+    g=ng_jump(g,[233],end_label)
+    g=ng_mark(g,else_label)
+    if ng_is(g,"els") || ng_is(g,"else") {
+      g=ng_adv(g)
+      if ng_is(g,"if") { g=ng_stmt(g) } els { g=ng_block(g) }
+    }
+    ret ng_mark(g,end_label)
+  }
+  if text=="whl" || text=="while" {
+    g=ng_adv(g)
+    g=ng_new_label(g); let start_label:i32=g.label
+    g=ng_new_label(g); let end_label:i32=g.label
+    let cond_pos:i32=g.pos
+    var depth:i32=0
+    whl g.pos<len(g.tokens) && !(depth==0 && ng_is(g,"{")) {
+      if ng_is(g,"(") { depth=depth+1 }
+      if ng_is(g,")") { depth=depth-1 }
+      g=ng_adv(g)
+    }
+    let body_pos:i32=g.pos
+    g.pos=cond_pos
+    g=ng_mark(g,start_label)
+    g=ng_expr(g)
+    g=ng_bytes(g,[72,131,248,0])
+    g=ng_jump(g,[15,132],end_label)
+    g.pos=body_pos
+    g.break_labels=push(g.break_labels,end_label)
+    g.cont_labels=push(g.cont_labels,start_label)
+    g=ng_block(g)
+    g=ng_jump(g,[233],start_label)
+    ret ng_mark(g,end_label)
+  }
+  if text=="for" {
+    g=ng_adv(g)
+    let name:str=ng_text(g); g=ng_adv(g); g=ng_accept(g,"in")
+    g=ng_declare(g,name)
+    let slot:i32=ng_slot(g,name)
+    g=ng_expr(g); g=ng_store(g,slot)
+    var inclusive:bol=false
+    if ng_is(g,"..=") { inclusive=true }
+    g=ng_adv(g)
+    g=ng_new_label(g); let start_label:i32=g.label
+    g=ng_declare(g,"__limit"+cg_label_text(start_label))
+    let limit_slot:i32=ng_slot(g,"__limit"+cg_label_text(start_label))
+    g=ng_expr(g); g=ng_store(g,limit_slot)
+    var step:i64=1
+    if ng_is(g,"step") {
+      g=ng_adv(g)
+      if ng_is(g,"-") { step=0-1; g=ng_adv(g); g=ng_adv(g) } els { g=ng_adv(g) }
+    }
+    g=ng_new_label(g); let cont_label:i32=g.label
+    g=ng_new_label(g); let end_label:i32=g.label
+    g=ng_mark(g,start_label)
+    g=ng_load(g,slot)
+    g=ng_bytes(g,[72,59,69]); g=ng_byte(g,256-(limit_slot+1)*8)
+    if step>0 && inclusive { g=ng_jump(g,[15,143],end_label) }
+    if step>0 && !inclusive { g=ng_jump(g,[15,141],end_label) }
+    if step<0 && inclusive { g=ng_jump(g,[15,140],end_label) }
+    if step<0 && !inclusive { g=ng_jump(g,[15,142],end_label) }
+    g.break_labels=push(g.break_labels,end_label)
+    g.cont_labels=push(g.cont_labels,cont_label)
+    g=ng_block(g)
+    g=ng_mark(g,cont_label)
+    g=ng_load(g,slot)
+    g=ng_bytes(g,[72,131,192]); g=ng_byte(g,step)
+    g=ng_store(g,slot)
+    g=ng_jump(g,[233],start_label)
+    ret ng_mark(g,end_label)
+  }
+  let name:str=text
+  g=ng_adv(g)
+  if ng_is(g,"=") {
+    g=ng_adv(g); g=ng_expr(g)
+    ret ng_store(g,ng_slot(g,name))
+  }
+  g.pos=g.pos-1
+  ret ng_expr(g)
+}
+fn cg_label_text(var n:i64)->str {
+  if n==0 { ret "0" }
+  var digits:str=""
+  whl n>0 {
+    let d:i64=n%10
+    digits=str.slice("0123456789",d,d+1)+digits
+    n=n/10
+  }
+  ret digits
+}
+fn ng_print_routine()->array {
+  ret [85,72,137,229,72,131,236,64,72,137,193,72,141,117,255,198,6,10,73,199,193,1,0,0,0,73,199,194,0,0,0,0,72,131,249,0,125,10,73,199,194,1,0,0,0,72,247,217,72,131,249,0,117,11,72,255,206,198,6,48,73,255,193,235,53,72,131,249,0,116,32,72,137,200,72,153,73,199,192,10,0,0,0,73,247,248,72,137,193,72,131,194,48,72,255,206,136,22,73,255,193,235,218,73,131,250,0,116,9,72,255,206,198,6,45,73,255,193,76,137,202,72,199,192,1,0,0,0,72,199,199,1,0,0,0,15,5,201,195]
+}
+
+fn native_codegen(src:str)->array {
+  var g:NGen=NGen{src:src, tokens:scan_text(src), pos:0, names:"|", code:[], label:0, err:0, break_labels:[], cont_labels:[], label_pos:[0-1], fix_pos:[], fix_label:[]}
+  var at:i32=0
+  var found:i32=0-1
+  whl at+1<len(g.tokens) && found<0 {
+    let tok:i32=g.tokens[at]
+    let word:str=str.slice(src,scan_start(tok),scan_start(tok)+scan_length(tok))
+    let tok2:i32=g.tokens[at+1]
+    let word2:str=str.slice(src,scan_start(tok2),scan_start(tok2)+scan_length(tok2))
+    if word=="fn" && word2=="main" { found=at }
+    at=at+1
+  }
+  if found<0 { out("TK native codegen error: no fn main"); ret [] }
+  g.pos=found+2
+  whl g.pos<len(g.tokens) && !ng_is(g,"{") { g=ng_adv(g) }
+  g=ng_bytes(g,[85,72,137,229,72,129,236,0,2,0,0])
+  g=ng_block(g)
+  g=ng_mov_imm(g,0)
+  g=ng_exit(g)
+  g=ng_mark(g,0)
+  g=ng_bytes(g,ng_print_routine())
+  if g.err>0 { ret [] }
+  for i in 0..len(g.fix_pos) {
+    let at_pos:i64=g.fix_pos[i]
+    let target:i64=g.label_pos[g.fix_label[i]]
+    var rel:i64=target-(at_pos+4)
+    if rel<0 { rel=rel+4294967296 }
+    for k in 0..4 {
+      g.code[at_pos+k]=rel%256
+      rel=rel/256
+    }
+  }
+  ret g.code
+}
+
+fn main()->i32 {
+  let sample:str="fn main()->i32 { var total:i64=0; for i in 0..10 { total=total+i } out(total); if total==45 { out(1) } els { out(0) } ret 0 }"
+  let code:array=native_codegen(sample)
+  if len(code)==0 { out("Tk native codegen: FAIL"); ret 1 }
+  let elf:array=elf_executable(code)
+  if !fs.write_bytes("build/tk_native_test",elf) { out("Tk native codegen: FAIL write"); ret 1 }
+  out("native code bytes",len(code),"elf bytes",len(elf))
+  out("Tk native codegen: PASS")
+  ret 0
+}
