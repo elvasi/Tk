@@ -1,6 +1,6 @@
 # Tk — AI quick reference
 
-Current checkpoint: **v0.9.123**. The active compiler is a C11 bootstrap;
+Current checkpoint: **v0.9.124**. The active compiler is a C11 bootstrap;
 Tk is not self-hosted yet. `tk build` emits temporary C and invokes `cc`.
 
 ## Syntax that works today

@@ -71,6 +71,7 @@ test: $(TK)
 	./$(TK) run compiler/file_scanner.tk
 	./$(TK) run compiler/parser.tk
 	./$(TK) run compiler/type_checker.tk
+	./$(TK) run compiler/interpreter.tk
 	./$(TK) run compiler/win64_codegen.tk
 	./$(TK) run tests/geom_stdlib.tk
 	./$(TK) run tests/compact_registry.tk
@@ -171,6 +172,8 @@ test-native: $(TK)
 	./build/parser.tke
 	./$(TK) build compiler/type_checker.tk -o build/type_checker.tke
 	./build/type_checker.tke
+	./$(TK) build compiler/interpreter.tk -o build/interpreter.tke
+	./build/interpreter.tke
 	./build/win64_codegen.tke
 	./$(TK) build tests/geom_stdlib.tk -o build/geom_stdlib.tke
 	./build/geom_stdlib.tke

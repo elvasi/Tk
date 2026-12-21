@@ -21,3 +21,4 @@ only a short index so old notes do not contradict the present.
 - v0.9.121 — type checker stage 2: scopes and calls.
 - v0.9.122 — type checker stage 3: literal types.
 - v0.9.123 — type checker stage 4: expression types.
+- v0.9.124 — Tk-written interpreter, first stage.
