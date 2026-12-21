@@ -2,6 +2,12 @@
 
 <p align="center"><img src="assets/logo.svg" alt="Tk logo" width="220"></p>
 
+<p align="center">
+  <img alt="Tk: 78.5% of code" src="https://img.shields.io/badge/Tk-78.5%25_of_code-2f6fed">
+  <img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-green">
+  <img alt="Status: development checkpoint" src="https://img.shields.io/badge/status-development-orange">
+</p>
+
 Tk is an AI-oriented, human-readable, statically typed programming language under development by **elvasi**.
 
 The idea: one canonical, compact spelling for every concept, with stable numeric IDs for keywords, operators and punctuation. Code written by or for AI should waste fewer tokens and leave less room for ambiguity, while staying readable for humans.
@@ -82,9 +88,9 @@ See [docs/NATIVE_BACKEND.md](docs/NATIVE_BACKEND.md) for exact limitations. Unsu
 
 GitHub's language bar does not recognise `.tk` files yet, so it only shows the C bootstrap. Counting the repository directly (code only, docs excluded):
 
-- **Tk: 72.3%** by size, 77.8% by lines (97 files)
-- C bootstrap: 10.9%
-- Makefile and scripts: the rest
+- **Tk: 78.5%** by size, 87.0% by lines (113 `.tk` files)
+- C bootstrap: 16.5% by size
+- Makefile and scripts: 5.0% by size
 
 The goal is for the C share to shrink to zero as Tk becomes self-hosting.
 

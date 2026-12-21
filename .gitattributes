@@ -2,3 +2,5 @@
 *.tkv linguist-detectable=true
 *.tks linguist-detectable=true
 docs/archive/** linguist-documentation=true
+src/keywords.h linguist-generated=true
+src/compact_aliases.h linguist-generated=true
