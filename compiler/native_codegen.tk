@@ -969,7 +969,7 @@ fn native_codegen_target(src:str,target_val:i32)->array {
       g=ng_mark(g,ng_fn_label(g,fname))
       if g.target_val==1 {
         g=ng_bytes(g,[85,72,137,229])
-        for probe in 0..16 {
+        for probe in 0..4 {
           g=ng_bytes(g,[72,129,236,0,16,0,0,72,131,12,36,0])
         }
       } els {
