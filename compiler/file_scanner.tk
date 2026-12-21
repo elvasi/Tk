@@ -165,12 +165,37 @@ fn scan_text(src:str)->array {
 
 fn scan_count_kind(tokens:array,kind:i32)->i32 {
   var total:i32=0
-  var i:i32=0
-  whl i<len(tokens) {
+  for i in 0..len(tokens) {
     if scan_kind(tokens[i])==kind { total=total+1 }
-    i=i+1
   }
   ret total
+}
+
+fn scan_line(src:str,offset:i32)->i32 {
+  var line:i32=1
+  var i:i32=0
+  whl i<offset && i<len(src) {
+    if src[i]==10 { line=line+1 }
+    i=i+1
+  }
+  ret line
+}
+
+fn scan_col(src:str,offset:i32)->i32 {
+  var col:i32=1
+  var i:i32=0
+  whl i<offset && i<len(src) {
+    if src[i]==10 { col=1 } els { col=col+1 }
+    i=i+1
+  }
+  ret col
+}
+
+fn scan_first_error(tokens:array)->i32 {
+  for i in 0..len(tokens) {
+    if scan_kind(tokens[i])==9 { ret i }
+  }
+  ret -1
 }
 
 fn scan_count_lines(src:str)->i32 {
@@ -192,6 +217,11 @@ fn scan_report(name:str,src:str)->i32 {
   out("punctuation",scan_count_kind(tokens,3),"operators",scan_count_kind(tokens,4))
   out("strings",scan_count_kind(tokens,5),"keywords",scan_count_kind(tokens,6))
   out("types",scan_count_kind(tokens,7),"errors",scan_count_kind(tokens,9))
+  let bad:i32=scan_first_error(tokens)
+  if bad>=0 {
+    let at:i32=scan_start(tokens[bad])
+    out("first error at line",scan_line(src,at),"col",scan_col(src,at))
+  }
   ret scan_count_kind(tokens,9)
 }
 
@@ -216,6 +246,14 @@ fn main()->i32 {
   if scan_count_kind(bad_tokens,9)!=1 { out("SCANNER UNTERMINATED STRING FAIL"); failures=failures+1 }
   let comment_tokens=scan_text("a /* unclosed")
   if scan_count_kind(comment_tokens,9)!=1 { out("SCANNER UNCLOSED COMMENT FAIL"); failures=failures+1 }
+  let diag_src:str="fn main()->i32 {\n let s:str=\"x\n}"
+  let diag_tokens=scan_text(diag_src)
+  let diag_bad:i32=scan_first_error(diag_tokens)
+  if diag_bad<0 { out("SCANNER DIAGNOSTIC MISSING FAIL"); failures=failures+1 }
+  if diag_bad>=0 {
+    let at:i32=scan_start(diag_tokens[diag_bad])
+    if scan_line(diag_src,at)!=2 || scan_col(diag_src,at)!=12 { out("SCANNER DIAGNOSTIC POSITION FAIL"); failures=failures+1 }
+  }
 
   let own:str=fs.read("compiler/file_scanner.tk")
   if scan_report("compiler/file_scanner.tk",own)!=0 { out("SCANNER OWN SOURCE FAIL"); failures=failures+1 }

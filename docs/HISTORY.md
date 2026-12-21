@@ -10,3 +10,4 @@ only a short index so old notes do not contradict the present.
 - v0.9.109–v0.9.110 — Tk-written whole-file scanner, keyword/type classes.
 - v0.9.111 — sanitizer/fuzz/differential audit fixes.
 - v0.9.112 — `for` loops, stale-doc cleanup.
+- v0.9.113 — scanner line/column diagnostics.
