@@ -13,7 +13,7 @@ fn main()->i32 {
     out("usage: tk_driver build|run|check|tokens|ast input.tk [output] | --version")
     ret 2
   }
-  if argv(1)=="--version" { out("Tk driver 0.9.160 (written in Tk)"); ret 0 }
+  if argv(1)=="--version" { out("Tk driver 0.9.161 (written in Tk)"); ret 0 }
   if argv(1)=="keywords" || argv(1)=="keyword" {
     let words:str="fn|let|var|if|else|while|return|use|true|false|for|in|break|continue|match|case|default|when|loop|until|then|yield|defer|try|catch|finally|throw|panic|recover|outcome|option|some|none|success|err|struct|enum|union|type|trait|impl|where|self|Self|mut|const|static|ref|move|copy|shared|alloc|free|arena|stack|heap|unsafe|safe|volatile|atomic|thread|async|await|spawn|parallel|mutex|lock|unlock|channel|select|module|import|export|package|public|private|protected|internal|extern|link|abi|inline|noinline|comptime|compile|runtime|vector|simd|gpu|kernel|device|target|feature|debug|release|test|bench|reflect|macro|asm|els|whl|ret|brk|cnt|stc|enm|mtc|typ|step|as|"
     let active:str="|fn|let|var|if|else|while|return|use|true|false|for|in|match|some|none|err|struct|enum|const|els|whl|ret|brk|cnt|stc|enm|mtc|typ|as|"

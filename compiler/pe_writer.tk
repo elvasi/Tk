@@ -76,7 +76,7 @@ fn pe_executable(code:array)->array {
   b=pe_put16(b,6); b=pe_put16(b,0); b=pe_put16(b,0); b=pe_put16(b,0); b=pe_put16(b,6); b=pe_put16(b,0)
   b=pe_put32(b,0); b=pe_put32(b,pe_align(sec_rva+total_size,4096)); b=pe_put32(b,hdr); b=pe_put32(b,0)
   b=pe_put16(b,3); b=pe_put16(b,0)
-  b=pe_put64(b,1048576); b=pe_put64(b,4096); b=pe_put64(b,1048576); b=pe_put64(b,4096)
+  b=pe_put64(b,268435456); b=pe_put64(b,67108864); b=pe_put64(b,1048576); b=pe_put64(b,4096)
   b=pe_put32(b,0); b=pe_put32(b,16)
   b=pe_put64(b,0)
   b=pe_put32(b,sec_rva+imp_off); b=pe_put32(b,40)

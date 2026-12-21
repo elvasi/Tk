@@ -750,3 +750,4 @@ published release binary.
 - v0.9.158 Windows verified by elvasi (Hello, Tk! + driver usage); fix ExitProcess stack alignment
 - v0.9.159 fix Windows VirtualAlloc size register
 - v0.9.160 driver version string; Windows fully verified by elvasi (--version, keywords, hello exit 0)
+- v0.9.161 Windows runtime fixes: self-aligning WinAPI routines, fs.read routing, push alloc fixup, 256MB stack reserve, full stack probing; build-on-Windows still being debugged
