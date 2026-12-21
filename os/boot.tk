@@ -1,0 +1,5 @@
+fn main()->i32 {
+  out("Tk OS stage 0")
+  out("boot check ok")
+  ret 0
+}
