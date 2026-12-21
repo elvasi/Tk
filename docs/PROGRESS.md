@@ -1,4 +1,4 @@
-# Tk progress — v0.9.140
+# Tk progress — v0.9.141
 
 Legend: 🟢 full ready · 🟡 almost done · 🟠 skeleton / little progress ·
 🔴 still needs a lot of work · 🔵 bugs, errors, warnings
@@ -8,7 +8,7 @@ Legend: 🟢 full ready · 🟡 almost done · 🟠 skeleton / little progress �
 | Scanner (Tk) | 🟢 | keywords, types, line:col errors |
 | Parser + AST tree (Tk) | 🟢 | retained nodes, parent links |
 | ELF writer (Tk) | 🟢 | executable, no assembler/linker |
-| Native codegen (Tk) | 🟡 | almost full language; floats + bounds missing |
+| Native codegen (Tk) | 🟡 | almost full language; floats missing, bounds checked |
 | Modules | 🟡 | native loader works; no namespaces |
 | Structs / enums / match | 🟡 | works; no methods, no equality |
 | Arrays / strings / file I/O | 🟡 | works; capacity push, binary-safe bytes |

@@ -430,7 +430,7 @@ fn ng_postfix(var g:NGen)->NGen {
   }
   whl ng_is(g,"[") {
     g=ng_adv(g); g=ng_byte(g,80); g=ng_expr(g); g=ng_accept(g,"]")
-    if is_arr { g=ng_bytes(g,[72,137,193,88,72,139,68,200,16]) } els { g=ng_bytes(g,[72,137,193,88,72,15,182,4,8]) }
+    if is_arr { g=ng_bytes(g,[72,137,193,88,72,59,8]); g=ng_jump(g,[15,131],0-30); g=ng_bytes(g,[72,139,68,200,16]) } els { g=ng_bytes(g,[72,137,193,88,72,15,182,4,8]) }
     is_arr=false
     g.expr_str=false
   }
@@ -714,7 +714,7 @@ fn ng_stmt(var g:NGen)->NGen {
       g=ng_expr(g); g=ng_accept(g,"]"); g=ng_byte(g,80)
       g=ng_accept(g,"=")
       g=ng_expr(g)
-      g=ng_bytes(g,[72,137,194,89,88,72,137,84,200,16])
+      g=ng_bytes(g,[72,137,194,89,88,72,59,8]); g=ng_jump(g,[15,131],0-30); g=ng_bytes(g,[72,137,84,200,16])
       ret g
     }
     g=ng_accept(g,"=")
@@ -732,7 +732,7 @@ fn ng_stmt(var g:NGen)->NGen {
     g=ng_expr(g); g=ng_accept(g,"]"); g=ng_byte(g,80)
     g=ng_accept(g,"=")
     g=ng_expr(g)
-    g=ng_bytes(g,[72,137,194,89,88,72,137,84,200,16])
+    g=ng_bytes(g,[72,137,194,89,88,72,59,8]); g=ng_jump(g,[15,131],0-30); g=ng_bytes(g,[72,137,84,200,16])
     ret g
   }
   if ng_is(g,"=") {
@@ -981,6 +981,14 @@ fn native_codegen_target(src:str,target_val:i32)->array {
   g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 64, 72, 137, 69, 248, 72, 137, 77, 240]); g=ng_jump(g,[232],0-3); g=ng_bytes(g,[72, 137, 69, 232, 72, 139, 69, 240]); g=ng_jump(g,[232],0-3); g=ng_bytes(g,[72, 137, 69, 224, 72, 3, 69, 232, 72, 255, 192]); g=ng_jump(g,[232],0-4); g=ng_bytes(g,[72, 137, 69, 216, 72, 49, 201, 72, 59, 77, 232, 125, 19, 72, 139, 85, 248, 138, 4, 10, 72, 139, 85, 216, 136, 4, 10, 72, 255, 193, 235, 231, 72, 49, 201, 72, 59, 77, 224, 125, 23, 72, 139, 85, 240, 138, 4, 10, 72, 139, 85, 216, 72, 3, 85, 232, 136, 4, 10, 72, 255, 193, 235, 227, 72, 139, 69, 216, 72, 139, 77, 232, 72, 3, 77, 224, 198, 4, 8, 0, 201, 195])
   let str_eq_pos:i32=len(g.code)
   g=ng_bytes(g,[85, 72, 137, 229, 72, 49, 210, 68, 138, 4, 16, 68, 56, 4, 17, 117, 20, 65, 128, 248, 0, 116, 5, 72, 255, 194, 235, 235, 72, 199, 192, 1, 0, 0, 0, 201, 195, 72, 49, 192, 201, 195])
+  let bounds_pos:i32=len(g.code)
+  g=ng_bytes(g,[72,141,5]); g.data_fix_pos=push(g.data_fix_pos,len(g.code)); g.data_fix_off=push(g.data_fix_off,len(g.data)); g=ng_imm32(g,0)
+  let bounds_msg:str="Tk runtime error: array index out of bounds"
+  for bi in 0..len(bounds_msg) { g.data=push(g.data,bounds_msg[bi]) }
+  g.data=push(g.data,0)
+  if g.target_val==1 { g=ng_jump(g,[232],0-19) } els { g=ng_jump(g,[232],0-2) }
+  g=ng_mov_imm(g,1)
+  g=ng_exit(g)
   let data_start:i32=len(g.code)
   g=ng_bytes(g,g.data)
   let argc_pos:i32=len(g.code)
@@ -1041,10 +1049,11 @@ fn native_codegen_target(src:str,target_val:i32)->array {
     if g.fix_label[i]==0-17 { target_val=argv_pos }
     if g.fix_label[i]==0-18 { target_val=env_pos }
     if g.fix_label[i]==0-19 { target_val=win_print_str_pos }
+    if g.fix_label[i]==0-30 { target_val=bounds_pos }
     if g.target_val==1 && g.fix_label[i]==0 { target_val=win_print_pos }
     if g.target_val==1 && g.fix_label[i]==0-2 { target_val=win_print_str_pos }
     if g.target_val==1 && g.fix_label[i]==0-4 { target_val=win_alloc_pos }
-    if g.fix_label[i]<=0-20 { target_val=4096+len(g.code)+80+(0-20-g.fix_label[i])*8 }
+    if g.fix_label[i]<=0-20 && g.fix_label[i]>=0-23 { target_val=4096+len(g.code)+80+(0-20-g.fix_label[i])*8 }
     var rel:i64=target_val-(at_pos+4)
     for k in 0..4 {
       var bval:i64=rel%256

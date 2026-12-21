@@ -38,3 +38,4 @@ only a short index so old notes do not contradict the present.
 - v0.9.138 Windows PE32+ writer in Tk with kernel32 imports
 - v0.9.139 Windows runtime routines, driver .exe output
 - v0.9.140 compiler speed: bootstrap 75s -> 44s
+- v0.9.141 native bounds checks, warnings fixed, fuzz clean
