@@ -1,4 +1,4 @@
-# Tk progress — v0.9.147
+# Tk progress — v0.9.148
 
 Legend: 🟢 full ready · 🟡 almost done · 🟠 skeleton / little progress ·
 🔴 still needs a lot of work · 🔵 bugs, errors, warnings
@@ -16,7 +16,7 @@ Legend: 🟢 full ready · 🟡 almost done · 🟠 skeleton / little progress �
 | Interpreter (Tk) | 🟠 | stage 1; integer/boolean only |
 | Independence | 🟡 | driver parity run/check/tokens/ast/build; C = first build + keywords + reference interpreter |
 | Bootstrap test Tk compiles Tk | 🟢 | stage1 == stage2 byte-identical, make bootstrap |
-| Generics | 🔴 | not started |
+| Generics | 🟠 | fn name<T> erased stage 1; no generic structs/monomorphisation |
 | opt/res | 🟠 | some/none/ok/err + unwrap; no generic payload typing |
 | Windows / Mac / phone | 🟠 | PE + WinAPI print/exit/alloc done; Windows fs/argv + Mach-O missing |
 | Benchmark proof | 🟠 | first numbers in docs/BENCHMARKS.md; token claim not proven on tiny programs |

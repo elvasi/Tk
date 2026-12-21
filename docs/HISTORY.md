@@ -45,3 +45,4 @@ only a short index so old notes do not contradict the present.
 - v0.9.145 driver run/tokens/ast, release script
 - v0.9.146 first benchmark proof (runtime + tokens)
 - v0.9.147 opt/res values
+- v0.9.148 generic functions stage 1

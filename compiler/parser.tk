@@ -263,6 +263,10 @@ fn p_stmt(var p:Parser)->Parser {
 fn p_fn(var p:Parser)->Parser {
   p=p_node(p_advance(p),1)
   p=p_expect_name(p,"expected function name")
+  if p_char(p)==60 {
+    whl p_char(p)!=62 && !p_at_end(p) { p=p_advance(p) }
+    p=p_accept_char(p,62)
+  }
   p=p_expect_char(p,40,"expected ( after function name")
   whl p_char(p)!=41 && !p_at_end(p) && p.errors==0 {
     p=p_accept_word(p,"var")
