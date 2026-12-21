@@ -9,7 +9,7 @@
 use "elf_writer.tk"
 use "file_scanner.tk"
 
-stc NGen { src:str, tokens:array, pos:i32, names:str, code:array, label:i32, err:i32, break_labels:array, cont_labels:array, label_pos:array, fix_pos:array, fix_label:array }
+stc NGen { src:str, tokens:array, pos:i32, names:str, code:array, label:i32, err:i32, break_labels:array, cont_labels:array, label_pos:array, fix_pos:array, fix_label:array, fn_names:str, fn_labels:array, fn_argcs:array, cur_fn:str }
 
 fn ng_text(var g:NGen)->str {
   if g.pos>=len(g.tokens) { ret "" }
@@ -41,6 +41,20 @@ fn ng_slot(var g:NGen,name:str)->i32 {
 fn ng_declare(var g:NGen,name:str)->NGen {
   if ng_slot(g,name)<0 { g.names=g.names+name+"|" }
   ret g
+}
+fn ng_fn_label(var g:NGen,name:str)->i32 {
+  let at:i32=str.find(g.fn_names,"|"+name+"|")
+  if at<0 { ret 0-1 }
+  var idx:i32=0
+  for i in 0..at { if g.fn_names[i]==124 { idx=idx+1 } }
+  ret g.fn_labels[idx]
+}
+fn ng_fn_argc(var g:NGen,name:str)->i32 {
+  let at:i32=str.find(g.fn_names,"|"+name+"|")
+  if at<0 { ret 0 }
+  var idx:i32=0
+  for i in 0..at { if g.fn_names[i]==124 { idx=idx+1 } }
+  ret g.fn_argcs[idx]
 }
 fn ng_new_label(var g:NGen)->NGen {
   g.label=g.label+1
@@ -97,6 +111,29 @@ fn ng_primary(var g:NGen)->NGen {
   let kind:i32=scan_kind(g.tokens[g.pos])
   g=ng_adv(g)
   if kind==2 { ret ng_mov_imm(g,ng_parse_int(text)) }
+  if ng_is(g,"(") {
+    g=ng_adv(g)
+    var argc:i32=0
+    if !ng_is(g,")") {
+      var more:bol=true
+      whl more {
+        g=ng_expr(g)
+        g=ng_byte(g,80)
+        argc=argc+1
+        if ng_is(g,",") { g=ng_adv(g) } els { more=false }
+      }
+    }
+    g=ng_accept(g,")")
+    let flabel:i32=ng_fn_label(g,text)
+    if flabel<0 {
+      out("TK native codegen error: unknown function",text)
+      g.err=g.err+1
+      ret ng_mov_imm(g,0)
+    }
+    g=ng_jump(g,[232],flabel)
+    if argc>0 { g=ng_bytes(g,[72,131,196]); g=ng_byte(g,argc*8) }
+    ret g
+  }
   let slot:i32=ng_slot(g,text)
   if slot<0 {
     out("TK native codegen error: unknown variable",text)
@@ -185,7 +222,8 @@ fn ng_stmt(var g:NGen)->NGen {
   if text=="ret" || text=="return" {
     g=ng_adv(g)
     if ng_is(g,"}") || ng_is(g,";") { g=ng_mov_imm(g,0) } els { g=ng_expr(g) }
-    ret ng_exit(g)
+    if g.cur_fn=="main" { ret ng_exit(g) }
+    ret ng_bytes(g,[201,195])
   }
   if text=="brk" || text=="break" {
     g=ng_adv(g)
@@ -299,24 +337,83 @@ fn ng_print_routine()->array {
 }
 
 fn native_codegen(src:str)->array {
-  var g:NGen=NGen{src:src, tokens:scan_text(src), pos:0, names:"|", code:[], label:0, err:0, break_labels:[], cont_labels:[], label_pos:[0-1], fix_pos:[], fix_label:[]}
+  var g:NGen=NGen{src:src, tokens:scan_text(src), pos:0, names:"|", code:[], label:0, err:0, break_labels:[], cont_labels:[], label_pos:[0-1], fix_pos:[], fix_label:[], fn_names:"|", fn_labels:[], fn_argcs:[], cur_fn:""}
+  // collect function definitions and assign labels
   var at:i32=0
-  var found:i32=0-1
-  whl at+1<len(g.tokens) && found<0 {
+  whl at+1<len(g.tokens) {
     let tok:i32=g.tokens[at]
     let word:str=str.slice(src,scan_start(tok),scan_start(tok)+scan_length(tok))
     let tok2:i32=g.tokens[at+1]
     let word2:str=str.slice(src,scan_start(tok2),scan_start(tok2)+scan_length(tok2))
-    if word=="fn" && word2=="main" { found=at }
+    if word=="fn" {
+      g=ng_new_label(g)
+      g.fn_names=g.fn_names+word2+"|"
+      g.fn_labels=push(g.fn_labels,g.label)
+      var scan:i32=at+2
+      var argc:i32=0
+      var depth:i32=0
+      whl scan<len(g.tokens) {
+        let stok:i32=g.tokens[scan]
+        let sword:str=str.slice(src,scan_start(stok),scan_start(stok)+scan_length(stok))
+        if sword=="(" { depth=depth+1 }
+        if sword==")" { depth=depth-1; if depth==0 { scan=len(g.tokens) } }
+        if depth==1 && sword=="," { argc=argc+1 }
+        if depth==1 && scan_kind(stok)==1 && argc==0 { argc=1 }
+        scan=scan+1
+      }
+      g.fn_argcs=push(g.fn_argcs,argc)
+    }
     at=at+1
   }
-  if found<0 { out("TK native codegen error: no fn main"); ret [] }
-  g.pos=found+2
-  whl g.pos<len(g.tokens) && !ng_is(g,"{") { g=ng_adv(g) }
-  g=ng_bytes(g,[85,72,137,229,72,129,236,0,2,0,0])
-  g=ng_block(g)
-  g=ng_mov_imm(g,0)
-  g=ng_exit(g)
+  if ng_fn_label(g,"main")<0 { out("TK native codegen error: no fn main"); ret [] }
+  // entry: jump to main
+  g=ng_jump(g,[233],ng_fn_label(g,"main"))
+  // emit each function
+  at=0
+  whl at+1<len(g.tokens) && g.err==0 {
+    let tok:i32=g.tokens[at]
+    let word:str=str.slice(src,scan_start(tok),scan_start(tok)+scan_length(tok))
+    if word=="fn" {
+      g.pos=at+1
+      let fname:str=ng_text(g)
+      g=ng_adv(g)
+      g.cur_fn=fname
+      g.names="|"
+      g.break_labels=[]
+      g.cont_labels=[]
+      g=ng_mark(g,ng_fn_label(g,fname))
+      g=ng_bytes(g,[85,72,137,229,72,129,236,0,2,0,0])
+      g=ng_accept(g,"(")
+      var param:i32=0
+      if !ng_is(g,")") {
+        var more:bol=true
+        whl more {
+          if ng_is(g,"var") { g=ng_adv(g) }
+          let pname:str=ng_text(g); g=ng_adv(g)
+          if ng_is(g,":") { g=ng_adv(g); g=ng_adv(g) }
+          g=ng_declare(g,pname)
+          // copy stack argument (rbp+16+param*8, pushed in order) to slot
+          g=ng_bytes(g,[72,139,69]); g=ng_byte(g,16+(ng_fn_argc(g,fname)-1-param)*8)
+          g=ng_store(g,ng_slot(g,pname))
+          param=param+1
+          if ng_is(g,",") { g=ng_adv(g) } els { more=false }
+        }
+      }
+      g=ng_accept(g,")")
+      whl g.pos<len(g.tokens) && !ng_is(g,"{") && !ng_is(g,";") { g=ng_adv(g) }
+      if ng_is(g,";") {
+        // forward declaration: no body to emit
+        at=g.pos
+      } els {
+        g=ng_block(g)
+        g=ng_mov_imm(g,0)
+        if fname=="main" { g=ng_exit(g) } els { g=ng_bytes(g,[201,195]) }
+        at=g.pos
+      }
+    } els {
+      at=at+1
+    }
+  }
   g=ng_mark(g,0)
   g=ng_bytes(g,ng_print_routine())
   if g.err>0 { ret [] }
@@ -334,7 +431,7 @@ fn native_codegen(src:str)->array {
 }
 
 fn main()->i32 {
-  let sample:str="fn main()->i32 { var total:i64=0; for i in 0..10 { total=total+i } out(total); if total==45 { out(1) } els { out(0) } ret 0 }"
+  let sample:str="fn sub2(a:i64,b:i64)->i64 { ret a-b } fn fib(n:i64)->i64 { if n<2 { ret n } ret fib(n-1)+fib(n-2) } fn main()->i32 { var total:i64=0; for i in 0..10 { total=total+i } out(total); out(fib(10)); out(sub2(50,8)); if total==45 { out(1) } els { out(0) } ret 0 }"
   let code:array=native_codegen(sample)
   if len(code)==0 { out("Tk native codegen: FAIL"); ret 1 }
   let elf:array=elf_executable(code)
