@@ -11,8 +11,8 @@
 
 use "file_scanner.tk"
 
-stc Eval { src:str, tokens:array, pos:i32, names:str, vals:array, done:i32, done_val:i64, err:i32, broke:i32, cont:i32 }
-stc Res { e:Eval, v:i64 }
+stc Eval { src:str, tokens:array, pos:i32, names:str, vals:array, strs:array, done:i32, done_val:i64, ret_str:str, err_count:i32, broke:i32, cont:i32 }
+stc Res { e:Eval, v:i64, s:str }
 
 fn e_text(var e:Eval)->str {
   if e.pos>=len(e.tokens) { ret "" }
@@ -27,7 +27,7 @@ fn e_accept(var e:Eval,word:str)->Eval {
 }
 fn e_error(var e:Eval,msg:str)->Eval {
   out("TK interpreter error:",msg,"near",e_text(e))
-  e.err=e.err+1
+  e.err_count=e.err_count+1
   ret e
 }
 
@@ -49,7 +49,19 @@ fn e_var_set(var e:Eval,name:str,value:i64)->Eval {
   if idx>=0 { e.vals[idx]=value; ret e }
   e.names=e.names+name+"|"
   e.vals=push(e.vals,value)
+  e.strs=push(e.strs,"")
   ret e
+}
+fn e_var_set_str(var e:Eval,name:str,value:str)->Eval {
+  e=e_var_set(e,name,0)
+  let idx:i32=e_var_index(e,name)
+  e.strs[idx]=value
+  ret e
+}
+fn e_var_get_str(var e:Eval,name:str)->str {
+  let idx:i32=e_var_index(e,name)
+  if idx<0 || idx>=len(e.strs) { ret "" }
+  ret e.strs[idx]
 }
 
 fn e_parse_int(text:str)->i64 {
@@ -84,18 +96,23 @@ fn e_skip_block(var e:Eval)->Eval {
 fn e_call(var e:Eval,name:str)->Res {
   // collect argument values
   var args:array=[]
+  var arg_strs:array=[]
   e=e_adv(e)
-  whl !e_is(e,")") && e.err==0 {
+  whl !e_is(e,")") && e.err_count==0 {
     let r:Res=e_expr(e)
     e=r.e
     args=push(args,r.v)
+    arg_strs=push(arg_strs,r.s)
     e=e_accept(e,",")
   }
   e=e_accept(e,")")
   if name=="out" || name=="print" {
-    for i in 0..len(args) { out(args[i]) }
-    ret Res{e:e, v:0}
+    for i in 0..len(args) {
+      let shown:str=arg_strs[i]; if len(shown)>0 { out(shown) } els { out(args[i]) }
+    }
+    ret Res{e:e, v:0, s:""}
   }
+  if name=="len" { let measured:str=arg_strs[0]; ret Res{e:e, v:len(measured), s:""} }
   // find fn definition
   var at:i32=0
   var found:i32=0-1
@@ -109,17 +126,19 @@ fn e_call(var e:Eval,name:str)->Res {
   }
   if found<0 {
     e=e_error(e,"unknown function")
-    ret Res{e:e, v:0}
+    ret Res{e:e, v:0, s:""}
   }
   let saved_pos:i32=e.pos
   let saved_names:str=e.names
   var saved_vals:array=e.vals
+  var saved_strs:array=e.strs
   e.pos=found+2
   e.names="|"
   e.vals=[]
+  e.strs=[]
   e=e_accept(e,"(")
   var argi:i32=0
-  whl !e_is(e,")") && e.err==0 {
+  whl !e_is(e,")") && e.err_count==0 {
     e=e_accept(e,"var")
     let pname:str=e_text(e)
     e=e_adv(e)
@@ -138,8 +157,9 @@ fn e_call(var e:Eval,name:str)->Res {
   e.pos=saved_pos
   e.names=saved_names
   e.vals=saved_vals
+  e.strs=saved_strs
   e.done=0
-  ret Res{e:e, v:result}
+  ret Res{e:e, v:result, s:""}
 }
 
 fn e_primary(var e:Eval)->Res {
@@ -148,26 +168,30 @@ fn e_primary(var e:Eval)->Res {
     e=e_adv(e)
     let r:Res=e_expr(e)
     e=e_accept(r.e,")")
-    ret Res{e:e, v:r.v}
+    ret Res{e:e, v:r.v, s:""}
   }
   if text=="-" {
     e=e_adv(e)
     let r:Res=e_primary(e)
-    ret Res{e:r.e, v:0-r.v}
+    ret Res{e:r.e, v:0-r.v, s:""}
   }
   if text=="!" {
     e=e_adv(e)
     let r:Res=e_primary(e)
-    if r.v==0 { ret Res{e:r.e, v:1} }
-    ret Res{e:r.e, v:0}
+    if r.v==0 { ret Res{e:r.e, v:1, s:""} }
+    ret Res{e:r.e, v:0, s:""}
   }
-  if text=="true" { ret Res{e:e_adv(e), v:1} }
-  if text=="false" { ret Res{e:e_adv(e), v:0} }
+  if text=="true" { ret Res{e:e_adv(e), v:1, s:""} }
+  if text=="false" { ret Res{e:e_adv(e), v:0, s:""} }
   let kind:i32=scan_kind(e.tokens[e.pos])
-  if kind==2 { ret Res{e:e_adv(e), v:e_parse_int(text)} }
+  if kind==2 { ret Res{e:e_adv(e), v:e_parse_int(text), s:""} }
+  if kind==5 {
+    var lit:str=str.slice(text,1,len(text)-1)
+    ret Res{e:e_adv(e), v:0, s:lit}
+  }
   e=e_adv(e)
   if e_is(e,"(") { ret e_call(e,text) }
-  ret Res{e:e, v:e_var_get(e,text)}
+  ret Res{e:e, v:e_var_get(e,text), s:e_var_get_str(e,text)}
 }
 
 fn e_mul(var e:Eval)->Res {
@@ -178,9 +202,9 @@ fn e_mul(var e:Eval)->Res {
     e=e_adv(e)
     let rhs:Res=e_primary(e)
     e=rhs.e
-    if op=="*" { r=Res{e:e, v:r.v*rhs.v} }
-    if op=="/" { r=Res{e:e, v:r.v/rhs.v} }
-    if op=="%" { r=Res{e:e, v:r.v%rhs.v} }
+    if op=="*" { r=Res{e:e, v:r.v*rhs.v, s:""} }
+    if op=="/" { r=Res{e:e, v:r.v/rhs.v, s:""} }
+    if op=="%" { r=Res{e:e, v:r.v%rhs.v, s:""} }
   }
   ret r
 }
@@ -192,8 +216,8 @@ fn e_add(var e:Eval)->Res {
     e=e_adv(e)
     let rhs:Res=e_mul(e)
     e=rhs.e
-    if op=="+" { r=Res{e:e, v:r.v+rhs.v} }
-    if op=="-" { r=Res{e:e, v:r.v-rhs.v} }
+    if op=="+" && (len(r.s)>0 || len(rhs.s)>0) { r=Res{e:e, v:0, s:r.s+rhs.s} } els if op=="+" { r=Res{e:e, v:r.v+rhs.v, s:""} }
+    if op=="-" { r=Res{e:e, v:r.v-rhs.v, s:""} }
   }
   ret r
 }
@@ -212,7 +236,7 @@ fn e_cmp(var e:Eval)->Res {
     if op==">" && r.v>rhs.v { v=1 }
     if op=="<=" && r.v<=rhs.v { v=1 }
     if op==">=" && r.v>=rhs.v { v=1 }
-    r=Res{e:e, v:v}
+    r=Res{e:e, v:v, s:""}
   }
   ret r
 }
@@ -227,7 +251,7 @@ fn e_expr(var e:Eval)->Res {
     var v:i64=0
     if op=="&&" && r.v!=0 && rhs.v!=0 { v=1 }
     if op=="||" && (r.v!=0 || rhs.v!=0) { v=1 }
-    r=Res{e:e, v:v}
+    r=Res{e:e, v:v, s:""}
   }
   ret r
 }
@@ -235,7 +259,7 @@ fn e_expr(var e:Eval)->Res {
 fn e_block(var e:Eval)->Eval {
   if !e_is(e,"{") { ret e_error(e,"expected {") }
   e=e_adv(e)
-  whl !e_is(e,"}") && e.pos<len(e.tokens) && e.err==0 && e.done==0 && e.broke==0 && e.cont==0 {
+  whl !e_is(e,"}") && e.pos<len(e.tokens) && e.err_count==0 && e.done==0 && e.broke==0 && e.cont==0 {
     e=e_stmt(e)
     e=e_accept(e,";")
   }
@@ -261,6 +285,7 @@ fn e_stmt(var e:Eval)->Eval {
     if e_is(e,":") { e=e_adv(e); e=e_adv(e) }
     e=e_accept(e,"=")
     let r:Res=e_expr(e)
+    if len(r.s)>0 { ret e_var_set_str(r.e,name,r.s) }
     ret e_var_set(r.e,name,r.v)
   }
   if text=="ret" || text=="return" {
@@ -306,7 +331,7 @@ fn e_stmt(var e:Eval)->Eval {
     e=e_adv(e)
     let cond_pos:i32=e.pos
     var guard:i32=0
-    whl e.err==0 && e.done==0 && guard<1000000 {
+    whl e.err_count==0 && e.done==0 && guard<1000000 {
       e.pos=cond_pos
       let r:Res=e_expr(e)
       e=r.e
@@ -332,27 +357,27 @@ fn e_stmt(var e:Eval)->Eval {
     e=e_adv(e)
     let hi:Res=e_expr(e)
     e=hi.e
-    var step:i64=1
+    var step_val:i64=1
     if e_is(e,"step") {
       e=e_adv(e)
       let s:Res=e_expr(e)
       e=s.e
-      step=s.v
+      step_val=s.v
     }
     let body_pos:i32=e.pos
     var i:i64=lo.v
     var guard:i32=0
-    whl e.err==0 && e.done==0 && guard<1000000 {
+    whl e.err_count==0 && e.done==0 && guard<1000000 {
       var go:bol=false
-      if step>0 && (i<hi.v || (inclusive && i<=hi.v)) { go=true }
-      if step<0 && (i>hi.v || (inclusive && i>=hi.v)) { go=true }
+      if step_val>0 && (i<hi.v || (inclusive && i<=hi.v)) { go=true }
+      if step_val<0 && (i>hi.v || (inclusive && i>=hi.v)) { go=true }
       if !go { e.pos=body_pos; e=e_skip_block(e); ret e }
       e=e_var_set(e,name,i)
       e.pos=body_pos
       e=e_block(e)
       if e.broke==1 { e.broke=0; e.pos=body_pos; e=e_skip_block(e); ret e }
       e.cont=0
-      i=i+step
+      i=i+step_val
       guard=guard+1
     }
     ret e
@@ -363,6 +388,7 @@ fn e_stmt(var e:Eval)->Eval {
   if e_is(e,"=") {
     e=e_adv(e)
     let r:Res=e_expr(e)
+    if len(r.s)>0 { ret e_var_set_str(r.e,name,r.s) }
     ret e_var_set(r.e,name,r.v)
   }
   e.pos=e.pos-1
@@ -371,7 +397,7 @@ fn e_stmt(var e:Eval)->Eval {
 }
 
 fn interpret(src:str)->i64 {
-  var e:Eval=Eval{src:src, tokens:scan_text(src), pos:0, names:"|", vals:[], done:0, done_val:0, err:0, broke:0, cont:0}
+  var e:Eval=Eval{src:src, tokens:scan_text(src), pos:0, names:"|", vals:[], strs:[], done:0, done_val:0, ret_str:"", err_count:0, broke:0, cont:0}
   // find fn main body
   var at:i32=0
   var found:i32=0-1
@@ -387,7 +413,7 @@ fn interpret(src:str)->i64 {
   e.pos=found+2
   whl e.pos<len(e.tokens) && !e_is(e,"{") { e=e_adv(e) }
   e=e_block(e)
-  if e.err>0 { ret 0-1 }
+  if e.err_count>0 { ret 0-1 }
   ret e.done_val
 }
 
@@ -403,6 +429,8 @@ fn main()->i32 {
   if interpret(d)!=42 { failures=failures+1 }
   let f:str="fn main()->i32 { var s:i64=0; for i in 0..=10 step 2 { if i==4 { cnt } s=s+i } ret s }"
   if interpret(f)!=26 { failures=failures+1 }
+  let g:str="fn main()->i32 { let msg:str=\"hello\"; out(msg+\" tk\"); out(len(msg)); ret len(msg) }"
+  if interpret(g)!=5 { failures=failures+1 }
   out("interpret arithmetic",interpret(a))
   out("interpret loop",interpret(b))
   out("interpret fib(10)",interpret(c))
