@@ -1,7 +1,0 @@
-#tk 0.4
-#mode app
-
-fn main()->i32 {
-  gui.calculator()
-  return 0
-}
