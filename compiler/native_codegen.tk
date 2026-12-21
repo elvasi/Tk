@@ -174,8 +174,19 @@ fn ng_store(var g:NGen,slot:i32)->NGen {
   ret ng_imm32(g,4294967296-(slot+1)*8)
 }
 fn ng_mov_imm(var g:NGen,v:i64)->NGen {
-  g=ng_bytes(g,[72,199,192])
-  ret ng_imm32(g,v)
+  if v>=0-2147483648 && v<=2147483647 {
+    g=ng_bytes(g,[72,199,192])
+    ret ng_imm32(g,v)
+  }
+  g=ng_bytes(g,[72,184])
+  var rest:i64=v
+  for i in 0..8 {
+    var bval:i64=rest%256
+    if bval<0 { bval=bval+256 }
+    g=ng_byte(g,bval)
+    rest=(rest-bval)/256
+  }
+  ret g
 }
 fn ng_parse_int(text:str)->i64 {
   var v:i64=0
@@ -393,7 +404,7 @@ fn ng_primary(var g:NGen)->NGen {
 }
 fn ng_binary_tail(var g:NGen,op:str)->NGen {
   g=ng_bytes(g,[72,137,193,88])
-  if op=="*" { ret ng_bytes(g,[72,15,175,193]) }
+  if op=="*" { g=ng_bytes(g,[72,15,175,193]); ret ng_jump(g,[15,128],0-34) }
   if op=="/" || op=="%" {
     g=ng_bytes(g,[72,131,249,0]); g=ng_jump(g,[15,132],0-31)
     g=ng_new_label(g); let div_ok:i32=g.label_id
@@ -404,8 +415,8 @@ fn ng_binary_tail(var g:NGen,op:str)->NGen {
     if op=="%" { ret ng_bytes(g,[72,137,208]) }
     ret g
   }
-  if op=="+" { ret ng_bytes(g,[72,1,200]) }
-  if op=="-" { ret ng_bytes(g,[72,41,200]) }
+  if op=="+" { g=ng_bytes(g,[72,1,200]); ret ng_jump(g,[15,128],0-34) }
+  if op=="-" { g=ng_bytes(g,[72,41,200]); ret ng_jump(g,[15,128],0-34) }
   if op=="&&" { g=ng_bytes(g,[72,33,200]) }
   if op=="||" { g=ng_bytes(g,[72,9,200]) }
   if op=="&&" || op=="||" {
@@ -776,7 +787,7 @@ fn cg_label_text(var n:i64)->str {
   ret digits
 }
 fn ng_print_routine()->array {
-  ret [85,72,137,229,72,131,236,64,72,137,193,72,141,117,255,198,6,10,73,199,193,1,0,0,0,73,199,194,0,0,0,0,72,131,249,0,125,10,73,199,194,1,0,0,0,72,247,217,72,131,249,0,117,11,72,255,206,198,6,48,73,255,193,235,53,72,131,249,0,116,32,72,137,200,72,153,73,199,192,10,0,0,0,73,247,248,72,137,193,72,131,194,48,72,255,206,136,22,73,255,193,235,218,73,131,250,0,116,9,72,255,206,198,6,45,73,255,193,76,137,202,72,199,192,1,0,0,0,72,199,199,1,0,0,0,15,5,201,195]
+  ret [85, 72, 137, 229, 72, 131, 236, 64, 72, 137, 193, 72, 141, 117, 255, 198, 6, 10, 73, 199, 193, 1, 0, 0, 0, 73, 199, 194, 0, 0, 0, 0, 72, 131, 249, 0, 125, 10, 73, 199, 194, 1, 0, 0, 0, 72, 247, 217, 72, 131, 249, 0, 117, 11, 72, 255, 206, 198, 6, 48, 73, 255, 193, 235, 39, 72, 131, 249, 0, 116, 33, 72, 137, 200, 72, 49, 210, 73, 199, 192, 10, 0, 0, 0, 73, 247, 240, 72, 137, 193, 72, 131, 194, 48, 72, 255, 206, 136, 22, 73, 255, 193, 235, 217, 73, 131, 250, 0, 116, 9, 72, 255, 206, 198, 6, 45, 73, 255, 193, 76, 137, 202, 72, 199, 192, 1, 0, 0, 0, 72, 199, 199, 1, 0, 0, 0, 15, 5, 201, 195]
 }
 
 fn native_codegen_target(src:str,target_val:i32)->array {
@@ -1016,6 +1027,8 @@ fn native_codegen_target(src:str,target_val:i32)->array {
   g=ng_emit_trap(g,"Tk runtime error: division by zero")
   let str_trap_pos:i32=len(g.code)
   g=ng_emit_trap(g,"Tk runtime error: string index out of bounds")
+  let ovf_trap_pos:i32=len(g.code)
+  g=ng_emit_trap(g,"Tk runtime error: integer overflow")
   let data_start:i32=len(g.code)
   g=ng_bytes(g,g.data)
   let argc_pos:i32=len(g.code)
@@ -1080,6 +1093,7 @@ fn native_codegen_target(src:str,target_val:i32)->array {
     if g.fix_label[i]==0-31 { target_val=div_trap_pos }
     if g.fix_label[i]==0-32 { target_val=str_trap_pos }
     if g.fix_label[i]==0-33 { target_val=str_index_pos }
+    if g.fix_label[i]==0-34 { target_val=ovf_trap_pos }
     if g.target_val==1 && g.fix_label[i]==0 { target_val=win_print_pos }
     if g.target_val==1 && g.fix_label[i]==0-2 { target_val=win_print_str_pos }
     if g.target_val==1 && g.fix_label[i]==0-4 { target_val=win_alloc_pos }

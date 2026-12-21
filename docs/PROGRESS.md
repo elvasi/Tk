@@ -1,4 +1,4 @@
-# Tk progress — v0.9.142
+# Tk progress — v0.9.143
 
 Legend: 🟢 full ready · 🟡 almost done · 🟠 skeleton / little progress ·
 🔴 still needs a lot of work · 🔵 bugs, errors, warnings
