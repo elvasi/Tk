@@ -1,0 +1,361 @@
+#tk 0.1
+#mode app
+
+// Tk-written code generator (first stage): emits x86-64 Linux assembly
+// directly from Tk source, with no C anywhere in the path. Assemble and
+// link with as/ld for now; writing ELF bytes directly is a later stage,
+// as are user functions, strings, arrays and structs.
+// Subset: integer/boolean values, variables, assignment, if/els, whl,
+// for ranges, brk/cnt, ret, out(integer).
+
+use "file_scanner.tk"
+
+stc Gen { src:str, tokens:array, pos:i32, names:str, code:str, label:i32, err:i32, break_labels:array, cont_labels:array }
+
+fn cg_num(var n:i64)->str {
+  if n==0 { ret "0" }
+  var neg:bol=false
+  if n<0 { neg=true; n=0-n }
+  var digits:str=""
+  whl n>0 {
+    let d:i64=n%10
+    digits=str.slice("0123456789",d,d+1)+digits
+    n=n/10
+  }
+  if neg { ret "-"+digits }
+  ret digits
+}
+fn cg_text(var g:Gen)->str {
+  if g.pos>=len(g.tokens) { ret "" }
+  let tok:i32=g.tokens[g.pos]
+  ret str.slice(g.src,scan_start(tok),scan_start(tok)+scan_length(tok))
+}
+fn cg_is(var g:Gen,word:str)->bol { ret cg_text(g)==word }
+fn cg_adv(var g:Gen)->Gen { g.pos=g.pos+1; ret g }
+fn cg_accept(var g:Gen,word:str)->Gen {
+  if cg_is(g,word) { ret cg_adv(g) }
+  ret g
+}
+fn cg_emit(var g:Gen,line:str)->Gen { g.code=g.code+line+"\n"; ret g }
+fn cg_new_label(var g:Gen)->i32 { ret g.label }
+fn cg_slot(var g:Gen,name:str)->i32 {
+  let at:i32=str.find(g.names,"|"+name+"|")
+  if at<0 { ret 0-1 }
+  var idx:i32=0
+  for i in 0..at { if g.names[i]==124 { idx=idx+1 } }
+  ret idx
+}
+fn cg_declare(var g:Gen,name:str)->Gen {
+  if cg_slot(g,name)<0 { g.names=g.names+name+"|" }
+  ret g
+}
+
+fn cg_expr(var g:Gen)->Gen;
+fn cg_block(var g:Gen)->Gen;
+fn cg_stmt(var g:Gen)->Gen;
+
+fn cg_primary(var g:Gen)->Gen {
+  let text:str=cg_text(g)
+  if text=="(" {
+    g=cg_adv(g)
+    g=cg_expr(g)
+    ret cg_accept(g,")")
+  }
+  if text=="-" {
+    g=cg_adv(g)
+    g=cg_primary(g)
+    ret cg_emit(g,"  neg %rax")
+  }
+  if text=="!" {
+    g=cg_adv(g)
+    g=cg_primary(g)
+    g=cg_emit(g,"  cmp $0, %rax")
+    g=cg_emit(g,"  sete %al")
+    ret cg_emit(g,"  movzbq %al, %rax")
+  }
+  if text=="true" { g=cg_adv(g); ret cg_emit(g,"  mov $1, %rax") }
+  if text=="false" { g=cg_adv(g); ret cg_emit(g,"  mov $0, %rax") }
+  let kind:i32=scan_kind(g.tokens[g.pos])
+  g=cg_adv(g)
+  if kind==2 { ret cg_emit(g,"  mov $"+text+", %rax") }
+  let slot:i32=cg_slot(g,text)
+  if slot<0 {
+    out("TK codegen error: unknown variable",text)
+    g.err=g.err+1
+    ret cg_emit(g,"  mov $0, %rax")
+  }
+  ret cg_emit(g,"  mov -"+cg_num((slot+1)*8)+"(%rbp), %rax")
+}
+fn cg_mul(var g:Gen)->Gen {
+  g=cg_primary(g)
+  whl cg_is(g,"*") || cg_is(g,"/") || cg_is(g,"%") {
+    let op:str=cg_text(g)
+    g=cg_adv(g)
+    g=cg_emit(g,"  push %rax")
+    g=cg_primary(g)
+    g=cg_emit(g,"  mov %rax, %rcx")
+    g=cg_emit(g,"  pop %rax")
+    if op=="*" { g=cg_emit(g,"  imul %rcx, %rax") }
+    if op=="/" { g=cg_emit(g,"  cqo"); g=cg_emit(g,"  idiv %rcx") }
+    if op=="%" { g=cg_emit(g,"  cqo"); g=cg_emit(g,"  idiv %rcx"); g=cg_emit(g,"  mov %rdx, %rax") }
+  }
+  ret g
+}
+fn cg_add(var g:Gen)->Gen {
+  g=cg_mul(g)
+  whl cg_is(g,"+") || cg_is(g,"-") {
+    let op:str=cg_text(g)
+    g=cg_adv(g)
+    g=cg_emit(g,"  push %rax")
+    g=cg_mul(g)
+    g=cg_emit(g,"  mov %rax, %rcx")
+    g=cg_emit(g,"  pop %rax")
+    if op=="+" { g=cg_emit(g,"  add %rcx, %rax") }
+    if op=="-" { g=cg_emit(g,"  sub %rcx, %rax") }
+  }
+  ret g
+}
+fn cg_cmp(var g:Gen)->Gen {
+  g=cg_add(g)
+  whl cg_is(g,"==") || cg_is(g,"!=") || cg_is(g,"<") || cg_is(g,">") || cg_is(g,"<=") || cg_is(g,">=") {
+    let op:str=cg_text(g)
+    g=cg_adv(g)
+    g=cg_emit(g,"  push %rax")
+    g=cg_add(g)
+    g=cg_emit(g,"  mov %rax, %rcx")
+    g=cg_emit(g,"  pop %rax")
+    g=cg_emit(g,"  cmp %rcx, %rax")
+    if op=="==" { g=cg_emit(g,"  sete %al") }
+    if op=="!=" { g=cg_emit(g,"  setne %al") }
+    if op=="<" { g=cg_emit(g,"  setl %al") }
+    if op==">" { g=cg_emit(g,"  setg %al") }
+    if op=="<=" { g=cg_emit(g,"  setle %al") }
+    if op==">=" { g=cg_emit(g,"  setge %al") }
+    g=cg_emit(g,"  movzbq %al, %rax")
+  }
+  ret g
+}
+fn cg_expr(var g:Gen)->Gen {
+  g=cg_cmp(g)
+  whl cg_is(g,"&&") || cg_is(g,"||") {
+    let op:str=cg_text(g)
+    g=cg_adv(g)
+    g=cg_emit(g,"  push %rax")
+    g=cg_cmp(g)
+    g=cg_emit(g,"  mov %rax, %rcx")
+    g=cg_emit(g,"  pop %rax")
+    if op=="&&" { g=cg_emit(g,"  and %rcx, %rax") }
+    if op=="||" { g=cg_emit(g,"  or %rcx, %rax") }
+    g=cg_emit(g,"  cmp $0, %rax")
+    g=cg_emit(g,"  setne %al")
+    g=cg_emit(g,"  movzbq %al, %rax")
+  }
+  ret g
+}
+
+fn cg_block(var g:Gen)->Gen {
+  g=cg_accept(g,"{")
+  whl !cg_is(g,"}") && g.pos<len(g.tokens) && g.err==0 {
+    g=cg_stmt(g)
+    g=cg_accept(g,";")
+  }
+  ret cg_accept(g,"}")
+}
+
+fn cg_stmt(var g:Gen)->Gen {
+  let text:str=cg_text(g)
+  if text=="let" || text=="var" {
+    g=cg_adv(g)
+    let name:str=cg_text(g)
+    g=cg_adv(g)
+    if cg_is(g,":") { g=cg_adv(g); g=cg_adv(g) }
+    g=cg_accept(g,"=")
+    g=cg_declare(g,name)
+    g=cg_expr(g)
+    let slot:i32=cg_slot(g,name)
+    ret cg_emit(g,"  mov %rax, -"+cg_num((slot+1)*8)+"(%rbp)")
+  }
+  if text=="ret" || text=="return" {
+    g=cg_adv(g)
+    if cg_is(g,"}") || cg_is(g,";") { g=cg_emit(g,"  mov $0, %rax") } els { g=cg_expr(g) }
+    g=cg_emit(g,"  mov %rax, %rdi")
+    g=cg_emit(g,"  mov $60, %rax")
+    ret cg_emit(g,"  syscall")
+  }
+  if text=="brk" || text=="break" {
+    g=cg_adv(g)
+    let target:i64=g.break_labels[len(g.break_labels)-1]
+    ret cg_emit(g,"  jmp .L"+cg_num(target))
+  }
+  if text=="cnt" || text=="continue" {
+    g=cg_adv(g)
+    let target:i64=g.cont_labels[len(g.cont_labels)-1]
+    ret cg_emit(g,"  jmp .L"+cg_num(target))
+  }
+  if text=="out" || text=="print" {
+    g=cg_adv(g)
+    g=cg_accept(g,"(")
+    g=cg_expr(g)
+    g=cg_accept(g,")")
+    ret cg_emit(g,"  call tk_print_int")
+  }
+  if text=="if" {
+    g=cg_adv(g)
+    g=cg_expr(g)
+    let else_label:i32=g.label
+    g.label=g.label+1
+    let end_label:i32=g.label
+    g.label=g.label+1
+    g=cg_emit(g,"  cmp $0, %rax")
+    g=cg_emit(g,"  je .L"+cg_num(else_label))
+    g=cg_block(g)
+    g=cg_emit(g,"  jmp .L"+cg_num(end_label))
+    g=cg_emit(g,".L"+cg_num(else_label)+":")
+    if cg_is(g,"els") || cg_is(g,"else") {
+      g=cg_adv(g)
+      if cg_is(g,"if") { g=cg_stmt(g) } els { g=cg_block(g) }
+    }
+    ret cg_emit(g,".L"+cg_num(end_label)+":")
+  }
+  if text=="whl" || text=="while" {
+    g=cg_adv(g)
+    let start_label:i32=g.label
+    g.label=g.label+1
+    let end_label:i32=g.label
+    g.label=g.label+1
+    let cond_pos:i32=g.pos
+    // measure condition token span by scanning to block start
+    var depth:i32=0
+    whl g.pos<len(g.tokens) && !(depth==0 && cg_is(g,"{")) {
+      if cg_is(g,"(") { depth=depth+1 }
+      if cg_is(g,")") { depth=depth-1 }
+      g=cg_adv(g)
+    }
+    let body_pos:i32=g.pos
+    g.pos=cond_pos
+    g=cg_emit(g,".L"+cg_num(start_label)+":")
+    g=cg_expr(g)
+    g=cg_emit(g,"  cmp $0, %rax")
+    g=cg_emit(g,"  je .L"+cg_num(end_label))
+    g.pos=body_pos
+    g.break_labels=push(g.break_labels,end_label)
+    g.cont_labels=push(g.cont_labels,start_label)
+    g=cg_block(g)
+    g=cg_emit(g,"  jmp .L"+cg_num(start_label))
+    ret cg_emit(g,".L"+cg_num(end_label)+":")
+  }
+  if text=="for" {
+    g=cg_adv(g)
+    let name:str=cg_text(g)
+    g=cg_adv(g)
+    g=cg_accept(g,"in")
+    g=cg_declare(g,name)
+    let slot:i32=cg_slot(g,name)
+    g=cg_expr(g)
+    g=cg_emit(g,"  mov %rax, -"+cg_num((slot+1)*8)+"(%rbp)")
+    var inclusive:bol=false
+    if cg_is(g,"..=") { inclusive=true }
+    g=cg_adv(g)
+    // hidden limit slot
+    g=cg_declare(g,"__limit"+cg_num(g.label))
+    let limit_slot:i32=cg_slot(g,"__limit"+cg_num(g.label))
+    g=cg_expr(g)
+    g=cg_emit(g,"  mov %rax, -"+cg_num((limit_slot+1)*8)+"(%rbp)")
+    var step:i64=1
+    if cg_is(g,"step") {
+      g=cg_adv(g)
+      if cg_is(g,"-") { step=0-1; g=cg_adv(g); g=cg_adv(g) } els { g=cg_adv(g) }
+    }
+    let start_label:i32=g.label
+    g.label=g.label+1
+    let cont_label:i32=g.label
+    g.label=g.label+1
+    let end_label:i32=g.label
+    g.label=g.label+1
+    g=cg_emit(g,".L"+cg_num(start_label)+":")
+    g=cg_emit(g,"  mov -"+cg_num((slot+1)*8)+"(%rbp), %rax")
+    g=cg_emit(g,"  cmp -"+cg_num((limit_slot+1)*8)+"(%rbp), %rax")
+    if step>0 && inclusive { g=cg_emit(g,"  jg .L"+cg_num(end_label)) }
+    if step>0 && !inclusive { g=cg_emit(g,"  jge .L"+cg_num(end_label)) }
+    if step<0 && inclusive { g=cg_emit(g,"  jl .L"+cg_num(end_label)) }
+    if step<0 && !inclusive { g=cg_emit(g,"  jle .L"+cg_num(end_label)) }
+    g.break_labels=push(g.break_labels,end_label)
+    g.cont_labels=push(g.cont_labels,cont_label)
+    g=cg_block(g)
+    g=cg_emit(g,".L"+cg_num(cont_label)+":")
+    g=cg_emit(g,"  mov -"+cg_num((slot+1)*8)+"(%rbp), %rax")
+    g=cg_emit(g,"  add $"+cg_num(step)+", %rax")
+    g=cg_emit(g,"  mov %rax, -"+cg_num((slot+1)*8)+"(%rbp)")
+    g=cg_emit(g,"  jmp .L"+cg_num(start_label))
+    ret cg_emit(g,".L"+cg_num(end_label)+":")
+  }
+  // assignment or expression statement
+  let name:str=text
+  g=cg_adv(g)
+  if cg_is(g,"=") {
+    g=cg_adv(g)
+    g=cg_expr(g)
+    let slot:i32=cg_slot(g,name)
+    ret cg_emit(g,"  mov %rax, -"+cg_num((slot+1)*8)+"(%rbp)")
+  }
+  g.pos=g.pos-1
+  ret cg_expr(g)
+}
+
+fn cg_print_routine()->str {
+  ret "tk_print_int:\n"
+    + "  push %rbp\n  mov %rsp, %rbp\n  sub $64, %rsp\n"
+    + "  mov %rax, %rcx\n  lea -1(%rbp), %rsi\n  movb $10, (%rsi)\n  mov $1, %r9\n  mov $0, %r10\n"
+    + "  cmp $0, %rcx\n  jge .Lprint_zero\n  mov $1, %r10\n  neg %rcx\n"
+    + ".Lprint_zero:\n  cmp $0, %rcx\n  jne .Lprint_loop\n"
+    + "  dec %rsi\n  movb $48, (%rsi)\n  inc %r9\n  jmp .Lprint_write\n"
+    + ".Lprint_loop:\n  cmp $0, %rcx\n  je .Lprint_sign\n"
+    + "  mov %rcx, %rax\n  cqo\n  mov $10, %r8\n  idiv %r8\n"
+    + "  mov %rax, %rcx\n  add $48, %rdx\n  dec %rsi\n  movb %dl, (%rsi)\n  inc %r9\n"
+    + "  jmp .Lprint_loop\n"
+    + ".Lprint_sign:\n  cmp $0, %r10\n  je .Lprint_write\n"
+    + "  dec %rsi\n  movb $45, (%rsi)\n  inc %r9\n"
+    + ".Lprint_write:\n  mov %r9, %rdx\n"
+    + "  mov $1, %rax\n  mov $1, %rdi\n  syscall\n"
+    + "  leave\n  ret\n"
+}
+
+fn codegen(src:str)->str {
+  var g:Gen=Gen{src:src, tokens:scan_text(src), pos:0, names:"|", code:"", label:1, err:0, break_labels:[], cont_labels:[]}
+  var at:i32=0
+  var found:i32=0-1
+  whl at+1<len(g.tokens) && found<0 {
+    let tok:i32=g.tokens[at]
+    let word:str=str.slice(src,scan_start(tok),scan_start(tok)+scan_length(tok))
+    let tok2:i32=g.tokens[at+1]
+    let word2:str=str.slice(src,scan_start(tok2),scan_start(tok2)+scan_length(tok2))
+    if word=="fn" && word2=="main" { found=at }
+    at=at+1
+  }
+  if found<0 { out("TK codegen error: no fn main"); ret "" }
+  g.pos=found+2
+  whl g.pos<len(g.tokens) && !cg_is(g,"{") { g=cg_adv(g) }
+  g=cg_emit(g,"  .text")
+  g=cg_emit(g,"  .globl _start")
+  g=cg_emit(g,"_start:")
+  g=cg_emit(g,"  push %rbp")
+  g=cg_emit(g,"  mov %rsp, %rbp")
+  g=cg_emit(g,"  sub $512, %rsp")
+  g=cg_block(g)
+  g=cg_emit(g,"  mov $0, %rdi")
+  g=cg_emit(g,"  mov $60, %rax")
+  g=cg_emit(g,"  syscall")
+  g.code=g.code+cg_print_routine()
+  if g.err>0 { ret "" }
+  ret g.code
+}
+
+fn main()->i32 {
+  let sample:str="fn main()->i32 { var total:i64=0; for i in 0..10 { total=total+i } out(total); if total==45 { out(1) } els { out(0) } ret 0 }"
+  let asm:str=codegen(sample)
+  if len(asm)==0 { out("Tk-written codegen: FAIL"); ret 1 }
+  if !fs.write("build/codegen_test.s",asm) { out("Tk-written codegen: FAIL write"); ret 1 }
+  out("codegen assembly bytes",len(asm))
+  out("Tk-written codegen: PASS")
+  ret 0
+}
