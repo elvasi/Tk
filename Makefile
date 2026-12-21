@@ -48,6 +48,7 @@ test: $(TK)
 	./$(TK) run tests/module_main.tk
 	./$(TK) run tests/structs_enums_match.tk
 	./$(TK) run tests/everyday_tools.tk
+	./$(TK) run stdlib/math.tk
 	./$(TK) run examples/structs_enums_match.tk
 	! ./$(TK) check tests/invalid_struct_field.tk
 	! ./$(TK) check tests/invalid_match_exhaustive.tk

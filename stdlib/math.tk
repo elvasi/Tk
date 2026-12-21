@@ -109,3 +109,10 @@ fn i64_is_square(value:i64)->bool {
     let root:i64=i64_sqrt(value)
     return root*root==value
 }
+
+fn main()->i32 {
+    if i64_abs(0-5)!=5 || i64_min(3,7)!=3 || i64_max(3,7)!=7 { out("Tk math: FAIL"); return 1 }
+    if i64_clamp(99,0,10)!=10 || !i64_is_even(42) { out("Tk math: FAIL"); return 1 }
+    out("Tk math: PASS")
+    return 0
+}
