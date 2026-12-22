@@ -1,18 +1,24 @@
-# Android target — stage 1 design
+# Android target — stage 2 (PIE output)
 
-Status: design only. No Android SDK, emulator or device is available
-on the development machine, so nothing here is verified on Android
-yet. This document records the route and the honest blockers.
+Status: PIE output implemented and emulator-verified; still not an
+Android app. No Android SDK, emulator or device is available on the
+development machine, so nothing here is verified on Android yet.
+This document records the route and the honest blockers.
 
 ## What exists today
 
-- ARM64 stage 2 codegen (`compiler/arm64_writer.tk`): integer
-  variables and expressions, `if`/`els`, `whl`, `for` ranges,
-  `brk`/`cnt`, `out` for integers and strings, exit code.
+- ARM64 stage 3 codegen (`compiler/arm64_writer.tk`): integer
+  functions with calls/recursion, variables and expressions,
+  `if`/`els`, `whl`, `for` ranges, `brk`/`cnt`, `out` for integers
+  and strings, exit code.
 - `tk build hello.tk hello.arm` writes a static ARM64 Linux ELF
   using raw `write`/`exit` syscalls. Verified by file type,
   disassembly and `tools/arm64_emulate.py` differential tests
   against the native build. Not run on ARM hardware or qemu.
+- `tk build hello.tk hello.apie` writes a position-independent
+  `ET_DYN` ARM64 ELF (load base 0, PT_LOAD + PT_DYNAMIC with
+  DT_NULL, no relocations: all emitted code is PC-relative).
+  Emulator differential PASS in `tools/arm64_tests.sh`.
 
 ## Why the .arm file does not just run on Android
 
@@ -33,13 +39,11 @@ yet. This document records the route and the honest blockers.
 
 ## Stage plan
 
-1. **ARM64 codegen subset** — done (stage 2 above).
-2. **PIE output** — emit `ET_DYN` with position-independent code
-   (adr/adrp only, no absolute addresses; the current codegen is
-   already PC-relative for strings and branches) plus the minimal
-   dynamic section bionic needs. Test with `readelf` structure
-   checks; run under qemu-aarch64 with a bionic sysroot if one
-   becomes available.
+1. **ARM64 codegen subset** — done (stage 3 above).
+2. **PIE output** — done as `.apie` above: `ET_DYN`, PC-relative
+   code, minimal PT_DYNAMIC. Still missing for bionic: PT_INTERP
+   naming `/system/bin/linker64` and any DT_NEEDED entries; those
+   arrive with the libc step below. Not run under qemu or Android.
 3. **libc surface** — call `write`/`exit` through the PLT against
    `libc.so` instead of raw syscalls, so the binary is a normal
    Android native executable for `adb shell` testing.

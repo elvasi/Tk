@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tiny AArch64 emulator for Tk's ARM64 stage 2 subset.
+"""Tiny AArch64 emulator for Tk's ARM64 stage 3 subset.
 
 This is a verification aid, not a claim of running on ARM hardware:
 it decodes only the instructions compiler/arm64_writer.tk emits,
@@ -143,6 +143,32 @@ class Emu:
             else:
                 self.set_flags_sub(a, imm)
                 name = f"cmp x{rn}, #{imm}"
+        elif word & 0xFFE00C00 in (0xF8400000, 0xF8000000):
+            # ldur/stur x, [x29, #imm9] (function frame locals)
+            imm = sx((word >> 12) & 0x1FF, 9)
+            addr = self.get(rn, sp_ok=True) + imm
+            if word & 0xFFE00C00 == 0xF8400000:
+                self.set(rd, struct.unpack("<Q", self.read(addr, 8))[0])
+                name = f"ldur x{rd}, [x{rn}, #{imm}]"
+            else:
+                self.write(addr, struct.pack("<Q", self.get(rd)))
+                name = f"stur x{rd}, [x{rn}, #{imm}]"
+        elif word & 0xFFC00000 in (0xA9800000, 0xA8C00000):
+            # stp pre-index / ldp post-index (frame save/restore)
+            imm = sx((word >> 15) & 0x7F, 7) * 8
+            rt2 = (word >> 10) & 31
+            if word & 0xFFC00000 == 0xA9800000:
+                addr = self.get(rn, sp_ok=True) + imm
+                self.write(addr, struct.pack("<Q", self.get(rd)))
+                self.write(addr + 8, struct.pack("<Q", self.get(rt2)))
+                self.set(rn, addr, sp_ok=True)
+                name = f"stp x{rd}, x{rt2}, [x{rn}, #{imm}]!"
+            else:
+                addr = self.get(rn, sp_ok=True)
+                self.set(rd, struct.unpack("<Q", self.read(addr, 8))[0])
+                self.set(rt2, struct.unpack("<Q", self.read(addr + 8, 8))[0])
+                self.set(rn, addr + imm, sp_ok=True)
+                name = f"ldp x{rd}, x{rt2}, [x{rn}], #{imm}"
         elif word & 0xFFE00000 == 0xF9000000:
             addr = self.get(rn, sp_ok=True) + (((word >> 10) & 0xFFF) << 3)
             self.write(addr, struct.pack("<Q", self.get(rd)))

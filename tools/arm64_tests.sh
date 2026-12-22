@@ -1,5 +1,5 @@
 #!/bin/sh
-# ARM64 stage 2 differential tests: native x86 output vs the small
+# ARM64 stage 3 differential tests: native x86 output vs the small
 # AArch64 emulator in tools/arm64_emulate.py. This is not a run on
 # ARM hardware or qemu; it verifies the emitted instructions decode
 # and execute with the same semantics as the native build.
@@ -77,10 +77,58 @@ check fn_main 'fn main()->i32 {
   ret 0
 }'
 
+check fn_call 'fn dbl(n:i32)->i32 { ret n*2 }
+out(dbl(21))'
+check fib_recursion 'fn fib(n)
+ if n<2
+  ret n
+ ret fib(n-1)+fib(n-2)
+out(fib(15))'
+check fn_locals 'fn sum_to(n)
+ total=0
+ for i in 1..=n
+  total+=i
+ ret total
+out(sum_to(10), sum_to(5))'
+check mutual_recursion 'fn is_even(n)
+ if n==0
+  ret 1
+ ret is_odd(n-1)
+fn is_odd(n)
+ if n==0
+  ret 0
+ ret is_even(n-1)
+out(is_even(10), is_odd(7))'
+check fn_main_call 'fn square(n:i32)->i32 { ret n*n }
+fn main()->i32 {
+  out(square(9))
+  ret 0
+}'
+
+# Android PIE stage: ET_DYN output must emulate identically.
+printf '%s\n' 'fn fib(n)
+ if n<2
+  ret n
+ ret fib(n-1)+fib(n-2)
+out(fib(10))' > "$TMP/prog.tk"
+if "$TK" build "$TMP/prog.tk" "$TMP/prog.apie" >/dev/null 2>&1; then
+  pie_out="$(python3 tools/arm64_emulate.py "$TMP/prog.apie" 2>&1)"; pie_code=$?
+  pie_type="$(python3 -c "import struct,sys; d=open(sys.argv[1],'rb').read(); print(struct.unpack_from('<H',d,16)[0], struct.unpack_from('<H',d,18)[0])" "$TMP/prog.apie")"
+  if [ "$pie_out" = "55" ] && [ "$pie_code" = 0 ] && [ "$pie_type" = "3 183" ]; then
+    echo "PASS android_pie"
+  else
+    echo "FAIL android_pie out=[$pie_out]($pie_code) type=[$pie_type]"; fail=1
+  fi
+else
+  echo "FAIL android_pie build"; fail=1
+fi
+
 reject struct 'stc P { x:i32 }
 out(1)'
-reject other_fn 'fn dbl(n:i32)->i32 { ret n*2 }
-out(dbl(2))'
+reject string_param 'fn hi(s:str)->i32 { ret 1 }
+out(hi("x"))'
+reject wrong_argc 'fn dbl(n:i32)->i32 { ret n*2 }
+out(dbl(1,2))'
 reject array 'xs=[1,2,3]
 out(xs[0])'
 reject float 'out(1.5)'

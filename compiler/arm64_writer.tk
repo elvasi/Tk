@@ -1,26 +1,29 @@
 #tk 0.1
 #mode app
 
-// ARM64 (AArch64) Linux ELF target, stage 2.
+// ARM64 (AArch64) Linux ELF target, stage 3.
 // `tk build hello.tk hello.arm` writes a real ARM64 ELF executable:
 // hand-encoded AArch64 instructions, no assembler, no linker, no C.
 // This is the bridge to phones, modern Macs and ARM consoles.
 //
-// Stage 2 subset: script mode or fn main; integer/boolean variables
-// (up to 10, in x19-x28), integer expressions (+ - * / %, comparisons,
-// && || !, parentheses, len of a string), assignment and compound
-// assignment, if/els/elif, whl/while, for ranges (step included),
-// brk/cnt, out(integer), out("literal"), out(string name), ret code.
+// Stage 3 subset: script mode or fn main, plus integer functions
+// with up to 8 parameters, calls and recursion (locals live in
+// stack frames, so recursion cannot clobber caller variables).
+// Integer/boolean variables (main: up to 10, in x19-x28),
+// expressions (+ - * / %, comparisons, && || !, parentheses, len
+// of a string), assignment and compound assignment, if/els/elif,
+// whl/while, for ranges (step included), brk/cnt, out(integer),
+// out("literal"), out(string name in main), ret code/value.
 // Division/modulo by zero exits 1. Overflow is not trapped on ARM64
-// yet. Anything else (other functions, modules, structs, enums,
-// match, arrays, floats, calls) is rejected with a compile failure
+// yet. Anything else (modules, structs, enums, match, arrays,
+// floats, string parameters/locals) is rejected with a compile failure
 // instead of being silently dropped. Not run on ARM hardware or an
 // emulator yet: file type, disassembly and a small instruction
 // emulator in tools/ are the verification so far.
 
 use "script_mode.tk"
 
-stc AGen { src:str, tokens:array, pos:i32, code:array, names:str, str_names:str, str_labels:array, str_lens:array, blob:str, label_pos:array, fix_pos:array, fix_label:array, fix_kind:array, break_labels:array, cont_labels:array, break_sp:array, err_id:i32, print_label:i32, trap_label:i32, trap_str:i32 }
+stc AGen { src:str, tokens:array, pos:i32, code:array, names:str, str_names:str, str_labels:array, str_lens:array, blob:str, label_pos:array, fix_pos:array, fix_label:array, fix_kind:array, break_labels:array, cont_labels:array, break_sp:array, err_id:i32, print_label:i32, trap_label:i32, trap_str:i32, fn_names:str, fn_labels:array, fn_at:array, fn_params:array, in_fn:bol, local_names:str }
 
 fn a64_word(var code:array,var w:i64)->array {
   for i in 0..4 { code=push(code,w%256); w=w/256 }
@@ -86,6 +89,27 @@ fn a64_pop_x1(var g:AGen)->AGen {
   g=a64_emit(g,4181721088+31*32+1)
   ret a64_add_imm(g,31,31,16)
 }
+fn a64_pop_reg(var g:AGen,rd:i64)->AGen {
+  g=a64_emit(g,4181721088+31*32+rd)
+  ret a64_add_imm(g,31,31,16)
+}
+// Local slot i lives at [x29, -16-i*16] inside the function frame.
+fn a64_local_off(idx:i32)->i64 { ret 0-16-idx*16 }
+fn a64_ldur(var g:AGen,rd:i64,off:i64)->AGen {
+  var imm9:i64=off
+  if imm9<0 { imm9=imm9+512 }
+  ret a64_emit(g,4164943872+imm9*4096+29*32+rd)
+}
+fn a64_stur(var g:AGen,rs:i64,off:i64)->AGen {
+  var imm9:i64=off
+  if imm9<0 { imm9=imm9+512 }
+  ret a64_emit(g,4160749568+imm9*4096+29*32+rs)
+}
+fn a64_fn_epilogue(var g:AGen)->AGen {
+  g=a64_add_imm(g,31,29,0)
+  g=a64_emit(g,2831252477)
+  ret a64_emit(g,3596551104)
+}
 fn a64_cmp_reg(var g:AGen,rn:i64,rm:i64)->AGen {
   ret a64_emit(g,3942645791+rm*65536+rn*32)
 }
@@ -142,6 +166,10 @@ fn a64_index(blob:str,name:str)->i32 {
   ret found
 }
 fn a64_declare(var g:AGen,name:str)->AGen {
+  if g.in_fn {
+    if a64_index(g.local_names,name)<0 { g.err_id=1 }
+    ret g
+  }
   if a64_index(g.names,name)>=0 { ret g }
   if a64_index(g.str_names,name)>=0 { g.err_id=1; ret g }
   var count:i32=0
@@ -154,6 +182,28 @@ fn a64_var_reg(var g:AGen,name:str)->i64 {
   let idx:i32=a64_index(g.names,name)
   if idx<0 { ret 0-1 }
   ret 19+idx
+}
+// Load variable name into x0; false if unknown in this scope.
+fn a64_load_var(var g:AGen,name:str)->AGen {
+  if g.in_fn {
+    let idx:i32=a64_index(g.local_names,name)
+    if idx<0 { g.err_id=1; ret g }
+    ret a64_ldur(g,0,a64_local_off(idx))
+  }
+  let reg:i64=a64_var_reg(g,name)
+  if reg<0 { g.err_id=1; ret g }
+  ret a64_mov_reg(g,0,reg)
+}
+// Store x0 into variable name.
+fn a64_store_var(var g:AGen,name:str)->AGen {
+  if g.in_fn {
+    let idx:i32=a64_index(g.local_names,name)
+    if idx<0 { g.err_id=1; ret g }
+    ret a64_stur(g,0,a64_local_off(idx))
+  }
+  let reg:i64=a64_var_reg(g,name)
+  if reg<0 { g.err_id=1; ret g }
+  ret a64_mov_reg(g,reg,0)
 }
 fn a64_unescape(raw:str)->str {
   // raw includes the surrounding quotes
@@ -228,11 +278,31 @@ fn a64_primary(var g:AGen)->AGen {
     if size<0 { g.err_id=1; ret g }
     ret a64_mov_imm(g,0,size)
   }
+  if a64_kind(g)==1 && a64_peek(g,1)=="(" {
+    let fidx:i32=a64_index(g.fn_names,word)
+    if fidx<0 { g.err_id=1; g.pos=g.pos+1; ret g }
+    g.pos=g.pos+2
+    var argc:i32=0
+    if a64_text(g)!=")" {
+      whl g.err_id==0 {
+        g=a64_expr(g)
+        g=a64_push_x0(g)
+        argc=argc+1
+        if a64_text(g)=="," { g.pos=g.pos+1 } els { brk }
+      }
+    }
+    g=a64_expect(g,")")
+    if argc!=g.fn_params[fidx] { g.err_id=1; ret g }
+    var ai:i32=argc-1
+    whl ai>=0 {
+      g=a64_pop_reg(g,ai)
+      ai=ai-1
+    }
+    ret a64_branch(g,2483027968,g.fn_labels[fidx],1)
+  }
   if a64_kind(g)==1 {
-    let reg:i64=a64_var_reg(g,word)
-    if reg<0 { g.err_id=1; g.pos=g.pos+1; ret g }
     g.pos=g.pos+1
-    ret a64_mov_reg(g,0,reg)
+    ret a64_load_var(g,word)
   }
   g.err_id=1
   g.pos=g.pos+1
@@ -322,15 +392,14 @@ fn a64_block(var g:AGen)->AGen {
 fn a64_assign_rhs(var g:AGen,name:str)->AGen {
   // pos is just after "="
   if a64_kind(g)==5 {
+    if g.in_fn { g.err_id=1; g.pos=g.pos+1; ret g }
     let text:str=a64_unescape(a64_text(g))
     g.pos=g.pos+1
     ret a64_add_string(g,name,text)
   }
   g=a64_declare(g,name)
   g=a64_expr(g)
-  let reg:i64=a64_var_reg(g,name)
-  if reg<0 { g.err_id=1; ret g }
-  ret a64_mov_reg(g,reg,0)
+  ret a64_store_var(g,name)
 }
 fn a64_out(var g:AGen)->AGen {
   g.pos=g.pos+1
@@ -344,7 +413,7 @@ fn a64_out(var g:AGen)->AGen {
       g.pos=g.pos+1
       g=a64_add_string(g,"",text)
       g=a64_write_string(g,len(g.str_labels)-1)
-    } els if a64_kind(g)==1 && a64_index(g.str_names,a64_text(g))>=0 && (a64_peek(g,1)=="," || a64_peek(g,1)==")") {
+    } els if a64_kind(g)==1 && g.in_fn==false && a64_index(g.str_names,a64_text(g))>=0 && (a64_peek(g,1)=="," || a64_peek(g,1)==")") {
       let idx:i32=a64_index(g.str_names,a64_text(g))
       g.pos=g.pos+1
       g=a64_write_string(g,idx)
@@ -407,9 +476,8 @@ fn a64_stmt(var g:AGen)->AGen {
     g=a64_expect(g,"in")
     g=a64_declare(g,name)
     g=a64_expr(g)
-    let reg:i64=a64_var_reg(g,name)
-    if reg<0 { g.err_id=1; ret g }
-    g=a64_mov_reg(g,reg,0)
+    g=a64_store_var(g,name)
+    if g.err_id!=0 { ret g }
     var inclusive:bol=false
     if a64_text(g)=="..=" { inclusive=true; g.pos=g.pos+1 }
     els {
@@ -439,7 +507,8 @@ fn a64_stmt(var g:AGen)->AGen {
     g=a64_new_label(g)
     g=a64_set_label(g,start_lab)
     g=a64_emit(g,4181721088+31*32+1)
-    g=a64_cmp_reg(g,reg,1)
+    g=a64_load_var(g,name)
+    g=a64_cmp_reg(g,0,1)
     var exit_cond:i64=10
     if inclusive { exit_cond=12 }
     g=a64_branch(g,1409286144+exit_cond,end_lab,2)
@@ -459,7 +528,10 @@ fn a64_stmt(var g:AGen)->AGen {
     } els {
       g=a64_mov_imm(g,0,1)
     }
-    g=a64_emit(g,2332033024+0*65536+reg*32+reg)
+    g=a64_mov_reg(g,2,0)
+    g=a64_load_var(g,name)
+    g=a64_emit(g,2332033024+2*65536+0*32+0)
+    g=a64_store_var(g,name)
     g=a64_branch(g,335544320,start_lab,1)
     g=a64_set_label(g,end_lab)
     g=a64_add_imm(g,31,31,16)
@@ -484,6 +556,7 @@ fn a64_stmt(var g:AGen)->AGen {
     } els {
       g=a64_expr(g)
     }
+    if g.in_fn { ret a64_fn_epilogue(g) }
     ret a64_exit_x0(g)
   }
   if word=="out" && a64_peek(g,1)=="(" {
@@ -506,14 +579,16 @@ fn a64_stmt(var g:AGen)->AGen {
       ret a64_assign_rhs(g,name)
     }
     g=a64_declare(g,name)
-    let reg:i64=a64_var_reg(g,name)
-    if reg<0 { g.err_id=1; ret g }
-    ret a64_mov_imm(g,reg,0)
+    g=a64_mov_imm(g,0,0)
+    ret a64_store_var(g,name)
   }
   if a64_kind(g)==1 && a64_peek(g,1)=="=" {
     let name:str=word
     g.pos=g.pos+2
     ret a64_assign_rhs(g,name)
+  }
+  if a64_kind(g)==1 && a64_peek(g,1)=="(" {
+    ret a64_expr(g)
   }
   g.err_id=1
   g.pos=g.pos+1
@@ -586,52 +661,197 @@ fn a64_patch(var g:AGen)->array {
   var bytes:array=g.code
   for f in 0..len(g.fix_pos) {
     let at:i32=g.fix_pos[f]
-    let target:i32=g.label_pos[g.fix_label[f]]
-    var word:i64=bytes[at]+bytes[at+1]*256+bytes[at+2]*65536+bytes[at+3]*16777216
-    let offset:i64=target-at
+    let tgt:i32=g.label_pos[g.fix_label[f]]
+    var wval:i64=bytes[at]+bytes[at+1]*256+bytes[at+2]*65536+bytes[at+3]*16777216
+    let offset:i64=tgt-at
     if g.fix_kind[f]==1 {
       var imm:i64=offset/4
       if imm<0 { imm=imm+67108864 }
-      word=(word/67108864)*67108864+imm
+      wval=(wval/67108864)*67108864+imm
     }
     if g.fix_kind[f]==2 {
       var imm19:i64=offset/4
       if imm19<0 { imm19=imm19+524288 }
-      word=word-((word/32)%524288)*32+imm19*32
+      wval=wval-((wval/32)%524288)*32+imm19*32
     }
     if g.fix_kind[f]==3 {
       var v:i64=offset
       if v<0 { v=v+2097152 }
-      word=268435457+(v%4)*536870912+(v/4)*32
+      wval=268435457+(v%4)*536870912+(v/4)*32
     }
     for i in 0..4 {
-      bytes[at+i]=word%256
-      word=word/256
+      bytes[at+i]=wval%256
+      wval=wval/256
     }
   }
   ret bytes
 }
 
-// Compile the stage 2 subset to AArch64 code bytes, [] if unsupported.
+// Collect one function definition starting at token index at
+// (the fn keyword): name, parameter names, body token index.
+fn a64_collect_fn(var g:AGen,at:i32)->AGen {
+  g.pos=at+1
+  let name:str=a64_text(g)
+  if a64_index(g.fn_names,name)>=0 { g.err_id=1; ret g }
+  g.pos=g.pos+1
+  g=a64_expect(g,"(")
+  var params:str="|"
+  var count:i32=0
+  whl g.err_id==0 && a64_text(g)!=")" && g.pos<len(g.tokens) {
+    if count>0 { g=a64_expect(g,",") }
+    let pname:str=a64_text(g)
+    g.pos=g.pos+1
+    if a64_text(g)==":" {
+      g.pos=g.pos+1
+      let ptype:str=a64_text(g)
+      g.pos=g.pos+1
+      if ptype=="str" || ptype=="array" || ptype=="f64" { g.err_id=1 }
+      whl a64_text(g)=="[" { g.pos=g.pos+1; g=a64_expect(g,"]") }
+    }
+    params=params+pname+"|"
+    count=count+1
+  }
+  g=a64_expect(g,")")
+  if count>8 { g.err_id=1 }
+  if a64_text(g)=="->" {
+    g.pos=g.pos+1
+    let rtype:str=a64_text(g)
+    g.pos=g.pos+1
+    if rtype=="str" || rtype=="array" || rtype=="f64" { g.err_id=1 }
+  }
+  if a64_text(g)!="{" { g.err_id=1; ret g }
+  let lab:i32=len(g.label_pos)
+  g=a64_new_label(g)
+  g.fn_names=g.fn_names+name+"|"
+  g.fn_labels=push(g.fn_labels,lab)
+  g.fn_at=push(g.fn_at,at)
+  g.fn_params=push(g.fn_params,count)
+  // Parameter names are re-read from fn_at at emit time.
+  ret g
+}
+// Parameter names of the fn at token index at, as |a|b| blob.
+fn a64_fn_param_names(var g:AGen,at:i32)->str {
+  var params:str="|"
+  g.pos=at+1
+  g.pos=g.pos+1
+  g.pos=g.pos+1
+  whl a64_text(g)!=")" && g.pos<len(g.tokens) {
+    if a64_kind(g)==1 {
+      let pname:str=a64_text(g)
+      g.pos=g.pos+1
+      if a64_text(g)==":" {
+        g.pos=g.pos+1
+        g.pos=g.pos+1
+        whl a64_text(g)=="[" { g.pos=g.pos+1; g.pos=g.pos+1 }
+      }
+      params=params+pname+"|"
+    } els {
+      g.pos=g.pos+1
+    }
+  }
+  ret params
+}
+// Pre-scan a function body for local names (let/var, bare
+// assignment, for variable) so each gets a stack slot.
+fn a64_scan_locals(var g:AGen,body_at:i32,params:str)->str {
+  var locals:str=params
+  var depth:i32=0
+  var i:i32=body_at
+  whl i<len(g.tokens) {
+    g.pos=i
+    let w:str=a64_text(g)
+    if w=="{" { depth=depth+1 }
+    if w=="}" {
+      depth=depth-1
+      if depth==0 { ret locals }
+    }
+    var cand:str=""
+    if (w=="let" || w=="var" || w=="for") && i+1<len(g.tokens) {
+      g.pos=i+1
+      if a64_kind(g)==1 { cand=a64_text(g) }
+    }
+    if a64_kind(g)==1 && i+1<len(g.tokens) {
+      g.pos=i+1
+      if a64_text(g)=="=" {
+        g.pos=i
+        cand=a64_text(g)
+      }
+    }
+    if len(cand)>0 && a64_index(locals,cand)<0 {
+      locals=locals+cand+"|"
+    }
+    i=i+1
+  }
+  ret locals
+}
+fn a64_emit_fn(var g:AGen,fidx:i32)->AGen {
+  let at:i32=g.fn_at[fidx]
+  let params:str=a64_fn_param_names(g,at)
+  g.pos=at
+  whl g.pos<len(g.tokens) && a64_text(g)!="{" { g.pos=g.pos+1 }
+  let body_at:i32=g.pos
+  let locals:str=a64_scan_locals(g,body_at,params)
+  var nlocals:i32=0
+  for i in 0..len(locals) { if locals[i]==124 { nlocals=nlocals+1 } }
+  nlocals=nlocals-1
+  if nlocals>60 { g.err_id=1; ret g }
+  g=a64_set_label(g,g.fn_labels[fidx])
+  // stp x29,x30,[sp,-16]! ; mov x29,sp ; sub sp,sp,frame
+  g=a64_emit(g,2847898621)
+  g=a64_add_imm(g,29,31,0)
+  var frame_bytes:i64=nlocals*16
+  if frame_bytes%16!=0 { frame_bytes=frame_bytes+16 }
+  if frame_bytes>0 { g=a64_sub_imm(g,31,31,frame_bytes) }
+  var pi:i32=0
+  whl pi<g.fn_params[fidx] {
+    g=a64_stur(g,pi,a64_local_off(pi))
+    pi=pi+1
+  }
+  g.in_fn=true
+  g.local_names=locals
+  g.pos=body_at
+  g=a64_block(g)
+  g.in_fn=false
+  g.local_names="|"
+  g=a64_mov_imm(g,0,0)
+  ret a64_fn_epilogue(g)
+}
+
+// Compile the stage 3 subset to AArch64 code bytes, [] if unsupported.
 fn arm64_codegen(src_in:str)->array {
   let src:str=script_expand(src_in)
-  var g:AGen=AGen{src:src, tokens:scan_text(src), pos:0, code:[], names:"|", str_names:"|", str_labels:[], str_lens:[], blob:"", label_pos:[0-1,0-1], fix_pos:[], fix_label:[], fix_kind:[], break_labels:[], cont_labels:[], break_sp:[], err_id:0, print_label:0, trap_label:1, trap_str:0}
+  var g:AGen=AGen{src:src, tokens:scan_text(src), pos:0, code:[], names:"|", str_names:"|", str_labels:[], str_lens:[], blob:"", label_pos:[0-1,0-1], fix_pos:[], fix_label:[], fix_kind:[], break_labels:[], cont_labels:[], break_sp:[], err_id:0, print_label:0, trap_label:1, trap_str:0, fn_names:"|", fn_labels:[], fn_at:[], fn_params:[], in_fn:false, local_names:"|"}
   g=a64_add_string(g,"","Tk runtime error: division by zero")
-  // Reject declarations other than fn main before parsing the body.
+  // Collect function definitions; reject other declarations.
   var scan:i32=0
   var main_at:i32=0-1
+  var depth:i32=0
   whl scan<len(g.tokens) {
     g.pos=scan
     let word:str=a64_text(g)
-    if word=="fn" {
-      if a64_peek(g,1)=="main" { main_at=scan } els { ret [] }
+    if word=="{" { depth=depth+1 }
+    if word=="}" { depth=depth-1 }
+    if depth==0 && word=="fn" {
+      if a64_peek(g,1)=="main" { main_at=scan } els {
+        g=a64_collect_fn(g,scan)
+        if g.err_id!=0 { ret [] }
+      }
     }
-    if word=="stc" || word=="struct" || word=="enm" || word=="enum" || word=="use" || word=="mtc" || word=="match" || word=="const" {
+    if depth==0 && (word=="stc" || word=="struct" || word=="enm" || word=="enum" || word=="use" || word=="mtc" || word=="match" || word=="const") {
       ret []
     }
     if scan_kind(g.tokens[scan])==9 { ret [] }
     scan=scan+1
   }
+  // Entry: jump over function bodies to main.
+  let main_lab:i32=len(g.label_pos)
+  g=a64_new_label(g)
+  g=a64_branch(g,335544320,main_lab,1)
+  for f in 0..len(g.fn_labels) {
+    g=a64_emit_fn(g,f)
+    if g.err_id!=0 { ret [] }
+  }
+  g=a64_set_label(g,main_lab)
   if main_at>=0 {
     g.pos=main_at
     whl g.pos<len(g.tokens) && a64_text(g)!="{" { g.pos=g.pos+1 }
@@ -640,11 +860,25 @@ fn arm64_codegen(src_in:str)->array {
     g.pos=0
     whl g.err_id==0 && g.pos<len(g.tokens) {
       if a64_text(g)=="#" {
-        // skip a # line
         let tok:i64=g.tokens[g.pos]
         var line_end:i32=scan_start(tok)
         whl line_end<len(src) && src[line_end]!=10 { line_end=line_end+1 }
         whl g.pos<len(g.tokens) && scan_start(g.tokens[g.pos])<line_end { g.pos=g.pos+1 }
+      } els if a64_text(g)=="fn" {
+        // skip a function definition segment
+        var d:i32=0
+        var started:bol=false
+        whl g.pos<len(g.tokens) {
+          let w:str=a64_text(g)
+          if w=="{" { d=d+1; started=true }
+          if w=="}" {
+            d=d-1
+            g.pos=g.pos+1
+            if started && d==0 { brk }
+          } els {
+            g.pos=g.pos+1
+          }
+        }
       } els {
         g=a64_stmt(g)
       }
@@ -704,6 +938,54 @@ fn arm64_elf(code:array)->array {
   ret b
 }
 
+// Position-independent variant for Android stage 2: ET_DYN ELF,
+// load base 0, entry at header end, PT_LOAD + PT_DYNAMIC (DT_NULL
+// only). All emitted code is PC-relative (adr/branches), so no
+// relocations are needed. This is not yet an Android app: no
+// PT_INTERP/bionic, no libc PLT, no APK packaging, not device
+// tested. It is the loadable shape those steps build on.
+fn arm64_pie_elf(code:array)->array {
+  let header_size:i64=64+56+56+16
+  let total:i64=header_size+len(code)
+  var b:array=[127,69,76,70,2,1,1,0,0,0,0,0,0,0,0,0]
+  b=a64_put(b,3,2)
+  b=a64_put(b,183,2)
+  b=a64_put(b,1,4)
+  b=a64_put(b,header_size,8)
+  b=a64_put(b,64,8)
+  b=a64_put(b,0,8)
+  b=a64_put(b,0,4)
+  b=a64_put(b,64,2)
+  b=a64_put(b,56,2)
+  b=a64_put(b,2,2)
+  b=a64_put(b,0,2)
+  b=a64_put(b,0,2)
+  b=a64_put(b,0,2)
+  // PT_LOAD R+X, base 0
+  b=a64_put(b,1,4)
+  b=a64_put(b,5,4)
+  b=a64_put(b,0,8)
+  b=a64_put(b,0,8)
+  b=a64_put(b,0,8)
+  b=a64_put(b,total,8)
+  b=a64_put(b,total,8)
+  b=a64_put(b,4096,8)
+  // PT_DYNAMIC R, 16 bytes at offset 176
+  b=a64_put(b,2,4)
+  b=a64_put(b,4,4)
+  b=a64_put(b,176,8)
+  b=a64_put(b,176,8)
+  b=a64_put(b,176,8)
+  b=a64_put(b,16,8)
+  b=a64_put(b,16,8)
+  b=a64_put(b,8,8)
+  // DT_NULL
+  b=a64_put(b,0,8)
+  b=a64_put(b,0,8)
+  for i in 0..len(code) { b=push(b,code[i]) }
+  ret b
+}
+
 fn arm64_codegen_file(path:str)->array {
   ret arm64_codegen(fs.read(path))
 }
@@ -717,8 +999,12 @@ fn main()->i32 {
   if len(code)==0 { failures=failures+1 }
   let rejected:array=arm64_codegen("stc P { x:i32 }\nout(1)\n")
   if len(rejected)!=0 { failures=failures+1 }
-  let rejected_fn:array=arm64_codegen("fn dbl(n:i32)->i32 { ret n*2 }\nout(dbl(2))\n")
-  if len(rejected_fn)!=0 { failures=failures+1 }
+  let fn_code:array=arm64_codegen("fn dbl(n:i32)->i32 { ret n*2 }\nout(dbl(21))\n")
+  if len(fn_code)==0 { failures=failures+1 }
+  let fib_code:array=arm64_codegen("fn fib(n)\n if n<2\n  ret n\n ret fib(n-1)+fib(n-2)\nout(fib(10))\n")
+  if len(fib_code)==0 { failures=failures+1 }
+  let rejected_str_fn:array=arm64_codegen("fn hi(s:str)->i32 { ret 1 }\nout(hi(\"x\"))\n")
+  if len(rejected_str_fn)!=0 { failures=failures+1 }
   if failures!=0 {
     out("Tk ARM64: FAIL",failures)
     ret 1
