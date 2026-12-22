@@ -624,6 +624,8 @@ fn ng_stmt(var g:NGen)->NGen {
     let name:str=ng_text(g); g=ng_adv(g)
     if ng_is(g,":") { g=ng_adv(g); if ng_is(g,"str") { g.str_names=g.str_names+name+"|" } if ng_is(g,"array") { g.arr_names=g.arr_names+name+"|" } g.var_types=g.var_types+name+":"+ng_text(g)+"|"; g=ng_adv(g) }
     g=ng_accept(g,"=")
+    if ng_is(g,"[") { g.arr_names=g.arr_names+name+"|" }
+    if g.pos<len(g.tokens) && scan_kind(g.tokens[g.pos])==5 { g.str_names=g.str_names+name+"|" }
     g=ng_declare(g,name)
     g=ng_expr(g)
     ret ng_store(g,ng_slot(g,name))
@@ -780,7 +782,9 @@ fn ng_stmt(var g:NGen)->NGen {
     var step_val:i64=1
     if ng_is(g,"step") {
       g=ng_adv(g)
-      if ng_is(g,"-") { step_val=0-1; g=ng_adv(g); g=ng_adv(g) } els { g=ng_adv(g) }
+      var step_sign:i64=1
+      if ng_is(g,"-") { step_sign=0-1; g=ng_adv(g) }
+      step_val=step_sign*ng_parse_int(ng_text(g)); g=ng_adv(g)
     }
     g=ng_new_label(g); let cont_label:i32=g.label_id
     g=ng_new_label(g); let end_label:i32=g.label_id
