@@ -84,7 +84,7 @@ History: [docs/HISTORY.md](docs/HISTORY.md) · Progress colours: [docs/PROGRESS.
 
 ```tk
 fn main()->i32 {
-  out("Salut, eu sunt elvasi")
+  out("Hello, I am elvasi")
   out(2+3)
   for i in 1..6 {
     out(i)
