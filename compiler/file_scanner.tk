@@ -70,18 +70,19 @@ fn scan_start(word:i64)->i32 { ret word/16777216 }
 
 
 fn scan_blob_has(blob:str,src:str,start:i32,tok_len:i32)->bol {
+  let bn:i32=len(blob)
   var i:i32=0
-  whl i+1<len(blob) {
+  whl i+1<bn {
     if blob[i+1]==src[start] {
       var j:i32=0
       var same:bol=true
       whl j<tok_len {
-        if i+1+j>=len(blob) || blob[i+1+j]!=src[start+j] { same=false; j=tok_len } els { j=j+1 }
+        if i+1+j>=bn || blob[i+1+j]!=src[start+j] { same=false; j=tok_len } els { j=j+1 }
       }
-      if same && i+1+tok_len<len(blob) && blob[i+1+tok_len]==124 { ret true }
+      if same && i+1+tok_len<bn && blob[i+1+tok_len]==124 { ret true }
     }
     i=i+1
-    whl i<len(blob) && blob[i]!=124 { i=i+1 }
+    whl i<bn && blob[i]!=124 { i=i+1 }
   }
   ret false
 }
