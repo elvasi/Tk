@@ -20,7 +20,8 @@ humans, and every token, megabyte, and watt costs something.
    power, better performance.
 5. **Independent.** Tk compiles Tk. No permanent dependence on C, GCC, or
    any host language.
-6. **Its own OS, last.** After running on everyone else's systems, Tk runs
+6. **Consoles too.** Xbox, PlayStation and Nintendo are target platforms, after the main OSes. Consoles need official dev kits and platform approval, so this is a later stage.
+7. **Its own OS, last.** After running on everyone else's systems, Tk runs
    its own operating system — kernel, drivers, and AI written in Tk. The OS
    has no name yet; naming it is elvasi's choice.
 
