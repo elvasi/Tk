@@ -1,0 +1,17 @@
+// Power-of-two division/remainder: sign-correct truncating semantics.
+fn main()->i32 {
+  out(7/2)
+  out(0-7/2)
+  out(7%4)
+  out(0-7%4)
+  out(0-8%4)
+  out(100/16)
+  out(0-100/16)
+  out(100%16)
+  out(0-100%16)
+  var x:i64=0-123456789
+  out(x/16777216)
+  out(x%256)
+  out(x/256)
+  ret 0
+}

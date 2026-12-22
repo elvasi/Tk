@@ -14,7 +14,7 @@ Legend: 🟢 full ready · 🟡 almost done · 🟠 skeleton / little progress �
 | Arrays / strings / file I/O | 🟡 | works; capacity push, binary-safe bytes |
 | Type checker (Tk) | 🟡 | stage 6; literal/variable expression typing plus loop-control, immutability, call arity/type, struct/enum/match, unknown-type and module checks; all 24 invalid test files rejected; no full inference |
 | Interpreter (Tk) | 🟡 | stage 3; structs/enums/match/modules/opt-res/generics/fs-str builtins; float arrays and map array-fields match native; 28/28 non-socket examples match native |
-| Independence | 🟡 | 14,403 Tk lines (95.7% of Tk+C); tk suite/fuzz/count in Tk; C = first build + reference only; Python emulator/BPE, shell bootstrap, JS editor remain |
+| Independence | 🟡 | 14,523 Tk lines (95.7% of Tk+C); tk suite/fuzz/count in Tk; C = first build + reference only; Python emulator/BPE, shell bootstrap, JS editor remain |
 | Bootstrap test Tk compiles Tk | 🟢 | stage1 == stage2 byte-identical, make bootstrap |
 | Generics | 🟠 | fn name<T> erased stage 1; no generic structs/monomorphisation |
 | opt/res | 🟠 | some/none/ok/err + unwrap; no generic payload typing |

@@ -35,7 +35,7 @@ Rust: production memory safety and performance; Tk is a 10k-line research langua
 
 Counted from the repository, excluding build output and the local docs archive:
 
-- **14,403 Tk lines** in 151 `.tk` files — **95.7%** of Tk+C lines
+- **14,523 Tk lines** in 152 `.tk` files — **95.7%** of Tk+C lines
 - **646 C lines** (`src/tk.c`) — bootstrap/reference only
 - Compiler: **9,109 Tk lines** in 29 files
 - Tests: 55 files · Examples: 31 · Docs: 28 files
@@ -128,7 +128,7 @@ tk pkg
 
 ## Examples
 
-31 examples in `examples/`, including script mode, native f64, the
+32 examples in `examples/`, including script mode, native f64, the
 ARM64 stage 5 subset (`examples/arm64.tk`, `examples/arm64_structs.tk`),
 terminal games (`examples/game_guess.tk`, `examples/canvas_game.tk`),
 a website generator that writes HTML (`examples/website.tk`), a tiny

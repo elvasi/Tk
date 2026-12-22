@@ -106,12 +106,13 @@ fn tc_fn_return_family(var p:Parser,node:i32)->str {
 }
 
 fn tc_var_family(var_types:str,name:str)->str {
-  if !str.contains(var_types,"|"+name+":") { ret "" }
-  let vpos:i32=str.find(var_types,"|"+name+":")
-  let rest:str=str.slice(var_types,vpos+len(name)+2,len(var_types))
-  let vend:i32=str.find(rest,"|")
-  if vend<0 { ret "" }
-  ret str.slice(rest,0,vend)
+  let vf_pos:i32=str.find(var_types,"|"+name+":")
+  if vf_pos<0 { ret "" }
+  let vf_start:i32=vf_pos+len(name)+2
+  var vf_end:i32=vf_start
+  whl vf_end<len(var_types) && var_types[vf_end]!=124 { vf_end=vf_end+1 }
+  if vf_end>=len(var_types) { ret "" }
+  ret str.slice(var_types,vf_start,vf_end)
 }
 
 fn tc_expr_family(var p:Parser,at:i32,var_types:str)->str {
@@ -155,7 +156,24 @@ fn tc_matching_back(var p:Parser,at:i32,open_tok:str,close_tok:str)->i32 {
 }
 
 fn tc_blob_has(blob:str,name:str)->bol {
-  ret str.contains(blob,"|"+name+"|") || str.contains(blob,"|"+name+":")
+  // blob entries are |name| or |name:type|; word-jump scan, no concat
+  let blob_bn:i32=len(blob)
+  let blob_nn:i32=len(name)
+  if blob_nn==0 { ret false }
+  var blob_i:i32=0
+  whl blob_i+1<blob_bn {
+    if blob[blob_i+1]==name[0] {
+      var blob_j:i32=0
+      var blob_same:bol=true
+      whl blob_j<blob_nn {
+        if blob_i+1+blob_j>=blob_bn || blob[blob_i+1+blob_j]!=name[blob_j] { blob_same=false; blob_j=blob_nn } els { blob_j=blob_j+1 }
+      }
+      if blob_same && blob_i+1+blob_nn<blob_bn && (blob[blob_i+1+blob_nn]==124 || blob[blob_i+1+blob_nn]==58) { ret true }
+    }
+    blob_i=blob_i+1
+    whl blob_i<blob_bn && blob[blob_i]!=124 { blob_i=blob_i+1 }
+  }
+  ret false
 }
 
 fn tc_capital(name:str)->bol {

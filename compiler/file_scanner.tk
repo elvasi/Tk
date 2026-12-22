@@ -103,7 +103,11 @@ fn scan_one(src:str,cursor:i32,n:i32)->i64 {
   var i:i32=start
   if c==1 {
     i=i+1
-    whl i<n && (scan_class(src[i])==1 || scan_class(src[i])==2) { i=i+1 }
+    whl i<n {
+      let cls:i32=scan_class(src[i])
+      if cls!=1 && cls!=2 { ret scan_pack(scan_word_kind(src,start,i-start),start,i-start) }
+      i=i+1
+    }
     ret scan_pack(scan_word_kind(src,start,i-start),start,i-start)
   }
   if c==2 {
@@ -169,9 +173,11 @@ fn scan_text(src:str)->array {
 }
 
 fn scan_token_is(src:str,word:i64,text:str)->bol {
-  if scan_length(word)!=len(text) { ret false }
-  for i in 0..len(text) {
-    if src[scan_start(word)+i]!=text[i] { ret false }
+  let n:i32=len(text)
+  if scan_length(word)!=n { ret false }
+  let start:i32=scan_start(word)
+  for i in 0..n {
+    if src[start+i]!=text[i] { ret false }
   }
   ret true
 }

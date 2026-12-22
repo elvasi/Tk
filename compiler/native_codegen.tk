@@ -10,16 +10,27 @@ use "elf_writer.tk"
 use "file_scanner.tk"
 use "script_mode.tk"
 
-stc NGen { src:str, tokens:array, pos:i32, names:str, code:array, label_id:i32, err_id:i32, break_labels:array, cont_labels:array, label_pos:array, fix_pos:array, fix_label:array, fn_names:str, fn_str_names:str, fn_float_names:str, fn_labels:array, fn_argcs:array, cur_fn:str, data:array, data_fix_pos:array, data_fix_off:array, str_names:str, arr_names:str, expr_str:bol, expr_float:bol, struct_names:str, struct_fields:str, struct_field_types:str, enum_names:str, enum_variants:str, var_types:str, const_names:str, const_pos:array, target_val:i32 }
+stc NGen { src:str, tokens:array, pos:i32, names:str, code:array, label_id:i32, err_id:i32, break_labels:array, cont_labels:array, label_pos:array, fix_pos:array, fix_label:array, fn_names:str, fn_str_names:str, fn_float_names:str, fn_labels:array, fn_argcs:array, cur_fn:str, data:array, data_fix_pos:array, data_fix_off:array, str_names:str, arr_names:str, expr_str:bol, expr_float:bol, struct_names:str, struct_fields:str, struct_field_types:str, enum_names:str, enum_variants:str, var_types:str, const_names:str, const_pos:array, target_val:i32, cache_pos:i32, cache_text:str, cache_slot_name:str, cache_slot:i32, cache_slot_len:i32, cache_vt_name:str, cache_vt:str, cache_vt_len:i32, cache_fn_name:str, cache_fn:i32, cache_fn_len:i32 }
 
 fn ng_text(var g:NGen)->str {
   if g.pos>=len(g.tokens) { ret "" }
+  if g.cache_pos==g.pos { ret g.cache_text }
   let tok:i32=g.tokens[g.pos]
-  ret str.slice(g.src,scan_start(tok),scan_start(tok)+scan_length(tok))
+  let text:str=str.slice(g.src,scan_start(tok),scan_start(tok)+scan_length(tok))
+  g.cache_pos=g.pos
+  g.cache_text=text
+  ret text
 }
 fn ng_is(var g:NGen,word:str)->bol {
   if g.pos>=len(g.tokens) { ret false }
-  ret scan_token_is(g.src,g.tokens[g.pos],word)
+  let tok:i64=g.tokens[g.pos]
+  let n:i32=len(word)
+  if scan_length(tok)!=n { ret false }
+  let start:i32=scan_start(tok)
+  for i in 0..n {
+    if g.src[start+i]!=word[i] { ret false }
+  }
+  ret true
 }
 fn ng_adv(var g:NGen)->NGen { g.pos=g.pos+1; ret g }
 fn ng_accept(var g:NGen,word:str)->NGen {
@@ -33,23 +44,33 @@ fn ng_byte(var g:NGen,v:i64)->NGen {
   ret g
 }
 fn ng_bytes(var g:NGen,src:array)->NGen {
-  for i in 0..len(src) { g=ng_byte(g,src[i]) }
+  for i in 0..len(src) {
+    var bval:i64=src[i]%256
+    if bval<0 { bval=bval+256 }
+    g.code=push(g.code,bval)
+  }
   ret g
 }
 fn ng_imm32(var g:NGen,var v:i64)->NGen {
   for i in 0..4 {
     var bval:i64=v%256
     if bval<0 { bval=bval+256 }
-    g=ng_byte(g,bval)
+    g.code=push(g.code,bval)
     v=(v-bval)/256
   }
   ret g
 }
 fn ng_slot(var g:NGen,name:str)->i32 {
+  if g.cache_slot_name==name && g.cache_slot_len==len(g.names) { ret g.cache_slot }
   let at:i32=str.find(g.names,"|"+name+"|")
-  if at<0 { ret 0-1 }
-  var idx:i32=0
-  for i in 0..at { if g.names[i]==124 { idx=idx+1 } }
+  var idx:i32=0-1
+  if at>=0 {
+    idx=0
+    for i in 0..at { if g.names[i]==124 { idx=idx+1 } }
+  }
+  g.cache_slot_name=name
+  g.cache_slot=idx
+  g.cache_slot_len=len(g.names)
   ret idx
 }
 fn ng_declare(var g:NGen,name:str)->NGen {
@@ -57,6 +78,7 @@ fn ng_declare(var g:NGen,name:str)->NGen {
   ret g
 }
 fn ng_fn_index(var g:NGen,name:str)->i32 {
+  if g.cache_fn_name==name && g.cache_fn_len==len(g.fn_names) { ret g.cache_fn }
   var at:i32=str.find(g.fn_names,"|"+name+"|")
   if at<0 { ret 0-1 }
   var last:i32=at
@@ -68,6 +90,9 @@ fn ng_fn_index(var g:NGen,name:str)->i32 {
   }
   var idx:i32=0
   for i in 0..last { if g.fn_names[i]==124 { idx=idx+1 } }
+  g.cache_fn_name=name
+  g.cache_fn=idx
+  g.cache_fn_len=len(g.fn_names)
   ret idx
 }
 fn ng_fn_label(var g:NGen,name:str)->i32 {
@@ -145,8 +170,14 @@ fn ng_field_type(var g:NGen,var_name:str,field:str)->str {
 }
 fn ng_var_type(var g:NGen,name:str)->str {
   // last entry wins, so push(xs,1.5) can refine xs to array_f64
+  if g.cache_vt_name==name && g.cache_vt_len==len(g.var_types) { ret g.cache_vt }
   var at:i32=str.find(g.var_types,"|"+name+":")
-  if at<0 { ret "" }
+  if at<0 {
+    g.cache_vt_name=name
+    g.cache_vt=""
+    g.cache_vt_len=len(g.var_types)
+    ret ""
+  }
   var scan_at:i32=at
   whl scan_at>=0 {
     at=scan_at
@@ -157,7 +188,11 @@ fn ng_var_type(var g:NGen,name:str)->str {
   let start:i32=at+len(name)+2
   var end:i32=start
   whl end<len(g.var_types) && g.var_types[end]!=124 { end=end+1 }
-  ret str.slice(g.var_types,start,end)
+  let result:str=str.slice(g.var_types,start,end)
+  g.cache_vt_name=name
+  g.cache_vt=result
+  g.cache_vt_len=len(g.var_types)
+  ret result
 }
 fn ng_new_label(var g:NGen)->NGen {
   g.label_id=g.label_id+1
@@ -238,8 +273,9 @@ fn ng_primary(var g:NGen)->NGen {
   g.expr_str=false
   g.expr_float=false
   let text:str=ng_text(g)
-  if ng_var_type(g,text)=="f64" || ng_var_type(g,text)=="f32" || ng_var_type(g,text)=="float" { g.expr_float=true }
-  if str.contains(g.str_names,"|"+text+"|") { g.expr_str=true }
+  let text_type:str=ng_var_type(g,text)
+  if text_type=="f64" || text_type=="f32" || text_type=="float" { g.expr_float=true }
+  if scan_blob_has(g.str_names,text,0,len(text)) { g.expr_str=true }
   if text=="(" {
     g=ng_adv(g); g=ng_expr(g); ret ng_accept(g,")")
   }
@@ -382,7 +418,7 @@ fn ng_primary(var g:NGen)->NGen {
   if ng_is(g,"(") {
     g=ng_adv(g)
     var arg_is_arr:bol=false
-    if str.contains(g.arr_names,"|"+ng_text(g)+"|") { arg_is_arr=true }
+    if scan_blob_has(g.arr_names,ng_text(g),0,len(ng_text(g))) { arg_is_arr=true }
     if ng_is(g,"[") { arg_is_arr=true }
     if g.pos+2<len(g.tokens) {
       let dtok:i32=g.tokens[g.pos+1]
@@ -447,8 +483,8 @@ fn ng_primary(var g:NGen)->NGen {
     }
     g=ng_jump(g,[232],flabel)
     if argc>0 { g=ng_bytes(g,[72,131,196]); g=ng_byte(g,argc*8) }
-    g.expr_str=str.contains(g.fn_str_names,"|"+text+"|") || (first_arg_str && str.contains(g.fn_str_names,"|"+text+"<T>|"))
-    g.expr_float=str.contains(g.fn_float_names,"|"+text+"|")
+    g.expr_str=scan_blob_has(g.fn_str_names,text,0,len(text)) || (first_arg_str && str.contains(g.fn_str_names,"|"+text+"<T>|"))
+    g.expr_float=scan_blob_has(g.fn_float_names,text,0,len(text))
     ret g
   }
   let cidx:i32=ng_group_index(g.const_names,text)
@@ -522,7 +558,7 @@ fn ng_binary_tail(var g:NGen,op:str)->NGen {
 fn ng_postfix(var g:NGen)->NGen {
   var is_arr:bol=false
   var float_elem:bol=false
-  if str.contains(g.arr_names,"|"+ng_text(g)+"|") { is_arr=true }
+  if scan_blob_has(g.arr_names,ng_text(g),0,len(ng_text(g))) { is_arr=true }
   if ng_var_type(g,ng_text(g))=="array_f64" { float_elem=true }
   if ng_is(g,"[") { is_arr=true }
   let base_name:str=ng_text(g)
@@ -533,10 +569,11 @@ fn ng_postfix(var g:NGen)->NGen {
     let vtype:str=ng_var_type(g,base_name)
     let fidx:i32=ng_group_item(g.struct_fields,ng_group_index(g.struct_names,vtype),fname)
     g=ng_bytes(g,[72,139,128]); g=ng_imm32(g,fidx*8)
-    if ng_field_type(g,base_name,fname)=="array" || ng_field_type(g,base_name,fname)=="array_f64" { is_arr=true } els { is_arr=false }
-    float_elem=ng_field_type(g,base_name,fname)=="array_f64"
-    if ng_field_type(g,base_name,fname)=="str" { g.expr_str=true }
-    if ng_field_type(g,base_name,fname)=="f64" || ng_field_type(g,base_name,fname)=="f32" || ng_field_type(g,base_name,fname)=="float" { g.expr_float=true }
+    let ftype:str=ng_field_type(g,base_name,fname)
+    if ftype=="array" || ftype=="array_f64" { is_arr=true } els { is_arr=false }
+    float_elem=ftype=="array_f64"
+    if ftype=="str" { g.expr_str=true }
+    if ftype=="f64" || ftype=="f32" || ftype=="float" { g.expr_float=true }
   }
   whl ng_is(g,"[") {
     g=ng_adv(g); g=ng_byte(g,80); g=ng_expr(g); g=ng_accept(g,"]")
@@ -548,12 +585,54 @@ fn ng_postfix(var g:NGen)->NGen {
   }
   ret g
 }
+fn ng_pow2_mask(shift:i32)->i64 {
+  var mask:i64=1
+  for i in 0..shift { mask=mask*2 }
+  ret mask-1
+}
+fn ng_pow2_shift(v:i64)->i32 {
+  var shift:i32=0
+  var rest:i64=v
+  whl rest>1 {
+    if rest%2!=0 { ret 0-1 }
+    rest=rest/2
+    shift=shift+1
+  }
+  if v<2 { ret 0-1 }
+  ret shift
+}
 fn ng_mul(var g:NGen)->NGen {
   g=ng_postfix(g)
   whl ng_is(g,"*") || ng_is(g,"/") || ng_is(g,"%") {
     let left_float:bol=g.expr_float
-    let op:str=ng_text(g); g=ng_adv(g); g=ng_byte(g,80)
-    g=ng_postfix(g); if left_float { g.expr_float=true }; g=ng_binary_tail(g,op)
+    let op:str=ng_text(g); g=ng_adv(g)
+    // strength reduction: x / 2^k and x % 2^k become shifts, with
+    // sign correction so truncating division semantics stay exact
+    var shift:i32=0-1
+    if (op=="/" || op=="%") && !left_float && g.pos<len(g.tokens) && scan_kind(g.tokens[g.pos])==2 {
+      let lit:str=ng_text(g)
+      if !str.contains(lit,".") { shift=ng_pow2_shift(ng_parse_int(lit)) }
+    }
+    if shift>0 && shift<=30 {
+      g=ng_adv(g)
+      if op=="%" {
+        g=ng_new_label(g); let mod_pos:i32=g.label_id
+        g=ng_new_label(g); let mod_done:i32=g.label_id
+        g=ng_bytes(g,[72,133,192]); g=ng_jump(g,[15,137],mod_pos)
+        g=ng_bytes(g,[72,247,216,72,37]); g=ng_imm32(g,ng_pow2_mask(shift))
+        g=ng_bytes(g,[72,247,216]); g=ng_jump(g,[233],mod_done)
+        g=ng_mark(g,mod_pos)
+        g=ng_bytes(g,[72,37]); g=ng_imm32(g,ng_pow2_mask(shift))
+        g=ng_mark(g,mod_done)
+      } els {
+        g=ng_bytes(g,[72,137,193,72,193,249,63,72,129,225]); g=ng_imm32(g,ng_pow2_mask(shift))
+        g=ng_bytes(g,[72,1,200,72,193,248,shift])
+      }
+      g.expr_str=false
+    } els {
+      g=ng_byte(g,80)
+      g=ng_postfix(g); if left_float { g.expr_float=true }; g=ng_binary_tail(g,op)
+    }
   }
   ret g
 }
@@ -691,7 +770,7 @@ fn ng_stmt(var g:NGen)->NGen {
       } els if g.expr_str {
         g.str_names=g.str_names+name+"|"
         g.var_types=g.var_types+name+":str|"
-      } els if simple_rhs && str.contains(g.arr_names,"|"+rhs+"|") {
+      } els if simple_rhs && scan_blob_has(g.arr_names,rhs,0,len(rhs)) {
         g.arr_names=g.arr_names+name+"|"
         g.var_types=g.var_types+name+":"+ng_var_type(g,rhs)+"|"
       } els if rhs=="push" {
@@ -770,7 +849,7 @@ fn ng_stmt(var g:NGen)->NGen {
       if g.pos+1<len(g.tokens) { let atok:i32=g.tokens[g.pos+1]; after=str.slice(g.src,scan_start(atok),scan_start(atok)+scan_length(atok)) }
       var cmp_after:bol=after=="==" || after=="!=" || after=="<" || after==">" || after=="<=" || after==">=" || after=="&&" || after=="||"
       if g.pos<len(g.tokens) && scan_kind(g.tokens[g.pos])==5 && !cmp_after { is_str=true }
-      if str.contains(g.str_names,"|"+ng_text(g)+"|") {
+      if scan_blob_has(g.str_names,ng_text(g),0,len(ng_text(g))) {
         if after!="[" && after!="(" && !cmp_after { is_str=true }
       }
       g=ng_expr(g)
@@ -824,7 +903,7 @@ fn ng_stmt(var g:NGen)->NGen {
     let name:str=ng_text(g); g=ng_adv(g); g=ng_accept(g,"in")
     g=ng_declare(g,name)
     let slot:i32=ng_slot(g,name)
-    if str.contains(g.arr_names,"|"+ng_text(g)+"|") {
+    if scan_blob_has(g.arr_names,ng_text(g),0,len(ng_text(g))) {
       // for x in xs { ... }  -> index loop over array
       let arr_name:str=ng_text(g); g=ng_adv(g)
       if ng_var_type(g,arr_name)=="array_str" { g.str_names=g.str_names+name+"|"; g.var_types=g.var_types+name+":str|" }
@@ -950,7 +1029,7 @@ fn ng_print_routine()->array {
 
 fn native_codegen_target(src_in:str,target_val:i32)->array {
   let src:str=script_expand(src_in)
-  var g:NGen=NGen{src:src, tokens:scan_text(src), pos:0, names:"|", code:[], label_id:0, err_id:0, break_labels:[], cont_labels:[], label_pos:[0-1], fix_pos:[], fix_label:[], fn_names:"|", fn_str_names:"|", fn_float_names:"|", fn_labels:[], fn_argcs:[], cur_fn:"", data:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], data_fix_pos:[], data_fix_off:[], str_names:"|", arr_names:"|", expr_str:false, expr_float:false, struct_names:"|", struct_fields:";", struct_field_types:";", enum_names:"|", enum_variants:";", var_types:"|", const_names:"|", const_pos:[], target_val:target_val}
+  var g:NGen=NGen{src:src, tokens:scan_text(src), pos:0, names:"|", code:[], label_id:0, err_id:0, break_labels:[], cont_labels:[], label_pos:[0-1], fix_pos:[], fix_label:[], fn_names:"|", fn_str_names:"|", fn_float_names:"|", fn_labels:[], fn_argcs:[], cur_fn:"", data:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], data_fix_pos:[], data_fix_off:[], str_names:"|", arr_names:"|", expr_str:false, expr_float:false, struct_names:"|", struct_fields:";", struct_field_types:";", enum_names:"|", enum_variants:";", var_types:"|", const_names:"|", const_pos:[], target_val:target_val, cache_pos:0-1, cache_text:"", cache_slot_name:"", cache_slot:0-1, cache_slot_len:0-1, cache_vt_name:"", cache_vt:"", cache_vt_len:0-1, cache_fn_name:"", cache_fn:0-1, cache_fn_len:0-1}
   // collect const declarations
   var cat:i32=0
   whl cat+1<len(g.tokens) {
@@ -1097,7 +1176,7 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
       let fname:str=ng_text(g)
       g=ng_adv(g)
       g.cur_fn=fname
-      g.names="|"; g.str_names="|"; g.arr_names="|"; g.var_types="|"
+      g.names="|"; g.str_names="|"; g.arr_names="|"; g.var_types="|"; g.cache_slot_len=0-1; g.cache_vt_len=0-1
       g.break_labels=[]
       g.cont_labels=[]
       // forward declaration? scan signature for ; before {
