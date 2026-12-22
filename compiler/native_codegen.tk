@@ -379,10 +379,12 @@ fn ng_primary(var g:NGen)->NGen {
       }
     }
     var argc:i32=0
+    var first_arg_str:bol=false
     if !ng_is(g,")") {
       var more:bol=true
       whl more {
         g=ng_expr(g)
+        if argc==0 && g.expr_str { first_arg_str=true }
         g=ng_byte(g,80)
         argc=argc+1
         if ng_is(g,",") { g=ng_adv(g) } els { more=false }
@@ -415,6 +417,7 @@ fn ng_primary(var g:NGen)->NGen {
     if text=="unwrap_err" { g.expr_str=false; g=ng_byte(g,88); g=ng_bytes(g,[72,131,56,0]); g=ng_jump(g,[15,133],0-38); ret ng_bytes(g,[72,139,64,8]) }
     if text=="exec_from" { g.expr_str=false; g=ng_bytes(g,[89,88]); ret ng_jump(g,[232],0-36) }
     if text=="argc" { g.expr_str=false; ret ng_jump(g,[232],0-16) }
+    if text=="arena_reset" { g.expr_str=false; ret ng_jump(g,[232],0-42) }
     if text=="argv" { g.expr_str=true; g=ng_jump(g,[232],0-17); ret ng_bytes(g,[72,131,196,8]) }
     if text=="env" { g.expr_str=true; g=ng_jump(g,[232],0-18); ret ng_bytes(g,[72,131,196,8]) }
     if text=="input" { g.expr_str=true; g=ng_bytes(g,[72,141,5]); g.data_fix_pos=push(g.data_fix_pos,len(g.code)); g.data_fix_off=push(g.data_fix_off,len(g.data)); g=ng_imm32(g,0); let stdin_path:str="/dev/stdin"; for chi in 0..len(stdin_path) { g.data=push(g.data,stdin_path[chi]) }; g.data=push(g.data,0); if g.target_val==1 { ret ng_jump(g,[232],0-35) } ret ng_jump(g,[232],0-40) }
@@ -426,7 +429,7 @@ fn ng_primary(var g:NGen)->NGen {
     }
     g=ng_jump(g,[232],flabel)
     if argc>0 { g=ng_bytes(g,[72,131,196]); g=ng_byte(g,argc*8) }
-    g.expr_str=str.contains(g.fn_str_names,"|"+text+"|")
+    g.expr_str=str.contains(g.fn_str_names,"|"+text+"|") || (first_arg_str && str.contains(g.fn_str_names,"|"+text+"<T>|"))
     ret g
   }
   let cidx:i32=ng_group_index(g.const_names,text)
@@ -951,6 +954,10 @@ fn native_codegen_target(src:str,target_val:i32)->array {
     if word=="fn" {
       g=ng_new_label(g)
       g.fn_names=g.fn_names+word2+"|"
+      if at+2<len(g.tokens) {
+        let gtok:i32=g.tokens[at+2]
+        if str.slice(src,scan_start(gtok),scan_start(gtok)+scan_length(gtok))=="<" { g.fn_str_names=g.fn_str_names+word2+"<T>|" }
+      }
       g.fn_labels=push(g.fn_labels,g.label_id)
       var scan:i32=at+2
       var argc:i32=0
@@ -1091,9 +1098,10 @@ fn native_codegen_target(src:str,target_val:i32)->array {
   let fs_write_pos:i32=len(g.code)
   g=ng_bytes(g,[85, 72, 137, 229, 81, 72, 137, 199, 72, 199, 198, 65, 2, 0, 0, 72, 199, 194, 164, 1, 0, 0, 72, 199, 192, 2, 0, 0, 0, 15, 5, 72, 131, 248, 0, 124, 61, 80, 72, 139, 116, 36, 8, 72, 49, 210, 128, 60, 22, 0, 116, 5, 72, 255, 194, 235, 245, 72, 139, 60, 36, 72, 199, 192, 1, 0, 0, 0, 15, 5, 95, 80, 72, 199, 192, 3, 0, 0, 0, 15, 5, 88, 89, 72, 131, 248, 0, 124, 9, 72, 199, 192, 1, 0, 0, 0, 201, 195, 72, 49, 192, 201, 195])
   let fs_read_pos:i32=len(g.code)
-  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 64, 72, 137, 199, 72, 49, 246, 72, 49, 210, 72, 199, 192, 2, 0, 0, 0, 15, 5, 72, 131, 248, 0, 124, 95, 72, 137, 69, 248, 72, 199, 192, 0, 0, 1, 0])
+  // fs.read buffer 4 MiB (was 64 KiB: truncated compiler/native_codegen.tk)
+  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 64, 72, 137, 199, 72, 49, 246, 72, 49, 210, 72, 199, 192, 2, 0, 0, 0, 15, 5, 72, 131, 248, 0, 124, 95, 72, 137, 69, 248, 72, 199, 192, 0, 0, 64, 0])
   g=ng_jump(g,[232],0-4)
-  g=ng_bytes(g,[72, 137, 69, 240, 72, 199, 69, 232, 0, 0, 0, 0, 72, 139, 125, 248, 72, 139, 117, 240, 72, 3, 117, 232, 72, 199, 194, 255, 255, 0, 0, 72, 43, 85, 232, 72, 49, 192, 15, 5, 72, 131, 248, 0, 126, 6, 72, 1, 69, 232, 235, 216, 72, 139, 125, 248, 72, 199, 192, 3, 0, 0, 0, 15, 5, 72, 139, 69, 240, 72, 139, 77, 232, 198, 4, 8, 0, 201, 195, 72, 141, 5, 2, 0, 0, 0, 201, 195, 0])
+  g=ng_bytes(g,[72, 137, 69, 240, 72, 199, 69, 232, 0, 0, 0, 0, 72, 139, 125, 248, 72, 139, 117, 240, 72, 3, 117, 232, 72, 199, 194, 255, 255, 63, 0, 72, 43, 85, 232, 72, 49, 192, 15, 5, 72, 131, 248, 0, 126, 6, 72, 1, 69, 232, 235, 216, 72, 139, 125, 248, 72, 199, 192, 3, 0, 0, 0, 15, 5, 72, 139, 69, 240, 72, 139, 77, 232, 198, 4, 8, 0, 201, 195, 72, 141, 5, 2, 0, 0, 0, 201, 195, 0])
   let fs_exists_pos:i32=len(g.code)
   g=ng_bytes(g,[85, 72, 137, 229, 72, 137, 199, 72, 49, 246, 72, 199, 192, 21, 0, 0, 0, 15, 5, 72, 131, 248, 0, 116, 5, 72, 49, 192, 201, 195, 72, 199, 192, 1, 0, 0, 0, 201, 195])
   let fs_wb_pos:i32=len(g.code)
@@ -1190,7 +1198,14 @@ fn native_codegen_target(src:str,target_val:i32)->array {
   g=ng_iat_call(g,5)
   g=ng_bytes(g,[72, 133, 192, 117, 7, 72, 139, 69, 248, 198, 0, 0, 72, 139, 69, 248, 91, 201, 195])
   let print_float_pos:i32=len(g.code)
-  g=ng_bytes(g,[85,72,137,229,72,131,236,64,102,72,15,110,192,72,184,0,0,0,0,0,64,143,64,102,72,15,110,200,242,15,89,193,242,72,15,44,192,72,137,69,248,72,199,193,232,3,0,0,72,153,72,247,249,72,137,69,240,72,137,85,232,72,139,69,240]); g=ng_jump(g,[232],0); g=ng_bytes(g,[72,139,69,232,72,131,248,0,125,3,72,247,216]); g=ng_jump(g,[232],0); g=ng_bytes(g,[201,195])
+  // print_float: format whole.frac (3 digits, zero-padded) into stack buffer, print as string
+  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 64, 102, 72, 15, 110, 192, 72, 184, 0, 0, 0, 0, 0, 64, 143, 64, 102, 72, 15, 110, 200, 242, 15, 89, 193, 72, 184, 0, 0, 0, 0, 0, 0, 224, 63, 102, 72, 15, 110, 200, 15, 87, 210, 102, 15, 47, 194, 115, 6, 242, 15, 92, 193, 235, 4, 242, 15, 88, 193, 242, 72, 15, 44, 192, 72, 141, 117, 248, 198, 6, 0, 77, 49, 201, 72, 133, 192, 121, 10, 72, 247, 216, 73, 199, 193, 1, 0, 0, 0, 72, 199, 193, 232, 3, 0, 0, 72, 49, 210, 72, 247, 241, 73, 137, 194, 72, 137, 208, 72, 199, 193, 10, 0, 0, 0, 73, 199, 195, 3, 0, 0, 0, 72, 49, 210, 72, 247, 241, 128, 194, 48, 72, 255, 206, 136, 22, 73, 255, 203, 117, 237, 72, 255, 206, 198, 6, 46, 76, 137, 208, 72, 49, 210, 72, 247, 241, 128, 194, 48, 72, 255, 206, 136, 22, 72, 133, 192, 117, 237, 77, 133, 201, 116, 6, 72, 255, 206, 198, 6, 45, 72, 137, 240]); g=ng_jump(g,[232],0-2); g=ng_bytes(g,[201,195])
+  let arena_reset_pos:i32=len(g.code)
+  // arena_reset: rewind Linux arena bump pointer to base (end-256MB).
+  // No-op when arena was never initialised (Windows/Mac alloc paths).
+  // Invalidates every live arena allocation: caller must drop references.
+  g=ng_bytes(g,[72,141,5]); g.data_fix_pos=push(g.data_fix_pos,len(g.code)); g.data_fix_off=push(g.data_fix_off,0); g=ng_imm32(g,0)
+  g=ng_bytes(g,[72,139,72,16,72,133,201,116,11,72,129,233,0,0,0,16,72,137,72,8,72,199,192,1,0,0,0,195])
   let linux_input_pos:i32=len(g.code)
   g=ng_bytes(g,[85,72,137,229,72,131,236,64,72,199,192,0,16,0,0]); g=ng_jump(g,[232],0-4); g=ng_bytes(g,[72,137,69,248,72,199,69,240,0,0,0,0,72,49,192,72,49,255,72,139,117,248,72,3,117,240,72,199,194,1,0,0,0,15,5,72,131,248,0,126,29,72,139,69,248,72,3,69,240,128,56,10,116,16,72,255,69,240,72,129,125,240,255,15,0,0,115,2,235,198,72,139,69,248,72,3,69,240,198,0,0,72,139,69,248,201,195])
   let win_input_pos:i32=len(g.code)
@@ -1311,6 +1326,7 @@ fn native_codegen_target(src:str,target_val:i32)->array {
     if g.fix_label[i]==0-35 { target_val=win_input_pos }
     if g.fix_label[i]==0-40 { target_val=linux_input_pos }
     if g.fix_label[i]==0-41 { target_val=print_float_pos }
+    if g.fix_label[i]==0-42 { target_val=arena_reset_pos }
     if g.fix_label[i]==0-36 { target_val=sys_exec_pos }
     if g.fix_label[i]==0-37 { target_val=chmod_pos }
     if g.fix_label[i]<=0-20 && g.fix_label[i]>=0-29 { target_val=len(g.code)+128+(0-20-g.fix_label[i])*8 }

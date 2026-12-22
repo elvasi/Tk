@@ -14,10 +14,10 @@
 // - no duplicate function names
 // - no duplicate variables in one function
 // - calls resolve to a defined function or a builtin
-// - literal returns match the declared return type family
-// - literal initialisers match the declared variable type family
-// - binary operators between literals respect type families
-// - if/whl conditions are not non-boolean literals
+// - literal/variable returns match the declared return type family
+// - literal/variable initialisers and assignments match declared types
+// - binary operators between literals/variables respect type families
+// - if/whl conditions are not non-boolean literals/variables
 
 use "parser.tk"
 
@@ -62,7 +62,7 @@ fn tc_ancestor_node(var p:Parser,node:i32,kind:i32)->i32 {
 }
 
 fn tc_is_builtin(name:str)->bol {
-  ret name=="out" || name=="print" || name=="len" || name=="push" || name=="fs" || name=="str" || name=="argc" || name=="argv" || name=="env" || name=="input" || name=="exec_from" || name=="some" || name=="ok" || name=="err" || name=="is_some" || name=="is_none" || name=="is_ok" || name=="is_err" || name=="unwrap" || name=="unwrap_err"
+  ret name=="out" || name=="print" || name=="len" || name=="push" || name=="fs" || name=="str" || name=="argc" || name=="argv" || name=="env" || name=="input" || name=="exec_from" || name=="some" || name=="ok" || name=="err" || name=="is_some" || name=="is_none" || name=="is_ok" || name=="is_err" || name=="unwrap" || name=="unwrap_err" || name=="arena_reset"
 }
 
 fn tc_family(type_name:str)->str {
@@ -98,6 +98,27 @@ fn tc_fn_return_family(var p:Parser,node:i32)->str {
   ret "v0d"
 }
 
+fn tc_var_family(var_types:str,name:str)->str {
+  if !str.contains(var_types,"|"+name+":") { ret "" }
+  let vpos:i32=str.find(var_types,"|"+name+":")
+  let rest:str=str.slice(var_types,vpos+len(name)+2,len(var_types))
+  let vend:i32=str.find(rest,"|")
+  if vend<0 { ret "" }
+  ret str.slice(rest,0,vend)
+}
+
+fn tc_expr_family(var p:Parser,at:i32,var_types:str)->str {
+  let lit:str=tc_literal_family(p,at)
+  if lit!="" { ret lit }
+  if at<0 || at>=len(p.tokens) { ret "" }
+  if scan_kind(p.tokens[at])!=1 { ret "" }
+  // not a call, field access, or index expression
+  let nxt:str=tc_token_text(p,at+1)
+  if nxt=="(" || nxt=="." || nxt=="[" { ret "" }
+  if tc_token_text(p,at-1)=="." { ret "" }
+  ret tc_var_family(var_types,tc_token_text(p,at))
+}
+
 fn tc_check(var p:Parser,imported:str)->i32 {
   var errors:i32=p.errors
   var mains:i32=0
@@ -114,6 +135,20 @@ fn tc_check(var p:Parser,imported:str)->i32 {
       let at:i32=p.ast[d]/32
       if tc_token_text(p,at+1)==":" {
         var_types=var_types+tc_token_text(p,at)+":"+tc_family(tc_token_text(p,at+2))+"|"
+      }
+    }
+  }
+  for d in 0..len(p.ast) {
+    if tc_kind(p,d)==1 {
+      var at:i32=p.ast[d]/32
+      var depth:i32=0
+      whl at<len(p.tokens) && tc_token_text(p,at)!="{" && tc_token_text(p,at)!=";" {
+        if tc_token_text(p,at)=="(" { depth=depth+1 }
+        if tc_token_text(p,at)==")" { depth=depth-1 }
+        if depth>0 && tc_token_text(p,at+1)==":" && scan_kind(p.tokens[at])==1 {
+          var_types=var_types+tc_token_text(p,at)+":"+tc_family(tc_token_text(p,at+2))+"|"
+        }
+        at=at+1
       }
     }
   }
@@ -180,9 +215,13 @@ fn tc_check(var p:Parser,imported:str)->i32 {
       let fn_node:i32=tc_ancestor_node(p,i,1)
       if fn_node>=0 {
         let want:str=tc_fn_return_family(p,fn_node)
-        let got:str=tc_literal_family(p,p.ast[i]/32)
+        var got:str=tc_literal_family(p,p.ast[i]/32)
+        if got=="" {
+          let rat:i32=p.ast[i]/32
+          if tc_token_text(p,rat+1)==";" || tc_token_text(p,rat+1)=="}" { got=tc_expr_family(p,rat,var_types) }
+        }
         if got!="" && want!="" && got!=want && !(want=="float" && got=="int") {
-          out("TK type error: return literal is",got,"but function returns",want)
+          out("TK type error: return value is",got,"but function returns",want)
           errors=errors+1
         }
         if want=="v0d" && got!="" {
@@ -197,9 +236,10 @@ fn tc_check(var p:Parser,imported:str)->i32 {
         let var_want:str=tc_family(tc_token_text(p,at+2))
         var init:i32=at+3
         if tc_token_text(p,init)=="=" {
-          let var_got:str=tc_literal_family(p,init+1)
+          var var_got:str=tc_literal_family(p,init+1)
+          if var_got=="" && (tc_token_text(p,init+2)==";" || tc_token_text(p,init+2)=="}" || tc_token_text(p,init+2)==",") { var_got=tc_expr_family(p,init+1,var_types) }
           if var_got!="" && var_got!=var_want && !(var_want=="float" && var_got=="int") {
-            out("TK type error: variable literal is",var_got,"but declared",var_want)
+            out("TK type error: variable value is",var_got,"but declared",var_want)
             errors=errors+1
           }
         }
@@ -214,11 +254,20 @@ fn tc_check(var p:Parser,imported:str)->i32 {
     if scan_kind(p.tokens[t])!=4 && scan_kind(p.tokens[t])!=6 { cnt }
     let op:str=tc_token_text(p,t)
     if op=="+" || op=="-" || op=="*" || op=="/" || op=="%" || op=="==" || op=="!=" || op=="<" || op==">" || op=="<=" || op==">=" || op=="&&" || op=="||" {
-      let left:str=tc_literal_family(p,t-1)
-      let right:str=tc_literal_family(p,t+1)
+      let left:str=tc_expr_family(p,t-1,var_types)
+      let right:str=tc_expr_family(p,t+1,var_types)
       if left!="" && right!="" {
         var bad:bol=false
-        if op=="&&" || op=="||" { if left!="bol" || right!="bol" { bad=true } }
+        if op=="&&" || op=="||" {
+          // Only judge single-token operands: a==1 || b==2 and
+          // same && i+1<n are comparisons, not bol/int operands.
+          let pp:str=tc_token_text(p,t-2)
+          let nn:str=tc_token_text(p,t+2)
+          let left_single:bol=pp=="&&" || pp=="||" || pp=="(" || pp=="if" || pp=="whl" || pp=="while" || pp=="{" || pp==";" || pp=="=" || pp=="ret" || pp=="return" || pp=="!"
+          let right_single:bol=nn=="&&" || nn=="||" || nn==")" || nn=="{" || nn==";"
+          if left_single && left!="bol" { bad=true }
+          if right_single && right!="bol" { bad=true }
+        }
         els if op=="+" { if left!=right && !((left=="int" && right=="float") || (left=="float" && right=="int")) { bad=true } }
         els if op=="==" || op=="!=" { if left!=right && !((left=="int" && right=="float") || (left=="float" && right=="int")) { bad=true } }
         els { if left=="str" || right=="str" || left=="bol" || right=="bol" { bad=true } }
@@ -230,12 +279,10 @@ fn tc_check(var p:Parser,imported:str)->i32 {
     }
     if op=="=" {
       let aname:str=tc_token_text(p,t-1)
-      let got:str=tc_literal_family(p,t+1)
-      if got!="" && str.contains(var_types,"|"+aname+":") {
-        let vpos:i32=str.find(var_types,"|"+aname+":")
-        let rest:str=str.slice(var_types,vpos+len(aname)+2,len(var_types))
-        let vend:i32=str.find(rest,"|")
-        let want:str=str.slice(rest,0,vend)
+      var got:str=tc_literal_family(p,t+1)
+      if got=="" && (tc_token_text(p,t+2)==";" || tc_token_text(p,t+2)=="}") { got=tc_expr_family(p,t+1,var_types) }
+      if got!="" && tc_token_text(p,t-2)!="." && str.contains(var_types,"|"+aname+":") {
+        let want:str=tc_var_family(var_types,aname)
         if got!=want && !(want=="float" && got=="int") {
           out("TK type error: assignment to",aname,"is",got,"but declared",want)
           errors=errors+1
@@ -243,9 +290,10 @@ fn tc_check(var p:Parser,imported:str)->i32 {
       }
     }
     if op=="if" || op=="whl" || op=="while" {
-      let cond:str=tc_literal_family(p,t+1)
+      var cond:str=tc_literal_family(p,t+1)
+      if cond=="" && tc_token_text(p,t+2)=="{" { cond=tc_expr_family(p,t+1,var_types) }
       if cond!="" && cond!="bol" {
-        out("TK type error: condition literal is",cond,"not bol")
+        out("TK type error: condition is",cond,"not bol")
         errors=errors+1
       }
     }
@@ -333,6 +381,17 @@ fn main()->i32 {
   if tc_report("sample missing return (expected error)",missing)==0 { failures=failures+1 }
   let bad_assign:str="fn main()->i32 { var x:i32=1; x=\"hi\"; ret x }"
   if tc_report("sample bad assignment (expected error)",bad_assign)==0 { failures=failures+1 }
+  let bad_ret_var:str="fn main()->i32 { let s:str=\"hi\"; ret s }"
+  if tc_report("sample bad return variable (expected error)",bad_ret_var)==0 { failures=failures+1 }
+  let bad_bin_var:str="fn main()->i32 { let s:str=\"hi\"; let x:i32=s-1; ret x }"
+  if tc_report("sample bad binary variable (expected error)",bad_bin_var)==0 { failures=failures+1 }
+  let bad_cond_var:str="fn main()->i32 { let x:i32=1; if x { ret 1 } ret 0 }"
+  if tc_report("sample bad condition variable (expected error)",bad_cond_var)==0 { failures=failures+1 }
+  let bad_logic_var:str="fn main()->i32 { let x:i32=1; let y:i32=2; if x && y { ret 1 } ret 0 }"
+  if tc_report("sample bad logic variable (expected error)",bad_logic_var)==0 { failures=failures+1 }
+  let good_var:str="fn f(a:i32)->i32 { let x:i32=a; var y:bol=true; if y { ret x } ret 0 } fn main()->i32 { ret f(1) }"
+  if tc_report("sample good variables",good_var)!=0 { failures=failures+1 }
+  if failures!=0 { out("Tk-written type checker: FAIL",failures); ret 1 }
   out("Tk-written type checker: PASS")
   ret 0
 }

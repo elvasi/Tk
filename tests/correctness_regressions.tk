@@ -1,0 +1,24 @@
+// Priority 3 correctness regressions: for-step, arrays, short-circuit.
+fn main()->i32 {
+  var total:i64=0
+  for i in 0..=10 step 2 { total=total+i }
+  if total!=30 { out("FAIL inclusive step"); ret 1 }
+  total=0
+  for i in 10..0 step -3 { total=total+i }
+  if total!=22 { out("FAIL negative step"); ret 1 }
+  var xs:array=[10,20,30]
+  xs=push(xs,40)
+  xs[1]=99
+  total=0
+  for x in xs { total=total+x }
+  if total!=179 || len(xs)!=4 || xs[0]!=10 { out("FAIL arrays"); ret 1 }
+  var calls:i64=0
+  if false && xs[99]==1 { calls=calls+1 }
+  if true || xs[99]==1 { calls=calls+1 }
+  if calls!=1 { out("FAIL short circuit"); ret 1 }
+  if arena_reset()!=1 { out("FAIL arena reset"); ret 1 }
+  var ys:array=[40,2]
+  if ys[0]+ys[1]!=42 { out("FAIL arena reuse"); ret 1 }
+  out("correctness regressions: PASS")
+  ret 0
+}

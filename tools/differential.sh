@@ -1,10 +1,32 @@
 #!/bin/sh
-# Interpreter vs native differential test for examples.
-set +e
+# Interpreter (C reference) vs native (Tk driver) differential test.
+# Native build/run failure is a hard failure. Output differences are
+# reported (known: multi-arg out formatting, interpreter subset limits).
 mkdir -p build
-for f in examples/hello.tk examples/math.tk examples/for_loops.tk examples/while.tk; do
-  ./build/tk run "$f" > build/diff_interp.txt 2>&1 || true
-  ./build/tk_stage1 build "$f" build/diff_native >/dev/null
-  ./build/diff_native > build/diff_native.txt 2>&1 || true
-  if cmp -s build/diff_interp.txt build/diff_native.txt; then echo "MATCH $f"; else echo "DIFF $f"; diff build/diff_interp.txt build/diff_native.txt || true; fi
+match=0
+diff=0
+fail=0
+for f in examples/*.tk tests/correctness_regressions.tk; do
+  ./build/tk run "$f" > build/diff_interp.txt 2>&1
+  if ! ./build/tk_stage1 build "$f" build/diff_native >/dev/null 2>&1; then
+    echo "NATIVE BUILD FAIL $f"
+    fail=$((fail+1))
+    continue
+  fi
+  timeout 5 ./build/diff_native > build/diff_native.txt 2>&1
+  code=$?
+  if [ "$code" -ne 0 ]; then
+    echo "NATIVE RUN FAIL $f exit=$code"
+    fail=$((fail+1))
+    continue
+  fi
+  if cmp -s build/diff_interp.txt build/diff_native.txt; then
+    echo "MATCH $f"
+    match=$((match+1))
+  else
+    echo "DIFF $f"
+    diff=$((diff+1))
+  fi
 done
+echo "differential: $match match, $diff diff, $fail native failures"
+[ "$fail" -eq 0 ]

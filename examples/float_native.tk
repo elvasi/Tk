@@ -1,5 +1,5 @@
 // Native f64 stage 1: real SSE doubles.
-// out(float) prints whole part and thousandths on separate lines for now.
+// out(float) prints one line: whole.frac with 3 zero-padded digits (rounded to nearest thousandth).
 fn main()->i32 {
   let a:f64=1.5
   let b:f64=2.25
@@ -8,5 +8,8 @@ fn main()->i32 {
   out(b/a)
   out(a<b)
   out(b-a)
+  out(0.5)
+  out(0.0-0.75)
+  out(10.05)
   ret 0
 }

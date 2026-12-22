@@ -35,11 +35,11 @@ Rust: production memory safety and performance; Tk is a 9k-line research languag
 
 Counted from the repository, excluding build output and the local docs archive:
 
-- **9,162 Tk lines** in 109 `.tk` files — **93.4%** of code lines
+- **9,634 Tk lines** in 112 `.tk` files — **93.7%** of code lines
 - **646 C lines** (`src/tk.c`) — bootstrap/reference only
-- Compiler: **5,100 Tk lines** in 27 files
-- Tests: 50 files · Examples: 16 · Docs: 22 files
-- Suites: `make test` **69 PASS**, `make test-native` **75 PASS**
+- Compiler: **5,471 Tk lines** in 27 files
+- Tests: 51 files · Examples: 17 · Docs: 24 files
+- Suites: `make test` **70 PASS**, `make test-native` **76 PASS**
 - Bootstrap: Tk driver recompiles itself **byte-identically**
 - Benchmark (loop 0..100M): Tk native 0.184s, Python 12.218s, about **66x**; fib(32): Tk 0.040s, C -O2 0.009s, Python 0.504s
 
@@ -47,33 +47,33 @@ Counted from the repository, excluding build output and the local docs archive:
 
 🟢 Working and verified:
 
-- Scanner, parser, retained AST, type checker stage 4, native codegen — all written in Tk
-- Driver commands in Tk: `build`, `run`, `check`, `tokens`, `ast`, `keywords`, `keyword`, `repl`, `pkg`, `--version`
+- Scanner, parser, retained AST, type checker stage 5, native codegen — all written in Tk
+- Driver commands in Tk: `build`, `run`, `check`, `tokens`, `ast`, `keywords`, `keyword`, `repl`, `pkg [check|build]`, `--help`, `--version`
 - Targets from the same Tk-written compiler: **Linux ELF**, **Windows PE32+ x64**, macOS Mach-O 64 (stage 1)
 - Windows verified on a real laptop: `hello.exe` prints and exits 0; `--version`, `keywords`, `tokens`, `ast` work; a debug driver compiled a user program on Windows and it ran
-- Language: functions/recursion, structs, enums, match, modules via `use`, arrays with capacity doubling, strings, file I/O (text and bytes), `argc`/`argv`/`env`/`input`, option/result with unwrap traps, generics stage 1, maps stage 1, fixed-point floats stage 1, REPL stage 1, package manifest stage 1
+- Language: functions/recursion, structs, enums, match, modules via `use`, arrays with capacity doubling, strings, file I/O (text and bytes), `argc`/`argv`/`env`/`input`, option/result with unwrap traps, generics stage 1, maps stage 1, native f64 stage 1 (one-line printing), REPL stage 1, package manifest + `pkg build` stage 1
 - Runtime traps: array bounds, division by zero, integer overflow, string index, unwrap on none/err
 - Tk builds Tk with no C: `tools/build_no_c.sh` uses a shipped Tk binary to compile the driver, byte-identical
-- Arena allocator stage 1 on Linux (256 MB bump arena)
+- Arena allocator stage 1 on Linux (256 MB bump arena, `arena_reset()` rewinds it; invalidates live allocations)
 
 🟡 Almost / in progress:
 
 - Windows clean `tk.exe build test.tk test.exe` crashed; a fix (16 KiB frame, page-by-page stack probing) is ready and awaiting laptop verification
-- Native codegen: no native `f64` yet, no namespaces
+- Native codegen: f64 stage 1 (3-decimal printing), no namespaces
 
 🟠 Skeleton / partial:
 
-- Type checker does not fully type variable/parameter expressions
-- Tk interpreter is a subset: no arrays, structs, enums or modules yet
+- Type checker types literal/variable expressions; full inference still missing
+- Tk interpreter is a subset: integer arrays now work; no structs, enums or modules yet
 - Generics: type parameters erased, no generic structs
-- Packages: manifest only, no registry or dependency resolution
+- Packages: manifest validation + `pkg build`; no registry or dependency resolution
 
 🔴 Not yet / unverified:
 
 - macOS Mach-O has never been run on a Mac
 - Token-saving claim unproven
 - Own OS: stage 0 only, unnamed by elvasi's choice, last in the vision
-- Memory is not freed during a run; arena reset/free is future work
+- Memory is not freed per object during a run; arena reset exists, scope-exit reclamation is future work
 - C bootstrap still used as reference interpreter/test runner; deleting it waits for published release binaries
 
 Vision: run on iPhone, Android, Windows, Mac, Linux and the top 10 OSes; easy for AI to read, write, learn and understand; compact, efficient, low memory/power; final stage Tk runs its own OS. See [docs/VISION.md](docs/VISION.md).

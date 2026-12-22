@@ -17,7 +17,7 @@ fn main()->i32 {
   if argv(1)=="--help" || argv(1)=="help" {
     out("Tk driver 0.9.162 (written in Tk)")
     out("usage: tk build|run|check|tokens|ast input.tk [output]")
-    out("       tk repl | tk pkg | tk keywords | tk --version")
+    out("       tk repl | tk pkg [check|build] | tk keywords | tk --version")
     ret 0
   }
   if argv(1)=="--version" { out("Tk driver 0.9.162 (written in Tk)"); ret 0 }
@@ -53,7 +53,37 @@ fn main()->i32 {
     if !str.contains(manifest,"version=") { out("pkg error: missing version="); pkg_errors=pkg_errors+1 }
     if !str.contains(manifest,"entry=") { out("pkg error: missing entry="); pkg_errors=pkg_errors+1 }
     if pkg_errors==0 { out("pkg ok") }
-    ret pkg_errors
+    if pkg_errors>0 { ret pkg_errors }
+    if argc()>2 && argv(2)=="check" { ret 0 }
+    if argc()>2 && argv(2)=="build" {
+      let epos:i32=str.find(manifest,"entry=")
+      var entry:str=""
+      var ei:i32=epos+6
+      whl ei<len(manifest) && manifest[ei]!=10 && manifest[ei]!=13 {
+        entry=entry+str.slice(manifest,ei,ei+1)
+        ei=ei+1
+      }
+      if !fs.exists(entry) { out("pkg error: entry not found",entry); ret 1 }
+      var poutput:str=entry+".tke"
+      if len(entry)>=3 && str.slice(entry,len(entry)-3,len(entry))==".tk" { poutput=str.slice(entry,0,len(entry)-3)+".tke" }
+      if argc()>3 { poutput=argv(3) }
+      var pcode:array=[]
+      if len(poutput)>=4 && str.slice(poutput,len(poutput)-4,len(poutput))==".exe" {
+        pcode=native_codegen_file_win(entry)
+        if len(pcode)==0 { out("Tk driver: compile failed"); ret 1 }
+        fs.write_bytes(poutput,pe_executable(pcode))
+      } els {
+        pcode=native_codegen_file(entry)
+        if len(pcode)==0 { out("Tk driver: compile failed"); ret 1 }
+        fs.write_bytes(poutput,elf_executable(pcode))
+        fs.make_executable(poutput)
+      }
+      out("Tk driver: wrote "+poutput)
+      out(len(pcode))
+      ret 0
+    }
+    if argc()>2 { out("usage: tk pkg [check|build [output]]"); ret 2 }
+    ret 0
   }
   if argv(1)=="repl" {
     out("Tk REPL stage 1: type an expression, quit to exit")
@@ -63,10 +93,17 @@ fn main()->i32 {
       let line:str=input()
       if len(line)==0 || line=="quit" { running=false } els if line=="help" {
         out("type an integer expression, e.g. 2+3*4")
-        out("commands: help, version, quit")
+        out("let x:i64=40 stores a variable, x=41 assigns, clear resets")
+        out("commands: help, version, clear, quit")
+      } els if line=="clear" {
+        repl_prefix=""
+        out("cleared")
       } els if line=="version" {
         out("Tk driver 0.9.162 (written in Tk)")
       } els if str.starts(line,"let ") || str.starts(line,"var ") {
+        repl_prefix=repl_prefix+line+"; "
+        out("stored")
+      } els if str.contains(line,"=") && !str.contains(line,"==") && !str.contains(line,"<=") && !str.contains(line,">=") && !str.contains(line,"!=") && ((line[0]>=65 && line[0]<=90) || (line[0]>=97 && line[0]<=122) || line[0]==95) {
         repl_prefix=repl_prefix+line+"; "
         out("stored")
       } els {

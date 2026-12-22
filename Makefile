@@ -45,6 +45,7 @@ test: $(TK)
 	! ./$(TK) check tests/invalid_file_io.tk
 	./$(TK) run tests/audit_regressions.tk
 	./$(TK) run tests/for_loops.tk
+	./$(TK) run tests/correctness_regressions.tk
 	./$(TK) run tests/module_main.tk
 	./$(TK) run tests/structs_enums_match.tk
 	./$(TK) run tests/everyday_tools.tk
@@ -243,6 +244,8 @@ test-native: $(TK)
 	./build/audit_regressions.tke
 	./$(TK) build tests/for_loops.tk -o build/for_loops.tke
 	./build/for_loops.tke
+	./$(TK) build tests/correctness_regressions.tk -o build/correctness_regressions.tke
+	./build/correctness_regressions.tke
 	./$(TK) build tests/module_main.tk -o build/module_main.tke
 	./build/module_main.tke
 	./$(TK) build tests/structs_enums_match.tk -o build/structs_enums_match.tke
