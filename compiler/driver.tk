@@ -30,7 +30,7 @@ fn pkg_registry()->str {
 }
 fn main()->i32 {
   if argc()<2 {
-    out("usage: tk_driver build|run|check|tokens|ast input.tk [output] | --version")
+    out("usage: tk build|run|check|tokens|ast input.tk [output] | --version")
     ret 2
   }
   if argv(1)=="--help" || argv(1)=="help" {
@@ -276,7 +276,7 @@ fn main()->i32 {
     ret 0
   }
   if argv(1)=="tokens" {
-    if argc()<3 { out("usage: tk_driver tokens input.tk"); ret 2 }
+    if argc()<3 { out("usage: tk tokens input.tk"); ret 2 }
     let src:str=fs.read(argv(2))
     let tokens:array=scan_text(src)
     for i in 0..len(tokens) {
@@ -285,13 +285,13 @@ fn main()->i32 {
     ret 0
   }
   if argv(1)=="ast" {
-    if argc()<3 { out("usage: tk_driver ast input.tk"); ret 2 }
+    if argc()<3 { out("usage: tk ast input.tk"); ret 2 }
     let errors:i32=parse_report(argv(2),fs.read(argv(2)))
     if errors>0 { ret 1 }
     ret 0
   }
   if argv(1)=="run" {
-    if argc()<3 { out("usage: tk_driver run input.tk [args...]"); ret 2 }
+    if argc()<3 { out("usage: tk run input.tk [args...]"); ret 2 }
     let code:array=native_codegen_file(argv(2))
     if len(code)==0 { out("Tk driver: compile failed"); ret 1 }
     fs.write_bytes("build/.tk_run_tmp",elf_executable(code)); fs.make_executable("build/.tk_run_tmp")
@@ -312,7 +312,7 @@ fn main()->i32 {
     ret icode
   }
   if argv(1)=="check" {
-    if argc()<3 { out("usage: tk_driver check input.tk"); ret 2 }
+    if argc()<3 { out("usage: tk check input.tk"); ret 2 }
     let errors:i32=tc_report(argv(2),fs.read(argv(2)))
     if errors>0 { ret 1 }
     ret 0
@@ -320,7 +320,7 @@ fn main()->i32 {
   var input:str=argv(1)
   var output:str=""
   if argv(1)=="build" {
-    if argc()<3 { out("usage: tk_driver build input.tk [output]"); ret 2 }
+    if argc()<3 { out("usage: tk build input.tk [output]"); ret 2 }
     input=argv(2)
     if argc()>3 { output=argv(3) }
   } els {

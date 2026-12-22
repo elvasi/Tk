@@ -29,6 +29,16 @@ make bootstrap  # Tk-written driver builds itself -> build/tk_stage1
 ./hello
 ```
 
+Script mode needs no wrapper:
+
+```tk
+fn fib(n)
+    if n<2
+        ret n
+    ret fib(n-1)+fib(n-2)
+out(fib(10))   // 55
+```
+
 Once a Release is published, the same commands work with the
 downloaded `tk-linux` / `tk-windows.exe` in place of
 `./build/tk_stage1`. See [docs/RELEASING.md](docs/RELEASING.md) for
@@ -37,9 +47,9 @@ how the release pack is prepared and published, and
 
 ## Why not Python / Go / Rust?
 
-Python: huge ecosystem today; Tk is native, compiles hello in 0.003s and self-compiles in about 0.9s, ~66x faster on our loop benchmark, and 538 vs 654 tokens on 9 realistic programs under tiktoken cl100k (see bench/tokens/).
+Python: huge ecosystem today; Tk is native, compiles hello in 0.003s and self-compiles in a few seconds, ~66x faster on our loop benchmark, and 538 vs 654 tokens on 9 realistic programs under tiktoken cl100k (see bench/tokens/).
 Go: mature, simple, great tooling; Tk is smaller and AI-compact by design, far less complete.
-Rust: production memory safety and performance; Tk is a 15k-line research language, easier to read whole, not a replacement today.
+Rust: production memory safety and performance; Tk is a 16k-line research language, easier to read whole, not a replacement today.
 
 
 ## Real numbers
