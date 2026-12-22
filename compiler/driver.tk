@@ -58,6 +58,7 @@ fn main()->i32 {
   if argv(1)=="repl" {
     out("Tk REPL stage 1: type an expression, quit to exit")
     var running:bol=true
+    var repl_prefix:str=""
     whl running {
       let line:str=input()
       if len(line)==0 || line=="quit" { running=false } els if line=="help" {
@@ -65,8 +66,11 @@ fn main()->i32 {
         out("commands: help, version, quit")
       } els if line=="version" {
         out("Tk driver 0.9.162 (written in Tk)")
+      } els if str.starts(line,"let ") || str.starts(line,"var ") {
+        repl_prefix=repl_prefix+line+"; "
+        out("stored")
       } els {
-        out(interpret("fn main()->i32 { ret "+line+" }"))
+        out(interpret("fn main()->i32 { "+repl_prefix+"ret "+line+" }"))
       }
     }
     ret 0

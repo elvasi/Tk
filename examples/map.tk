@@ -35,6 +35,24 @@ fn map_delete(var m:Map,key:str)->Map {
   }
   ret m
 }
+stc StrMap { keys:array, vals:array }
+fn smap_new()->StrMap { ret StrMap{keys:[], vals:[]} }
+fn smap_set(var m:StrMap,key:str,value:str)->StrMap {
+  for i in 0..len(m.keys) {
+    let existing:str=m.keys[i]
+    if existing==key { m.vals[i]=value; ret m }
+  }
+  m.keys=push(m.keys,key)
+  m.vals=push(m.vals,value)
+  ret m
+}
+fn smap_get(var m:StrMap,key:str)->str {
+  for i in 0..len(m.keys) {
+    let existing:str=m.keys[i]
+    if existing==key { let found:str=m.vals[i]; ret found }
+  }
+  ret ""
+}
 fn main()->i32 {
   var m:Map=map_new()
   m=map_set(m,"elvasi",23)
@@ -47,5 +65,10 @@ fn main()->i32 {
   m=map_delete(m,"tk")
   out(map_len(m))
   out(map_has(m,"tk"))
+  var sm:StrMap=smap_new()
+  sm=smap_set(sm,"name","elvasi")
+  sm=smap_set(sm,"lang","Tk")
+  out(smap_get(sm,"name"))
+  out(smap_get(sm,"lang"))
   ret 0
 }
