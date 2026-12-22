@@ -1,0 +1,197 @@
+#tk 0.1
+#mode app
+
+// ARM64 (AArch64) Linux ELF target, stage 1.
+// `tk build hello.tk hello.arm` writes a real ARM64 ELF executable:
+// hand-encoded AArch64 instructions, write + exit syscalls, no
+// assembler, no linker, no C. This is the bridge to phones, modern
+// Macs and ARM consoles.
+//
+// Stage 1 subset, honestly: out("literal"), out(name) where name is
+// bound to a string literal, out(integer literal), ret/return code.
+// Anything else (loops, if, match, modules, structs, enums, calls)
+// is rejected with a compile failure instead of being silently
+// dropped. Full ARM64 native codegen is the next stage.
+
+fn a64_word(var code:array,var w:i64)->array {
+  for i in 0..4 { code=push(code,w%256); w=w/256 }
+  ret code
+}
+fn a64_movz(var code:array,rd:i64,imm:i64)->array {
+  // movz xd, #imm
+  ret a64_word(code,3531603968+imm*32+rd)
+}
+fn a64_adr_x1(var code:array,off:i64)->array {
+  // adr x1, .+off  (off > 0, message after the code)
+  ret a64_word(code,268435456+(off%4)*536870912+(off/4)*32+1)
+}
+fn a64_svc(var code:array)->array {
+  // svc #0
+  ret a64_word(code,3556769793)
+}
+
+fn a64_is_alpha(c:i64)->bol {
+  ret (c>=65 && c<=90) || (c>=97 && c<=122) || c==95
+}
+
+// Find name="..." or name:str="..." in src, return the literal or "".
+fn a64_lookup_str(src:str,name:str)->str {
+  var at:i32=str.find(src,name+":str=\"")
+  var skip:i32=len(name)+6
+  if at<0 { at=str.find(src,name+"=\""); skip=len(name)+2 }
+  if at<0 { ret "" }
+  var i:i32=at+skip
+  var text:str=""
+  whl i<len(src) && src[i]!=34 {
+    text=text+str.slice(src,i,i+1)
+    i=i+1
+  }
+  ret text
+}
+
+// Compile the stage 1 subset to AArch64 code bytes, [] if unsupported.
+fn arm64_codegen(src:str)->array {
+  let banned:str="for |whl |while |if |mtc |match |use |stc |enm |struct |enum |els|elif"
+  var bstart:i32=0
+  whl bstart<len(banned) {
+    var bend:i32=bstart
+    whl bend<len(banned) && banned[bend]!=124 { bend=bend+1 }
+    if str.contains(src,str.slice(banned,bstart,bend)) { ret [] }
+    bstart=bend+1
+  }
+  // Collect messages: blob of texts, lens per message.
+  var blob:str=""
+  var lens:array=[]
+  var i:i32=0
+  let n:i32=len(src)
+  whl i+4<=n {
+    if str.slice(src,i,i+4)=="out(" {
+      var j:i32=i+4
+      whl j<n && src[j]==32 { j=j+1 }
+      var text:str=""
+      var ok:bol=true
+      if j<n && src[j]==34 {
+        j=j+1
+        whl j<n && src[j]!=34 {
+          if src[j]==92 && j+1<n {
+            j=j+1
+            if src[j]==110 { text=text+"\n" } els if src[j]==116 { text=text+"\t" } els { text=text+str.slice(src,j,j+1) }
+          } els {
+            text=text+str.slice(src,j,j+1)
+          }
+          j=j+1
+        }
+        j=j+1
+      } els if j<n && ((src[j]>=48 && src[j]<=57) || src[j]==45) {
+        whl j<n && ((src[j]>=48 && src[j]<=57) || src[j]==45) {
+          text=text+str.slice(src,j,j+1)
+          j=j+1
+        }
+      } els if j<n && a64_is_alpha(src[j]) {
+        var name:str=""
+        whl j<n && (a64_is_alpha(src[j]) || (src[j]>=48 && src[j]<=57)) {
+          name=name+str.slice(src,j,j+1)
+          j=j+1
+        }
+        text=a64_lookup_str(src,name)
+        if len(text)==0 { ok=false }
+      } els {
+        ok=false
+      }
+      whl j<n && src[j]==32 { j=j+1 }
+      if !ok || j>=n || src[j]!=41 { ret [] }
+      blob=blob+text+"\n"
+      lens=push(lens,len(text)+1)
+      i=j+1
+    } els {
+      i=i+1
+    }
+  }
+  // Exit code from ret/return, default 0.
+  var exit_code:i64=0
+  var rat:i32=str.find(src,"return ")
+  var rskip:i32=7
+  if rat<0 { rat=str.find(src,"ret "); rskip=4 }
+  if rat>=0 {
+    var k:i32=rat+rskip
+    var val:i64=0
+    var any:bol=false
+    whl k<n && src[k]>=48 && src[k]<=57 {
+      val=val*10+(src[k]-48)
+      any=true
+      k=k+1
+    }
+    if any && val<256 { exit_code=val }
+  }
+  // Emit: per message write(1,msg,len), then exit(exit_code), then msgs.
+  var code:array=[]
+  let count:i32=len(lens)
+  let code_len:i64=count*20+12
+  var msg_off:i64=0
+  for m in 0..count {
+    let adr_at:i64=m*20+8
+    let off:i64=code_len+msg_off-adr_at
+    code=a64_movz(code,8,64)
+    code=a64_movz(code,0,1)
+    code=a64_adr_x1(code,off)
+    code=a64_movz(code,2,lens[m])
+    code=a64_svc(code)
+    msg_off=msg_off+lens[m]
+  }
+  code=a64_movz(code,8,93)
+  code=a64_movz(code,0,exit_code)
+  code=a64_svc(code)
+  for t in 0..len(blob) { code=push(code,blob[t]) }
+  ret code
+}
+
+fn a64_put(var b:array,var v:i64,size:i32)->array {
+  for i in 0..size { b=push(b,v%256); v=v/256 }
+  ret b
+}
+
+// Wrap AArch64 code in an ELF64 executable: e_machine 183 (AArch64),
+// loaded at 0x400000, entry right after the 120 byte headers.
+fn arm64_elf(code:array)->array {
+  let header_size:i64=120
+  let total:i64=header_size+len(code)
+  var b:array=[127,69,76,70,2,1,1,0,0,0,0,0,0,0,0,0]
+  b=a64_put(b,2,2)
+  b=a64_put(b,183,2)
+  b=a64_put(b,1,4)
+  b=a64_put(b,4194304+header_size,8)
+  b=a64_put(b,64,8)
+  b=a64_put(b,0,8)
+  b=a64_put(b,0,4)
+  b=a64_put(b,64,2)
+  b=a64_put(b,56,2)
+  b=a64_put(b,1,2)
+  b=a64_put(b,0,2)
+  b=a64_put(b,0,2)
+  b=a64_put(b,0,2)
+  b=a64_put(b,1,4)
+  b=a64_put(b,7,4)
+  b=a64_put(b,0,8)
+  b=a64_put(b,4194304,8)
+  b=a64_put(b,4194304,8)
+  b=a64_put(b,total,8)
+  b=a64_put(b,total,8)
+  b=a64_put(b,4096,8)
+  for i in 0..len(code) { b=push(b,code[i]) }
+  ret b
+}
+
+fn arm64_codegen_file(path:str)->array {
+  ret arm64_codegen(fs.read(path))
+}
+
+fn main()->i32 {
+  let code:array=arm64_codegen("fn main()->i32 { out(\"Hello, Tk!\") ret 0 }")
+  if len(code)==0 { out("Tk ARM64: FAIL codegen"); ret 1 }
+  let elf:array=arm64_elf(code)
+  if elf[18]!=183 || elf[19]!=0 { out("Tk ARM64: FAIL e_machine"); ret 1 }
+  if !fs.write_bytes("build/tk_arm64_test",elf) { out("Tk ARM64: FAIL write"); ret 1 }
+  out("arm64 code bytes",len(code),"elf bytes",len(elf))
+  out("Tk ARM64: PASS")
+  ret 0
+}

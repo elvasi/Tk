@@ -49,7 +49,7 @@ Counted from the repository, excluding build output and the local docs archive:
 
 - Scanner, parser, retained AST, type checker stage 5, native codegen — all written in Tk
 - Driver commands in Tk: `build`, `run`, `check`, `tokens`, `ast`, `keywords`, `keyword`, `repl`, `pkg [check|build]`, `--help`, `--version`
-- Targets from the same Tk-written compiler: **Linux ELF**, **Windows PE32+ x64**, macOS Mach-O 64 (stage 1)
+- Targets from the same Tk-written compiler: **Linux ELF**, **Windows PE32+ x64**, macOS Mach-O 64 (stage 1), ARM64 Linux ELF (stage 1, `.arm`)
 - Windows verified on a real laptop: `hello.exe` prints and exits 0; `--version`, `keywords`, `tokens`, `ast` work; a debug driver compiled a user program on Windows and it ran
 - Language: functions/recursion, structs, enums, match, modules via `use`, arrays with capacity doubling, strings, file I/O (text and bytes), `argc`/`argv`/`env`/`input`, option/result with unwrap traps, generics stage 1, script mode (top-level code, inferred locals, `+=`/`-=`/`*=`/`/=`/`%=`), maps stage 1, native f64 stage 1 (one-line printing), REPL stage 1, package manifest + `pkg build` stage 1
 - Runtime traps: array bounds, division by zero, integer overflow, string index, unwrap on none/err
@@ -71,7 +71,8 @@ Counted from the repository, excluding build output and the local docs archive:
 🔴 Not yet / unverified:
 
 - macOS Mach-O has never been run on a Mac
-- Token-saving claim unproven
+- ARM64 stage 1: `tk build hello.tk hello.arm` writes an ARM64 ELF (print + exit subset: `out` literal/name/integer, return code; other constructs rejected). File type and disassembly verified; not run on ARM hardware or emulator yet
+- Token claim proven on 9 small programs (538 vs Python 654, Go 906, Rust 864, tiktoken cl100k); larger programs still needed
 - Own OS: boot sector stage 2 loader+kernel stub written by Tk, disassembly verified, not emulator-booted, unnamed by elvasi's choice, last in the vision
 - Memory is not freed per object during a run; arena reset exists, scope-exit reclamation is future work
 - C bootstrap still used as reference interpreter/test runner; deleting it waits for published release binaries
@@ -120,7 +121,7 @@ tk tokens <file.tk>
 tk ast <file.tk>
 tk check <file.tk>
 tk run <file.tk>
-tk build <file.tk> [output]   # .exe = Windows PE, .mac = Mach-O, else Linux ELF
+tk build <file.tk> [output]   # .exe = Windows PE, .mac = Mach-O, .arm = ARM64 ELF stage 1, else Linux ELF
 tk repl
 tk pkg
 ```

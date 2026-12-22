@@ -18,10 +18,11 @@ Legend: 🟢 full ready · 🟡 almost done · 🟠 skeleton / little progress �
 | Bootstrap test Tk compiles Tk | 🟢 | stage1 == stage2 byte-identical, make bootstrap |
 | Generics | 🟠 | fn name<T> erased stage 1; no generic structs/monomorphisation |
 | opt/res | 🟠 | some/none/ok/err + unwrap; no generic payload typing |
-| Windows / Mac / phone | 🟠 | PE + WinAPI print/exit/alloc done; Windows fs/argv + Mach-O missing |
+| Windows / Mac / phone | 🟠 | PE verified on laptop (clean build pending); Mach-O stage 1 unverified; ARM64 ELF stage 1 print+exit, disassembly verified, not run on ARM yet |
 | Benchmark proof | 🟠 | first numbers in docs/BENCHMARKS.md; 538 tokens vs Python 654, Go 906, Rust 864 on 9 realistic programs, tiktoken cl100k, bench/tokens/ (Go/Rust counted only) |
 | Script mode | 🟢 | top-level code, inferred locals, compound assignment; examples/script.tk |
 | Packages, REPL, tools | 🟡 | pkg check/build, REPL variables/clear; no registry yet |
+| ARM64 target | 🟠 | stage 1: .arm ELF, out literal/name/integer + exit, unsupported rejected; full codegen next |
 | Own OS (unnamed) | 🟠 | boot stage 2 loader+kernel stub, disassembly verified, not emulator-booted |
 | TkForge editor | 🟡 | highlighting/snippets/run/build + tk check diagnostics stage 1 |
 | Memory leaks | 🔵 | arena_reset exists; per-object free/scope reclamation missing |
