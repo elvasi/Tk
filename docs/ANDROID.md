@@ -7,7 +7,7 @@ This document records the route and the honest blockers.
 
 ## What exists today
 
-- ARM64 stage 3 codegen (`compiler/arm64_writer.tk`): integer
+- ARM64 stage 5 codegen (integer structs and enums/match included) (`compiler/arm64_writer.tk`): integer
   functions with calls/recursion, variables and expressions,
   `if`/`els`, `whl`, `for` ranges, `brk`/`cnt`, `out` for integers
   and strings, exit code.
@@ -39,7 +39,7 @@ This document records the route and the honest blockers.
 
 ## Stage plan
 
-1. **ARM64 codegen subset** — done (stage 3 above).
+1. **ARM64 codegen subset** — done (stage 5 above).
 2. **PIE output** — done as `.apie` above: `ET_DYN`, PC-relative
    code, minimal PT_DYNAMIC. Still missing for bionic: PT_INTERP
    naming `/system/bin/linker64` and any DT_NEEDED entries; those

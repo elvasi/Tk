@@ -1,10 +1,10 @@
-# ARM64 target — stage 4
+# ARM64 target — stage 5
 
 `tk build hello.tk hello.arm` writes a real ARM64 (AArch64) Linux ELF
 executable, hand-encoded in Tk (`compiler/arm64_writer.tk`): no
 assembler, no linker, no C.
 
-Stage 4 subset: script mode or `fn main`, plus integer functions
+Stage 5 subset: script mode or `fn main`, plus integer functions
 with up to 8 parameters, calls, mutual recursion and self-recursion
 (locals live in stack frames, so recursion cannot clobber caller
 variables); integer/boolean variables, expressions (`+ - * / %`,
@@ -23,9 +23,20 @@ concatenation of literals and names). Array data is 8-byte aligned
 after the string blob. Dynamic `push`, string/array parameters and
 locals, and runtime-built strings are not supported yet.
 
-Anything else (modules, structs, enums, match, floats, wrong
-argument count) is rejected with a compile failure instead of being
-silently dropped.
+Stage 5 adds integer structs and enums/match, lowered before
+codegen (`a64_se_expand`): a struct variable becomes one plain
+variable per field, an enum variable becomes a tag plus an integer
+payload, and `mtc` becomes an if/els chain on the tag. It works in
+script mode, `fn main` and inside integer functions (struct locals
+included). Limits: integer/boolean fields and payloads only,
+struct/enum variable names unique program-wide, at most 10 variants,
+no struct/enum parameters, returns, whole-value use or nested
+match. `examples/arm64_structs.tk` and the existing
+`examples/structs_enums_match.tk` both build and emulate.
+
+Anything else (modules, floats, wrong argument count, unsupported
+struct/enum shapes) is rejected with a compile failure instead of
+being silently dropped.
 
 Android PIE stage: `tk build hello.tk hello.apie` writes a
 position-independent `ET_DYN` ARM64 ELF (load base 0, PT_LOAD +
@@ -50,7 +61,7 @@ instruction subset (hello, loops/if, expressions, comparisons,
 nested break/continue, step, string variables, division by zero,
 fn main, function calls, fib recursion, function locals, mutual
 recursion, Android PIE, ARM64 Mach-O, arrays, for-in, string
-stage 4, bounds traps, plus rejection cases).
+stage 4 arrays/strings, bounds traps, structs, enums/match, plus rejection cases).
 `tools/fuzz_differential.py` generates 60 deterministic script
 programs and checks native, interpreter, ARM64 ELF and ARM64
 Mach-O outputs agree.

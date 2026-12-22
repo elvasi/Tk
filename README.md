@@ -3,7 +3,7 @@
 <p align="center"><img src="assets/logo.svg" alt="Tk logo" width="220"></p>
 
 <p align="center">
-  <img alt="Tk: 94.9% of code lines" src="https://img.shields.io/badge/Tk-94.9%25_of_code_lines-2f6fed">
+  <img alt="Tk: 95.1% of code lines" src="https://img.shields.io/badge/Tk-95.1%25_of_code_lines-2f6fed">
   <img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-green">
   <img alt="Status: development checkpoint" src="https://img.shields.io/badge/status-development-orange">
 </p>
@@ -35,10 +35,10 @@ Rust: production memory safety and performance; Tk is a 10k-line research langua
 
 Counted from the repository, excluding build output and the local docs archive:
 
-- **12,058 Tk lines** in 126 `.tk` files — **94.9%** of code lines
+- **12,475 Tk lines** in 127 `.tk` files — **95.1%** of code lines
 - **646 C lines** (`src/tk.c`) — bootstrap/reference only
-- Compiler: **7,396 Tk lines** in 29 files
-- Tests: 51 files · Examples: 19 · Docs: 26 files
+- Compiler: **8,132 Tk lines** in 29 files
+- Tests: 51 files · Examples: 20 · Docs: 27 files
 - Suites: `make test` **70 PASS**, `make test-native` **76 PASS**
 - Bootstrap: Tk driver recompiles itself **byte-identically**
 - Benchmark (loop 0..100M): Tk native 0.184s, Python 12.218s, about **66x**; fib(32): Tk 0.040s, C -O2 0.009s, Python 0.504s
@@ -49,7 +49,7 @@ Counted from the repository, excluding build output and the local docs archive:
 
 - Scanner, parser, retained AST, type checker stage 5, native codegen — all written in Tk
 - Driver commands in Tk: `build`, `run`, `check`, `tokens`, `ast`, `keywords`, `keyword`, `repl`, `pkg [check|build]`, `--help`, `--version`
-- Targets from the same Tk-written compiler: **Linux ELF**, **Windows PE32+ x64**, macOS Mach-O 64 (stage 1), ARM64 Linux ELF (stage 4, `.arm`), ARM64 PIE (`.apie`), ARM64 Mach-O (stage 1, `.amach`)
+- Targets from the same Tk-written compiler: **Linux ELF**, **Windows PE32+ x64**, macOS Mach-O 64 (stage 1), ARM64 Linux ELF (stage 5, `.arm`), ARM64 PIE (`.apie`), ARM64 Mach-O (stage 1, `.amach`)
 - Windows verified on a real laptop: `hello.exe` prints and exits 0; `--version`, `keywords`, `tokens`, `ast` work; a debug driver compiled a user program on Windows and it ran
 - Language: functions/recursion, structs, enums, match, modules via `use`, arrays with capacity doubling, strings, file I/O (text and bytes), `argc`/`argv`/`env`/`input`, option/result with unwrap traps, generics stage 1, script mode (top-level code, inferred locals, `+=`/`-=`/`*=`/`/=`/`%=`), maps stage 1, native f64 stage 1 (one-line printing), REPL stage 1, package manifest + `pkg build` stage 1
 - Runtime traps: array bounds, division by zero, integer overflow, string index, unwrap on none/err
@@ -71,7 +71,7 @@ Counted from the repository, excluding build output and the local docs archive:
 🔴 Not yet / unverified:
 
 - macOS Mach-O has never been run on a Mac
-- ARM64 stage 4: `tk build hello.tk hello.arm` writes an ARM64 ELF (integer functions with calls/recursion, variables/expressions, `if`/`els`, `whl`, `for` ranges and for-in, static integer arrays and known strings in main with bounds traps, `out` integer/string, return value; other constructs rejected); `hello.apie` writes a position-independent ET_DYN variant for the Android route; `hello.amach` writes an ARM64 Mach-O (macOS shape, unsigned, stage 1). Verified by file type, disassembly and a small instruction emulator differential against native (`tools/arm64_tests.sh`, plus 60-program `tools/fuzz_differential.py`); not run on ARM or Apple hardware yet. Android route: [docs/ANDROID.md](docs/ANDROID.md); consoles: [docs/CONSOLES.md](docs/CONSOLES.md)
+- ARM64 stage 5: `tk build hello.tk hello.arm` writes an ARM64 ELF (integer functions with calls/recursion, variables/expressions, `if`/`els`, `whl`, `for` ranges and for-in, static integer arrays and known strings in main with bounds traps, integer structs and enums/match, `out` integer/string, return value; other constructs rejected); `hello.apie` writes a position-independent ET_DYN variant for the Android route; `hello.amach` writes an ARM64 Mach-O (macOS shape, unsigned, stage 1). Verified by file type, disassembly and a small instruction emulator differential against native (`tools/arm64_tests.sh`, plus 60-program `tools/fuzz_differential.py`); not run on ARM or Apple hardware yet. Android route: [docs/ANDROID.md](docs/ANDROID.md); consoles: [docs/CONSOLES.md](docs/CONSOLES.md)
 - Token claim proven on 9 small programs (538 vs Python 654, Go 906, Rust 864, tiktoken cl100k); larger programs still needed
 - Own OS: boot sector stage 2 loader+kernel stub written by Tk, disassembly verified, not emulator-booted, unnamed by elvasi's choice, last in the vision
 - Memory is not freed per object during a run; arena reset exists, scope-exit reclamation is future work
@@ -121,7 +121,7 @@ tk tokens <file.tk>
 tk ast <file.tk>
 tk check <file.tk>
 tk run <file.tk>
-tk build <file.tk> [output]   # .exe = Windows PE, .mac = Mach-O, .arm = ARM64 ELF stage 4, .apie = ARM64 PIE, .amach = ARM64 Mach-O stage 1, else Linux ELF
+tk build <file.tk> [output]   # .exe = Windows PE, .mac = Mach-O, .arm = ARM64 ELF stage 5, .apie = ARM64 PIE, .amach = ARM64 Mach-O stage 1, else Linux ELF
 tk repl
 tk pkg
 ```
@@ -129,7 +129,7 @@ tk pkg
 ## Examples
 
 19 examples in `examples/`, including script mode, native f64 and
-the ARM64 stage 4 subset (`examples/arm64.tk`).
+the ARM64 stage 5 subset (`examples/arm64.tk`, `examples/arm64_structs.tk`).
 
 ## License
 

@@ -1,12 +1,12 @@
 #tk 0.1
 #mode app
 
-// ARM64 (AArch64) target, stage 4.
+// ARM64 (AArch64) target, stage 5.
 // `tk build hello.tk hello.arm` writes a real ARM64 ELF executable:
 // hand-encoded AArch64 instructions, no assembler, no linker, no C.
 // This is the bridge to phones, modern Macs and ARM consoles.
 //
-// Stage 4 subset: script mode or fn main, plus integer functions
+// Stage 5 subset: script mode or fn main, plus integer functions
 // with up to 8 parameters, calls and recursion (locals live in
 // stack frames, so recursion cannot clobber caller variables).
 // Integer/boolean variables (main: up to 10, in x19-x28),
@@ -19,7 +19,9 @@
 // bounds trap) and known strings in main (index byte, len, equality
 // and concatenation of literals/names). Division/modulo by zero and
 // array/string bounds exit 1. Overflow is not trapped on ARM64 yet.
-// Anything else (modules, structs, enums, match, floats, string or
+// Stage 5 adds integer structs and enums/match (lowered to plain
+// variables and if/els by a64_se_expand). Anything else (modules,
+// floats, string or
 // array parameters/locals, dynamic push) is rejected with a compile failure
 // instead of being silently dropped. Not run on ARM hardware or an
 // emulator yet: file type, disassembly and a small instruction
@@ -1030,9 +1032,406 @@ fn a64_emit_fn(var g:AGen,fidx:i32)->AGen {
   ret a64_fn_epilogue(g)
 }
 
-// Compile the stage 4 subset to AArch64 code bytes, [] if unsupported.
+// Stage 5: integer structs and enums/match, lowered before codegen.
+// A struct variable p with fields x,y becomes plain variables p_x,p_y;
+// an enum variable s becomes s_tag plus s_val (integer payload or 0);
+// mtc becomes an if/els chain on the tag. This is a token transform on
+// the script-expanded source, so it works in script mode, fn main and
+// inside integer functions (transformed assignments declare locals).
+// Limits: integer/boolean fields and payloads only, struct/enum
+// variable names unique program-wide, no struct/enum parameters,
+// returns, whole-value use or nested match. Unsupported shapes
+// return "" and the build is rejected, never silently dropped.
+fn a64_tok(src:str,toks:array,i:i32)->str {
+  if i<0 || i>=len(toks) { ret "" }
+  let tok:i64=toks[i]
+  ret str.slice(src,scan_start(tok),scan_start(tok)+scan_length(tok))
+}
+fn a64_csv_count(csv:str)->i32 {
+  if len(csv)==0 { ret 0 }
+  var count:i32=1
+  for i in 0..len(csv) { if csv[i]==44 { count=count+1 } }
+  ret count
+}
+fn a64_csv_item(csv:str,idx:i32)->str {
+  var start:i32=0
+  var cur:i32=0
+  var i:i32=0
+  whl i<=len(csv) {
+    if i==len(csv) || csv[i]==44 {
+      if cur==idx { ret str.slice(csv,start,i) }
+      cur=cur+1
+      start=i+1
+    }
+    i=i+1
+  }
+  ret ""
+}
+fn a64_csv_index(csv:str,name:str)->i32 {
+  for i in 0..a64_csv_count(csv) {
+    if a64_csv_item(csv,i)==name { ret i }
+  }
+  ret 0-1
+}
+// Item idx of a ;a;b; blob (parallel to a |a|b| name blob).
+fn a64_semi_item(blob:str,idx:i32)->str {
+  var start:i32=1
+  var cur:i32=0
+  var i:i32=1
+  whl i<len(blob) {
+    if blob[i]==59 {
+      if cur==idx { ret str.slice(blob,start,i) }
+      cur=cur+1
+      start=i+1
+    }
+    i=i+1
+  }
+  ret ""
+}
+fn a64_digit(v:i32)->str { ret str.slice("0123456789",v,v+1) }
+fn a64_int_type(name:str)->bol {
+  ret name=="i32" || name=="i64" || name=="int" || name=="bol" || name=="bool"
+}
+// Copy tokens [start,end) with field access lowered; "" if unsupported.
+fn a64_se_copy(src:str,toks:array,from_at:i32,to_at:i32,svars:str,evars:str,snames:str,enames:str)->str {
+  var built:str=""
+  var i:i32=from_at
+  whl i<to_at {
+    let w:str=a64_tok(src,toks,i)
+    if w=="mtc" || w=="match" || w=="stc" || w=="struct" || w=="enm" || w=="enum" { ret "" }
+    if a64_index(snames,w)>=0 || a64_index(enames,w)>=0 { ret "" }
+    if a64_index(svars,w)>=0 {
+      if a64_tok(src,toks,i+1)!="." { ret "" }
+      built=built+w+"_"+a64_tok(src,toks,i+2)+" "
+      i=i+3
+    } els if a64_index(evars,w)>=0 {
+      ret ""
+    } els {
+      built=built+w+" "
+      i=i+1
+    }
+  }
+  ret built
+}
+fn a64_se_expand(src:str)->str {
+  let toks:array=scan_text(src)
+  let n:i32=len(toks)
+  var snames:str="|"
+  var sfields:str=";"
+  var enames:str="|"
+  var evariants:str=";"
+  var epayload:str=";"
+  var i:i32=0
+  whl i<n {
+    let w:str=a64_tok(src,toks,i)
+    if w=="stc" || w=="struct" {
+      let name:str=a64_tok(src,toks,i+1)
+      if len(name)==0 || a64_tok(src,toks,i+2)!="{" { ret "" }
+      if a64_index(snames,name)>=0 { ret "" }
+      var fields:str=""
+      i=i+3
+      whl i<n && a64_tok(src,toks,i)!="}" {
+        let fname:str=a64_tok(src,toks,i)
+        if a64_tok(src,toks,i+1)!=":" { ret "" }
+        if a64_int_type(a64_tok(src,toks,i+2))==false { ret "" }
+        if a64_csv_index(fields,fname)>=0 { ret "" }
+        if len(fields)>0 { fields=fields+"," }
+        fields=fields+fname
+        i=i+3
+        if a64_tok(src,toks,i)=="," { i=i+1 }
+      }
+      if i>=n || len(fields)==0 { ret "" }
+      snames=snames+name+"|"
+      sfields=sfields+fields+";"
+      i=i+1
+    } els if w=="enm" || w=="enum" {
+      let name2:str=a64_tok(src,toks,i+1)
+      if len(name2)==0 || a64_tok(src,toks,i+2)!="{" { ret "" }
+      if a64_index(enames,name2)>=0 { ret "" }
+      var variants:str=""
+      var payload:str=""
+      i=i+3
+      whl i<n && a64_tok(src,toks,i)!="}" {
+        let vname:str=a64_tok(src,toks,i)
+        if a64_csv_index(variants,vname)>=0 { ret "" }
+        var pay:str="0"
+        i=i+1
+        if a64_tok(src,toks,i)=="(" {
+          if a64_int_type(a64_tok(src,toks,i+1))==false { ret "" }
+          if a64_tok(src,toks,i+2)!=")" { ret "" }
+          pay="1"
+          i=i+3
+        }
+        if len(variants)>0 { variants=variants+","; payload=payload+"," }
+        variants=variants+vname
+        payload=payload+pay
+        if a64_tok(src,toks,i)=="," { i=i+1 }
+      }
+      if i>=n || len(variants)==0 { ret "" }
+      enames=enames+name2+"|"
+      evariants=evariants+variants+";"
+      epayload=epayload+payload+";"
+      i=i+1
+    } els {
+      i=i+1
+    }
+  }
+  if snames=="|" && enames=="|" { ret src }
+  // Collect struct/enum variables from declarations and assignments.
+  var svars:str="|"
+  var svtypes:str=";"
+  var evars:str="|"
+  var evtypes:str=";"
+  i=0
+  whl i<n {
+    var j:i32=i
+    if a64_tok(src,toks,j)=="var" || a64_tok(src,toks,j)=="let" { j=j+1 }
+    let vname:str=a64_tok(src,toks,j)
+    var k:i32=j+1
+    var declared:str=""
+    if a64_tok(src,toks,k)==":" {
+      declared=a64_tok(src,toks,k+1)
+      k=k+2
+    }
+    var rhs:str=""
+    if a64_tok(src,toks,k)=="=" { rhs=a64_tok(src,toks,k+1) }
+    var stype:str=""
+    var etype:str=""
+    if a64_index(snames,declared)>=0 { stype=declared }
+    if a64_index(enames,declared)>=0 { etype=declared }
+    if a64_index(snames,rhs)>=0 && a64_tok(src,toks,k+2)=="{" { stype=rhs }
+    if a64_index(enames,rhs)>=0 && a64_tok(src,toks,k+2)=="." { etype=rhs }
+    if len(vname)>0 && len(stype)>0 {
+      let at:i32=a64_index(svars,vname)
+      if at>=0 && a64_semi_item(svtypes,at)!=stype { ret "" }
+      if at<0 { svars=svars+vname+"|"; svtypes=svtypes+stype+";" }
+    }
+    if len(vname)>0 && len(etype)>0 {
+      let at2:i32=a64_index(evars,vname)
+      if at2>=0 && a64_semi_item(evtypes,at2)!=etype { ret "" }
+      if at2<0 { evars=evars+vname+"|"; evtypes=evtypes+etype+";" }
+    }
+    i=i+1
+  }
+  // Rebuild with declarations removed and uses lowered.
+  var built:str=""
+  i=0
+  whl i<n {
+    let w2:str=a64_tok(src,toks,i)
+    if w2=="stc" || w2=="struct" || w2=="enm" || w2=="enum" {
+      var depth:i32=0
+      var started:bol=false
+      whl i<n {
+        let dw:str=a64_tok(src,toks,i)
+        if dw=="{" { depth=depth+1; started=true }
+        if dw=="}" { depth=depth-1 }
+        i=i+1
+        if started && depth==0 { brk }
+      }
+    } els if w2=="#" {
+      let tok2:i64=toks[i]
+      var line_end:i32=scan_start(tok2)
+      whl line_end<len(src) && src[line_end]!=10 { line_end=line_end+1 }
+      built=built+str.slice(src,scan_start(tok2),line_end)+"\n"
+      whl i<n && scan_start(toks[i])<line_end { i=i+1 }
+    } els if w2=="mtc" || w2=="match" {
+      var tagvar:str=""
+      var valvar:str=""
+      var etype2:str=""
+      var arms_at:i32=0
+      if a64_index(evars,a64_tok(src,toks,i+1))>=0 && a64_tok(src,toks,i+2)=="{" {
+        let sname:str=a64_tok(src,toks,i+1)
+        tagvar=sname+"_tag"
+        valvar=sname+"_val"
+        etype2=a64_semi_item(evtypes,a64_index(evars,sname))
+        arms_at=i+3
+      } els if a64_index(enames,a64_tok(src,toks,i+1))>=0 && a64_tok(src,toks,i+2)=="." {
+        etype2=a64_tok(src,toks,i+1)
+        let eidx:i32=a64_index(enames,etype2)
+        let variant:str=a64_tok(src,toks,i+3)
+        let vidx:i32=a64_csv_index(a64_semi_item(evariants,eidx),variant)
+        if vidx<0 || vidx>9 { ret "" }
+        tagvar="mtc_tag_a64"
+        valvar="mtc_val_a64"
+        built=built+tagvar+"="+a64_digit(vidx)+" ; "
+        var p:i32=i+4
+        if a64_tok(src,toks,p)=="(" {
+          if a64_csv_item(a64_semi_item(epayload,eidx),vidx)!="1" { ret "" }
+          var pdepth:i32=1
+          var q:i32=p+1
+          whl q<n && pdepth>0 {
+            if a64_tok(src,toks,q)=="(" { pdepth=pdepth+1 }
+            if a64_tok(src,toks,q)==")" { pdepth=pdepth-1 }
+            q=q+1
+          }
+          if pdepth!=0 { ret "" }
+          let expr:str=a64_se_copy(src,toks,p+1,q-1,svars,evars,snames,enames)
+          if len(expr)==0 { ret "" }
+          built=built+valvar+"= ( "+expr+" ) ; "
+          p=q
+        } els {
+          if a64_csv_item(a64_semi_item(epayload,eidx),vidx)=="1" { ret "" }
+          built=built+valvar+"=0 ; "
+        }
+        if a64_tok(src,toks,p)!="{" { ret "" }
+        arms_at=p+1
+      } els {
+        ret ""
+      }
+      let variants2:str=a64_semi_item(evariants,a64_index(enames,etype2))
+      var first:bol=true
+      var saw_wild:bol=false
+      i=arms_at
+      whl i<n && a64_tok(src,toks,i)!="}" {
+        if saw_wild { ret "" }
+        let arm:str=a64_tok(src,toks,i)
+        var bind:str=""
+        i=i+1
+        if a64_tok(src,toks,i)=="(" {
+          bind=a64_tok(src,toks,i+1)
+          if a64_tok(src,toks,i+2)!=")" { ret "" }
+          i=i+3
+        }
+        if a64_tok(src,toks,i)!="=>" { ret "" }
+        i=i+1
+        if a64_tok(src,toks,i)!="{" { ret "" }
+        var bdepth:i32=1
+        var bstart:i32=i+1
+        var bend:i32=bstart
+        whl bend<n && bdepth>0 {
+          if a64_tok(src,toks,bend)=="{" { bdepth=bdepth+1 }
+          if a64_tok(src,toks,bend)=="}" { bdepth=bdepth-1 }
+          bend=bend+1
+        }
+        if bdepth!=0 { ret "" }
+        let body:str=a64_se_copy(src,toks,bstart,bend-1,svars,evars,snames,enames)
+        if arm=="_" {
+          saw_wild=true
+          if first { built=built+"{ "+body+" } " } els { built=built+"els { "+body+" } " }
+        } els {
+          let aidx:i32=a64_csv_index(variants2,arm)
+          if aidx<0 || aidx>9 { ret "" }
+          if first { built=built+"if " } els { built=built+"els if " }
+          built=built+tagvar+"=="+a64_digit(aidx)+" { "
+          if len(bind)>0 { built=built+bind+"="+valvar+" ; " }
+          built=built+body+" } "
+        }
+        first=false
+        i=bend
+      }
+      if i>=n { ret "" }
+      i=i+1
+    } els {
+      // Struct/enum declaration or assignment pattern?
+      var j2:i32=i
+      if w2=="var" || w2=="let" { j2=j2+1 }
+      let vname2:str=a64_tok(src,toks,j2)
+      var k2:i32=j2+1
+      var declared2:str=""
+      if a64_tok(src,toks,k2)==":" {
+        declared2=a64_tok(src,toks,k2+1)
+        k2=k2+2
+      }
+      var handled:bol=false
+      if a64_tok(src,toks,k2)=="=" {
+        let rhs2:str=a64_tok(src,toks,k2+1)
+        if a64_index(snames,rhs2)>=0 && a64_tok(src,toks,k2+2)=="{" {
+          let fields2:str=a64_semi_item(sfields,a64_index(snames,rhs2))
+          for f in 0..a64_csv_count(fields2) {
+            built=built+vname2+"_"+a64_csv_item(fields2,f)+"=0 ; "
+          }
+          var p2:i32=k2+3
+          whl p2<n && a64_tok(src,toks,p2)!="}" {
+            let fname2:str=a64_tok(src,toks,p2)
+            if a64_csv_index(fields2,fname2)<0 { ret "" }
+            if a64_tok(src,toks,p2+1)!=":" { ret "" }
+            var estart:i32=p2+2
+            var eend:i32=estart
+            var edepth:i32=0
+            whl eend<n {
+              let ew:str=a64_tok(src,toks,eend)
+              if ew=="(" || ew=="[" || ew=="{" { edepth=edepth+1 }
+              if ew==")" || ew=="]" { edepth=edepth-1 }
+              if edepth==0 && (ew=="," || ew=="}") { brk }
+              if ew=="}" { edepth=edepth-1 }
+              eend=eend+1
+            }
+            let expr2:str=a64_se_copy(src,toks,estart,eend,svars,evars,snames,enames)
+            if len(expr2)==0 { ret "" }
+            built=built+vname2+"_"+fname2+"= ( "+expr2+" ) ; "
+            p2=eend
+            if a64_tok(src,toks,p2)=="," { p2=p2+1 }
+          }
+          if p2>=n { ret "" }
+          i=p2+1
+          handled=true
+        } els if a64_index(enames,rhs2)>=0 && a64_tok(src,toks,k2+2)=="." {
+          let eidx2:i32=a64_index(enames,rhs2)
+          let variant2:str=a64_tok(src,toks,k2+3)
+          let vidx2:i32=a64_csv_index(a64_semi_item(evariants,eidx2),variant2)
+          if vidx2<0 || vidx2>9 { ret "" }
+          built=built+vname2+"_tag="+a64_digit(vidx2)+" ; "
+          var p3:i32=k2+4
+          if a64_tok(src,toks,p3)=="(" {
+            if a64_csv_item(a64_semi_item(epayload,eidx2),vidx2)!="1" { ret "" }
+            var pdepth2:i32=1
+            var q2:i32=p3+1
+            whl q2<n && pdepth2>0 {
+              if a64_tok(src,toks,q2)=="(" { pdepth2=pdepth2+1 }
+              if a64_tok(src,toks,q2)==")" { pdepth2=pdepth2-1 }
+              q2=q2+1
+            }
+            if pdepth2!=0 { ret "" }
+            let expr3:str=a64_se_copy(src,toks,p3+1,q2-1,svars,evars,snames,enames)
+            if len(expr3)==0 { ret "" }
+            built=built+vname2+"_val= ( "+expr3+" ) ; "
+            p3=q2
+          } els {
+            if a64_csv_item(a64_semi_item(epayload,eidx2),vidx2)=="1" { ret "" }
+            built=built+vname2+"_val=0 ; "
+          }
+          i=p3
+          handled=true
+        }
+      } els if (w2=="var" || w2=="let") && a64_index(snames,declared2)>=0 {
+        let fields3:str=a64_semi_item(sfields,a64_index(snames,declared2))
+        for f2 in 0..a64_csv_count(fields3) {
+          built=built+vname2+"_"+a64_csv_item(fields3,f2)+"=0 ; "
+        }
+        i=k2
+        handled=true
+      } els if (w2=="var" || w2=="let") && a64_index(enames,declared2)>=0 {
+        built=built+vname2+"_tag=0 ; "+vname2+"_val=0 ; "
+        i=k2
+        handled=true
+      }
+      if handled==false {
+        if a64_index(svars,w2)>=0 {
+          if a64_tok(src,toks,i+1)!="." { ret "" }
+          let svtype:str=a64_semi_item(svtypes,a64_index(svars,w2))
+          let fields4:str=a64_semi_item(sfields,a64_index(snames,svtype))
+          if a64_csv_index(fields4,a64_tok(src,toks,i+2))<0 { ret "" }
+          built=built+w2+"_"+a64_tok(src,toks,i+2)+" "
+          i=i+3
+        } els if a64_index(evars,w2)>=0 {
+          ret ""
+        } els if a64_index(snames,w2)>=0 || a64_index(enames,w2)>=0 {
+          ret ""
+        } els {
+          built=built+w2+" "
+          i=i+1
+        }
+      }
+    }
+  }
+  ret built
+}
+
+// Compile the stage 5 subset to AArch64 code bytes, [] if unsupported.
 fn arm64_codegen_mode(src_in:str,is_mac:bol)->array {
-  let src:str=script_expand(src_in)
+  let expanded:str=script_expand(src_in)
+  let src:str=a64_se_expand(expanded)
+  if len(src)==0 { ret [] }
   var g:AGen=AGen{src:src, tokens:scan_text(src), pos:0, code:[], names:"|", str_names:"|", str_labels:[], str_lens:[], blob:"", label_pos:[0-1,0-1,0-1,0-1], fix_pos:[], fix_label:[], fix_kind:[], break_labels:[], cont_labels:[], break_sp:[], err_id:0, print_label:0, trap_label:1, trap_str:0, fn_names:"|", fn_labels:[], fn_at:[], fn_params:[], in_fn:false, local_names:"|", arr_names:"|", arr_lens:[], arr_labels:[], bounds_label:2, bounds_str:1, is_mac:is_mac, tmp_str:"", sbounds_label:3, sbounds_str:2}
   g=a64_add_string(g,"","Tk runtime error: division by zero")
   g=a64_add_string(g,"","Tk runtime error: array index out of bounds")
@@ -1052,7 +1451,7 @@ fn arm64_codegen_mode(src_in:str,is_mac:bol)->array {
         if g.err_id!=0 { ret [] }
       }
     }
-    if depth==0 && (word=="stc" || word=="struct" || word=="enm" || word=="enum" || word=="use" || word=="mtc" || word=="match" || word=="const") {
+    if depth==0 && (word=="use" || word=="const") {
       ret []
     }
     if scan_kind(g.tokens[scan])==9 { ret [] }
@@ -1281,8 +1680,14 @@ fn main()->i32 {
   let sample:str="total=0\nfor i in 1..=10\n if i%2==0\n  total+=i\nout(total)\nwhl total>10\n total=total-7\nout(total)\n"
   let code:array=arm64_codegen(sample)
   if len(code)==0 { failures=failures+1 }
-  let rejected:array=arm64_codegen("stc P { x:i32 }\nout(1)\n")
+  let rejected:array=arm64_codegen("stc P { x:str }\nvar p:P=P{x:\"hi\"}\nout(1)\n")
   if len(rejected)!=0 { failures=failures+1 }
+  let struct_code:array=arm64_codegen("stc Point { x:i32, y:i32 }\nvar p:Point=Point{x:3, y:4}\np.x=p.x+1\nout(p.x, p.y)\n")
+  if len(struct_code)==0 { failures=failures+1 }
+  let enum_code:array=arm64_codegen("enm Shape { Circle(i32), Square }\nvar s:Shape=Shape.Circle(5)\nmtc s { Circle(r) => { out(r) } Square => { out(0) } }\n")
+  if len(enum_code)==0 { failures=failures+1 }
+  let rejected_whole:array=arm64_codegen("stc P { x:i32 }\nvar p:P=P{x:1}\nout(p)\n")
+  if len(rejected_whole)!=0 { failures=failures+1 }
   let fn_code:array=arm64_codegen("fn dbl(n:i32)->i32 { ret n*2 }\nout(dbl(21))\n")
   if len(fn_code)==0 { failures=failures+1 }
   let fib_code:array=arm64_codegen("fn fib(n)\n if n<2\n  ret n\n ret fib(n-1)+fib(n-2)\nout(fib(10))\n")

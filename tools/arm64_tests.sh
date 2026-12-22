@@ -1,5 +1,5 @@
 #!/bin/sh
-# ARM64 stage 4 differential tests: native x86 output vs the small
+# ARM64 stage 5 differential tests: native x86 output vs the small
 # AArch64 emulator in tools/arm64_emulate.py. This is not a run on
 # ARM hardware or qemu; it verifies the emitted instructions decode
 # and execute with the same semantics as the native build.
@@ -140,8 +140,6 @@ else
   echo "FAIL arm64_macho build"; fail=1
 fi
 
-reject struct 'stc P { x:i32 }
-out(1)'
 reject string_param 'fn hi(s:str)->i32 { ret 1 }
 out(hi("x"))'
 reject wrong_argc 'fn dbl(n:i32)->i32 { ret n*2 }
@@ -162,7 +160,54 @@ out(xs[5])'
 check string_negative_trap 'msg="hi"
 out(msg[0-1])'
 reject float 'out(1.5)'
-reject match 'mtc 1 {
+check struct_fields 'stc Point { x:i32, y:i32 }
+var p:Point=Point{x:3, y:4}
+p.x=p.x+1
+p.y+=10
+out(p.x, p.y, p.x+p.y)'
+check struct_script 'stc Pair { a:i32, b:i32 }
+p=Pair{a:20, b:22}
+out(p.a+p.b)'
+check struct_fn_local 'stc Point { x:i32, y:i32 }
+fn manhattan(n)
+ var p:Point=Point{x:n, y:n*2}
+ ret p.x+p.y
+out(manhattan(7), manhattan(1))'
+check enum_match 'enm Shape { Circle(i32), Square }
+var s:Shape=Shape.Circle(5)
+mtc s {
+  Circle(r) => { out(r) }
+  Square => { out(0) }
+}
+s=Shape.Square
+mtc s {
+  Circle(r) => { out(r) }
+  Square => { out(99) }
+}'
+check enum_match_literal 'enm Shape { Circle(i32), Square }
+mtc Shape.Circle(6) {
+  Circle(r) => { out(r*7) }
+  _ => { out(0) }
+}'
+check struct_enum_together 'stc Point { x:i32, y:i32 }
+enm Shape { Circle(i32), Square }
+var p:Point=Point{x:3, y:4}
+var s:Shape=Shape.Circle(p.x+p.y)
+mtc s {
+  Circle(r) => { out(r) }
+  Square => { out(0) }
+}'
+reject struct_string_field 'stc P { x:str }
+var p:P=P{x:"hi"}
+out(1)'
+reject struct_param 'stc P { x:i32 }
+fn get(p:P)->i32 { ret p.x }
+var q:P=P{x:1}
+out(get(q))'
+reject whole_struct 'stc P { x:i32 }
+var p:P=P{x:1}
+out(p)'
+reject match_int 'mtc 1 {
   1 => { out(1) }
 }'
 

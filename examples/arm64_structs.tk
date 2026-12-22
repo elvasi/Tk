@@ -1,0 +1,13 @@
+// ARM64 stage 5: integer structs and enums/match.
+// Runs native, and builds for ARM64: tk build examples/arm64_structs.tk out.arm
+stc Point { x:i32, y:i32 }
+enm Shape { Circle(i32), Square }
+var p:Point=Point{x:3, y:4}
+p.x=p.x+1
+out(p.x)
+out(p.y)
+var s:Shape=Shape.Circle(p.x+p.y)
+mtc s {
+  Circle(r) => { out(r) }
+  Square => { out(0) }
+}
