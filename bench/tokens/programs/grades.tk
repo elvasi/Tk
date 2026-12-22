@@ -1,0 +1,14 @@
+scores=[88,45,92,67,73,51,99,60]
+pass=0
+fail=0
+best=0
+for s in scores
+ if s>=60
+  pass+=1
+ els
+  fail+=1
+ if s>best
+  best=s
+out(pass)
+out(fail)
+out(best)

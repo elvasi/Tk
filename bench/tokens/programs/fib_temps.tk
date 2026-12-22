@@ -1,0 +1,10 @@
+x=0
+y=1
+for i in 0..10
+ out(x)
+ t=x+y
+ x=y
+ y=t
+temps=[0,20,37,100]
+for c in temps
+ out(c*9/5+32)

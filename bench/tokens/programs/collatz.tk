@@ -1,0 +1,9 @@
+n=27
+c=0
+whl n!=1
+ if n%2==0
+  n=n/2
+ els
+  n=3*n+1
+ c+=1
+out(c)

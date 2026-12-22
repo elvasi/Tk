@@ -1,32 +1,51 @@
-# Token counts (approximation)
+# Token counts
 
-Tokenizer: regex approximation in count.py (identifiers, numbers,
-strings, multi-char operators, single punctuation). Not tiktoken yet.
-Programs in programs/ are equivalent and outputs verified identical
-(Tk native vs Python) for fizzbuzz, primes, stats, word_count.
+Programs in programs/ are equivalent Tk (script mode) and Python.
+Outputs verified identical on 2026-12-22 for all nine programs:
+Tk native, Tk interpreter and Python all match, tk check clean.
+Counted with count.py: regex approximation always, plus real BPE
+tokenizers via tiktoken when installed (pip install tiktoken).
 
-## Realistic programs (2026-12-22)
+## Nine realistic programs (2026-12-22)
 
-| Program | Tk tokens | Python tokens | Tk chars | Python chars |
-|---|---:|---:|---:|---:|
-| fizzbuzz | 41 | 49 | 113 | 182 |
-| primes | 49 | 61 | 128 | 222 |
-| stats | 58 | 61 | 112 | 177 |
-| word_count | 41 | 43 | 96 | 151 |
-| **total** | **189** | **214** | | |
+| Tokenizer | Tk | Python | Tk fewer |
+|---|---:|---:|---:|
+| cl100k_base (GPT-4) | 538 | 654 | 17.7% |
+| o200k_base (GPT-4o) | 538 | 654 | 17.7% |
+| r50k_base (GPT-2/3) | 635 | 876 | 27.5% |
+| regex approximation | 503 | 547 | 8.0% |
 
-Script mode (2026-12-22): top-level code, inferred locals and
-compound assignment cut Tk from 292 to 231 tokens. Then bare
-assignment (c=0), untyped fn signatures (fn prime(n), return type
-inferred), elif, and indentation blocks (no braces, Python style)
-cut it to 189 vs Python 214: Tk uses 11.7% fewer tokens on these
-four programs under the regex tokenizer. Outputs verified
-identical (native, interpreter and Python), tk check clean.
-Honest limit: regex tokenizer approximation, four small programs;
-tiktoken cl100k counts and larger programs still needed before
-claiming a general token win.
+Tk wins every program under every tokenizer. Per program, cl100k:
 
-## Tiny programs (earlier)
+| Program | Tk | Python |
+|---|---:|---:|
+| binary_search | 89 | 112 |
+| bubble_sort | 75 | 79 |
+| collatz | 44 | 57 |
+| fib_temps | 53 | 64 |
+| fizzbuzz | 51 | 63 |
+| grades | 71 | 90 |
+| primes | 59 | 71 |
+| stats | 56 | 68 |
+| word_count | 40 | 50 |
+| **total** | **538** | **654** |
+
+History: script mode (top-level code, inferred locals, compound
+assignment) cut the first four programs from 292 to 231 regex
+tokens; bare assignment, untyped fn, elif and indentation blocks
+cut them to 189 vs Python 214. Five more programs (bubble_sort,
+collatz, binary_search, grades, fib_temps) and tiktoken counts
+were then added, giving the table above.
+
+Honest limits: nine small programs, Python idiomatic but not
+golfed, Tk script-mode surface syntax. Larger programs, other
+languages (Go, Rust) and non-OpenAI tokenizers still needed before
+claiming a general token win. Known script-mode bug found while
+adding programs: indentation whl inside an untyped fn, and a
+recursive untyped fn followed by top-level code, fail to build;
+the bench programs avoid those shapes, they are not hidden.
+
+## Tiny programs (earlier, fn main style)
 
 | Program | Tk | Python |
 |---|---:|---:|
