@@ -1,0 +1,12 @@
+// Native f64 stage 1: real SSE doubles.
+// out(float) prints whole part and thousandths on separate lines for now.
+fn main()->i32 {
+  let a:f64=1.5
+  let b:f64=2.25
+  out(a+b)
+  out(a*b)
+  out(b/a)
+  out(a<b)
+  out(b-a)
+  ret 0
+}

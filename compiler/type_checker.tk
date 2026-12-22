@@ -108,6 +108,15 @@ fn tc_check(var p:Parser,imported:str)->i32 {
   var seen_fns:str="|"
   var known_calls:str="|"
   var fns_with_ret:str="|"
+  var var_types:str="|"
+  for d in 0..len(p.ast) {
+    if tc_kind(p,d)==4 {
+      let at:i32=p.ast[d]/32
+      if tc_token_text(p,at+1)==":" {
+        var_types=var_types+tc_token_text(p,at)+":"+tc_family(tc_token_text(p,at+2))+"|"
+      }
+    }
+  }
   for d in 0..len(p.ast) {
     if tc_kind(p,d)==9 {
       let anc:i32=tc_ancestor_node(p,d,1)
@@ -219,6 +228,20 @@ fn tc_check(var p:Parser,imported:str)->i32 {
         }
       }
     }
+    if op=="=" {
+      let aname:str=tc_token_text(p,t-1)
+      let got:str=tc_literal_family(p,t+1)
+      if got!="" && str.contains(var_types,"|"+aname+":") {
+        let vpos:i32=str.find(var_types,"|"+aname+":")
+        let rest:str=str.slice(var_types,vpos+len(aname)+2,len(var_types))
+        let vend:i32=str.find(rest,"|")
+        let want:str=str.slice(rest,0,vend)
+        if got!=want && !(want=="float" && got=="int") {
+          out("TK type error: assignment to",aname,"is",got,"but declared",want)
+          errors=errors+1
+        }
+      }
+    }
     if op=="if" || op=="whl" || op=="while" {
       let cond:str=tc_literal_family(p,t+1)
       if cond!="" && cond!="bol" {
@@ -308,6 +331,8 @@ fn main()->i32 {
   }
   let missing:str="fn f()->i32 { let x:i32=1 } fn main()->i32 { ret 0 }"
   if tc_report("sample missing return (expected error)",missing)==0 { failures=failures+1 }
+  let bad_assign:str="fn main()->i32 { var x:i32=1; x=\"hi\"; ret x }"
+  if tc_report("sample bad assignment (expected error)",bad_assign)==0 { failures=failures+1 }
   out("Tk-written type checker: PASS")
   ret 0
 }

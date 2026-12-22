@@ -45,15 +45,27 @@ fn main()->i32 {
     ret 0
   }
   if argv(1)=="pkg" {
-    if fs.exists("tk.pkg") { out(fs.read("tk.pkg")) } els { out("no tk.pkg found"); ret 1 }
-    ret 0
+    if !fs.exists("tk.pkg") { out("no tk.pkg found"); ret 1 }
+    let manifest:str=fs.read("tk.pkg")
+    out(manifest)
+    var pkg_errors:i32=0
+    if !str.contains(manifest,"name=") { out("pkg error: missing name="); pkg_errors=pkg_errors+1 }
+    if !str.contains(manifest,"version=") { out("pkg error: missing version="); pkg_errors=pkg_errors+1 }
+    if !str.contains(manifest,"entry=") { out("pkg error: missing entry="); pkg_errors=pkg_errors+1 }
+    if pkg_errors==0 { out("pkg ok") }
+    ret pkg_errors
   }
   if argv(1)=="repl" {
     out("Tk REPL stage 1: type an expression, quit to exit")
     var running:bol=true
     whl running {
       let line:str=input()
-      if len(line)==0 || str.contains(line,"quit") { running=false } els {
+      if len(line)==0 || line=="quit" { running=false } els if line=="help" {
+        out("type an integer expression, e.g. 2+3*4")
+        out("commands: help, version, quit")
+      } els if line=="version" {
+        out("Tk driver 0.9.162 (written in Tk)")
+      } els {
         out(interpret("fn main()->i32 { ret "+line+" }"))
       }
     }
