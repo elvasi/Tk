@@ -27,10 +27,21 @@ request count from `argv(1)` (default 1) and exits.
 `tools/socket_test.sh` (or `make socket-test`) builds it, curls
 `/hello` and a missing path, and checks the status line and bodies.
 
+## Stage 3: Windows Winsock
+
+The same `net.*` builtins now compile for Windows: the PE writer
+imports `ws2_32.dll` (WSAStartup, socket, bind, listen, accept,
+recv, send, closesocket) next to kernel32, and native codegen emits
+Winsock routines with the same 127.0.0.1-only, one-read semantics.
+`tk build examples/http_socket_server.tk server.exe` produces a PE
+whose import table was verified with objdump. It has not been run
+on Windows yet: that needs the laptop test, like the clean build.
+
 ## Honest limits
 
-- Linux native only. Windows, macOS, ARM64, the Tk interpreter, and
+- Linux and Windows native. macOS, ARM64, the Tk interpreter, and
   the C reference return -1 (empty string for `net.read`) today.
+- Windows sockets are compile/import-verified only, not run yet.
 - Binds 127.0.0.1 only; no external interface, DNS, or IPv6 yet.
 - One read per request: no keep-alive, request bodies, header
   parsing beyond the request line, concurrency, or async I/O.
@@ -39,6 +50,6 @@ request count from `argv(1)` (default 1) and exits.
 
 ## Next stages
 
-1. Winsock and macOS socket paths, then ARM64.
+1. Run Winsock on the Windows laptop; macOS socket path, then ARM64.
 2. Keep-alive, request bodies, and header parsing.
 3. TLS through a platform library.

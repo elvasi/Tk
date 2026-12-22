@@ -10,6 +10,24 @@ use "pe_writer.tk"
 use "macho_writer.tk"
 use "arm64_writer.tk"
 use "interpreter.tk"
+// Local package registry stage 1: a flat tk-registry.txt index in
+// the current folder, lines "name|version|entry". No network, no
+// versions resolution, no signatures yet.
+fn pkg_field(manifest:str,key:str)->str {
+  let at:i32=str.find(manifest,key+"=")
+  if at<0 { ret "" }
+  var value:str=""
+  var i:i32=at+len(key)+1
+  whl i<len(manifest) && manifest[i]!=10 && manifest[i]!=13 {
+    value=value+str.slice(manifest,i,i+1)
+    i=i+1
+  }
+  ret value
+}
+fn pkg_registry()->str {
+  if fs.exists("tk-registry.txt") { ret fs.read("tk-registry.txt") }
+  ret ""
+}
 fn main()->i32 {
   if argc()<2 {
     out("usage: tk_driver build|run|check|tokens|ast input.tk [output] | --version")
@@ -18,7 +36,7 @@ fn main()->i32 {
   if argv(1)=="--help" || argv(1)=="help" {
     out("Tk driver 0.9.163 (written in Tk)")
     out("usage: tk build|run|check|tokens|ast input.tk [output]")
-    out("       tk repl | tk pkg [init|check|build] | tk doctor | tk fmt file.tk | tk test file.tk | tk suite | tk interp file.tk")
+    out("       tk repl | tk pkg [init|check|build|publish|list|search|install] | tk doctor | tk fmt file.tk | tk test file.tk | tk suite | tk interp file.tk | tk debug file.tk [break-word]")
     out("       tk keywords | tk --version")
     ret 0
   }
@@ -106,7 +124,7 @@ fn main()->i32 {
         start=i+1
       }
     }
-    let run_list:str="examples/hello.tk|examples/math.tk|examples/compact_names.tk|examples/compact.tk|examples/arrays.tk|examples/script.tk|examples/map.tk|examples/float_native.tk|tests/valid_while.tk|tests/arrays.tk|tests/file_io.tk|tests/audit_regressions.tk|tests/for_loops.tk|tests/correctness_regressions.tk|tests/module_main.tk|tests/structs_enums_match.tk|tests/everyday_tools.tk|tests/valid_functions.tk|tests/math_stdlib.tk|tests/geom_stdlib.tk|tests/compact_registry.tk|tests/logic_values.tk|stdlib/math.tk|stdlib/bitops.tk|stdlib/bytecell.tk|stdlib/u128.tk|stdlib/utf8_stream.tk|examples/canvas.tk|examples/http_server.tk|examples/tensor.tk|examples/tensor_f64.tk|examples/canvas_game.tk|"
+    let run_list:str="examples/hello.tk|examples/math.tk|examples/compact_names.tk|examples/compact.tk|examples/arrays.tk|examples/script.tk|examples/map.tk|examples/float_native.tk|tests/valid_while.tk|tests/arrays.tk|tests/file_io.tk|tests/audit_regressions.tk|tests/for_loops.tk|tests/correctness_regressions.tk|tests/module_main.tk|tests/structs_enums_match.tk|tests/everyday_tools.tk|tests/valid_functions.tk|tests/math_stdlib.tk|tests/geom_stdlib.tk|tests/compact_registry.tk|tests/logic_values.tk|stdlib/math.tk|stdlib/bitops.tk|stdlib/bytecell.tk|stdlib/u128.tk|stdlib/utf8_stream.tk|examples/canvas.tk|examples/http_server.tk|examples/tensor.tk|examples/tensor_f64.tk|examples/canvas_game.tk|examples/framebuffer.tk|examples/debug_trace.tk|"
     start=0
     for i in 0..len(run_list) {
       if run_list[i]==124 {
@@ -125,6 +143,51 @@ fn main()->i32 {
     ret 0
   }
   if argv(1)=="pkg" {
+    if argc()>2 && argv(2)=="list" {
+      let registry:str=pkg_registry()
+      if len(registry)==0 { out("registry empty"); ret 0 }
+      out(registry)
+      ret 0
+    }
+    if argc()>2 && argv(2)=="search" {
+      if argc()<4 { out("usage: tk pkg search text"); ret 2 }
+      let registry:str=pkg_registry()
+      var hits:i32=0
+      var line_start:i32=0
+      for i in 0..len(registry) {
+        if registry[i]==10 {
+          let line:str=str.slice(registry,line_start,i)
+          if str.contains(line,argv(3)) { out(line); hits=hits+1 }
+          line_start=i+1
+        }
+      }
+      if hits==0 { out("no packages found") }
+      ret 0
+    }
+    if argc()>2 && argv(2)=="install" {
+      if argc()<4 { out("usage: tk pkg install name"); ret 2 }
+      let registry:str=pkg_registry()
+      var line_start:i32=0
+      for i in 0..len(registry) {
+        if registry[i]==10 {
+          let line:str=str.slice(registry,line_start,i)
+          line_start=i+1
+          if str.starts(line,argv(3)+"|") {
+            var entry:str=""
+            var pipes:i32=0
+            for k in 0..len(line) {
+              if line[k]==124 { pipes=pipes+1 } els if pipes==2 { entry=entry+str.slice(line,k,k+1) }
+            }
+            if !fs.exists(entry) { out("pkg error: entry not found",entry); ret 1 }
+            fs.write(argv(3)+".tk",fs.read(entry))
+            out("installed "+argv(3)+".tk")
+            ret 0
+          }
+        }
+      }
+      out("pkg error: not in registry",argv(3))
+      ret 1
+    }
     if argc()>2 && argv(2)=="init" {
       if fs.exists("tk.pkg") { out("tk.pkg already exists"); ret 1 }
       fs.write("tk.pkg","name=my_tk_app\nversion=0.1.0\nentry=main.tk\n")
@@ -141,6 +204,17 @@ fn main()->i32 {
     if !str.contains(manifest,"entry=") { out("pkg error: missing entry="); pkg_errors=pkg_errors+1 }
     if pkg_errors==0 { out("pkg ok") }
     if pkg_errors>0 { ret pkg_errors }
+    if argc()>2 && argv(2)=="publish" {
+      let pkg_name:str=pkg_field(manifest,"name")
+      let pkg_version:str=pkg_field(manifest,"version")
+      let pkg_entry:str=pkg_field(manifest,"entry")
+      let record:str=pkg_name+"|"+pkg_version+"|"+pkg_entry+"\n"
+      let registry:str=pkg_registry()
+      if str.contains(registry,record) { out("already published "+pkg_name+" "+pkg_version); ret 0 }
+      fs.write("tk-registry.txt",registry+record)
+      out("published "+pkg_name+" "+pkg_version+" to tk-registry.txt")
+      ret 0
+    }
     if argc()>2 && argv(2)=="check" { ret 0 }
     if argc()>2 && argv(2)=="build" {
       let epos:i32=str.find(manifest,"entry=")
@@ -169,7 +243,7 @@ fn main()->i32 {
       out(len(pcode))
       ret 0
     }
-    if argc()>2 { out("usage: tk pkg [check|build [output]]"); ret 2 }
+    if argc()>2 { out("usage: tk pkg [init|check|build|publish|list|search|install]"); ret 2 }
     ret 0
   }
   if argv(1)=="repl" {
@@ -220,6 +294,14 @@ fn main()->i32 {
     if len(code)==0 { out("Tk driver: compile failed"); ret 1 }
     fs.write_bytes("build/.tk_run_tmp",elf_executable(code)); fs.make_executable("build/.tk_run_tmp")
     ret exec_from("build/.tk_run_tmp",3)
+  }
+  if argv(1)=="debug" {
+    if argc()<3 { out("usage: tk debug file.tk [break-word]"); ret 2 }
+    var break_word:str=""
+    if argc()>3 { break_word=argv(3) }
+    let dcode:i64=interpret_file_trace(argv(2),break_word)
+    if dcode<0 { ret 1 }
+    ret dcode
   }
   if argv(1)=="interp" {
     if argc()<3 { out("usage: tk interp file.tk"); ret 2 }

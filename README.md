@@ -3,7 +3,7 @@
 <p align="center"><img src="assets/logo.svg" alt="Tk logo" width="220"></p>
 
 <p align="center">
-  <img alt="Tk: 95.4% of code lines" src="https://img.shields.io/badge/Tk-95.4%25_of_code_lines-2f6fed">
+  <img alt="Tk: 95.5% of code lines" src="https://img.shields.io/badge/Tk-95.5%25_of_code_lines-2f6fed">
   <img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-green">
   <img alt="Status: development checkpoint" src="https://img.shields.io/badge/status-development-orange">
 </p>
@@ -35,7 +35,7 @@ Rust: production memory safety and performance; Tk is a 10k-line research langua
 
 Counted from the repository, excluding build output and the local docs archive:
 
-- **13,420 Tk lines** in 144 `.tk` files — **95.4%** of Tk+C lines
+- **13,757 Tk lines** in 147 `.tk` files — **95.5%** of Tk+C lines
 - **646 C lines** (`src/tk.c`) — bootstrap/reference only
 - Compiler: **8,266 Tk lines** in 29 files
 - Tests: 51 files · Examples: 29 · Docs: 28 files
@@ -66,7 +66,7 @@ Counted from the repository, excluding build output and the local docs archive:
 - Type checker types literal/variable expressions; full inference still missing
 - Tk interpreter stage 3: structs, enums, match, modules, opt/res, generics, fs/str builtins; `tk interp file.tk`; float values, float arrays and map array-fields match native
 - Generics: type parameters erased, no generic structs
-- Packages: manifest validation + `pkg build`; no registry or dependency resolution
+- Packages: manifest validation, `pkg build`, local registry stage 1 (`pkg publish/list/search/install`, flat `tk-registry.txt`); no network registry or dependency resolution
 
 🔴 Not yet / unverified:
 

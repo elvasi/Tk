@@ -1,0 +1,12 @@
+// Debugger stage 1 demo: run with  tk debug examples/debug_trace.tk
+// or break on a statement word:   tk debug examples/debug_trace.tk whl
+fn main()->i32 {
+  var total:i64=0
+  var i:i64=1
+  whl i<=5 {
+    total=total+i
+    i=i+1
+  }
+  out(total)
+  ret 0
+}

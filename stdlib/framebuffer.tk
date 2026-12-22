@@ -1,0 +1,107 @@
+// Framebuffer, graphics stage 2: an RGB888 pixel buffer in memory.
+// Pixels are packed integers (r*65536+g*256+b). Export writes a
+// binary PPM (P6) image any viewer can open. No window yet: a real
+// window needs a platform backend (Win32/X11/Wayland/Cocoa) later,
+// which will blit this same buffer.
+
+stc Framebuffer { width:i32, height:i32, pixels:array }
+
+fn fb_rgb(r:i32,g:i32,b:i32)->i32 { ret r*65536+g*256+b }
+
+fn fb_new(width:i32,height:i32)->Framebuffer {
+  var pixels:array=[]
+  var i:i32=0
+  whl i<width*height {
+    pixels=push(pixels,0)
+    i=i+1
+  }
+  ret Framebuffer{width:width,height:height,pixels:pixels}
+}
+
+fn fb_set(var fb:Framebuffer,x:i32,y:i32,colour:i32)->Framebuffer {
+  if x>=0 && x<fb.width && y>=0 && y<fb.height {
+    fb.pixels[y*fb.width+x]=colour
+  }
+  ret fb
+}
+
+fn fb_get(fb:Framebuffer,x:i32,y:i32)->i32 {
+  if x<0 || x>=fb.width || y<0 || y>=fb.height { ret 0-1 }
+  let value:i32=fb.pixels[y*fb.width+x]
+  ret value
+}
+
+fn fb_clear(var fb:Framebuffer,colour:i32)->Framebuffer {
+  ret fb_rect(fb,0,0,fb.width,fb.height,colour)
+}
+
+fn fb_rect(var fb:Framebuffer,x:i32,y:i32,w:i32,h:i32,colour:i32)->Framebuffer {
+  var row:i32=0
+  whl row<h {
+    var col:i32=0
+    whl col<w {
+      fb=fb_set(fb,x+col,y+row,colour)
+      col=col+1
+    }
+    row=row+1
+  }
+  ret fb
+}
+
+fn fb_line(var fb:Framebuffer,x0:i32,y0:i32,x1:i32,y1:i32,colour:i32)->Framebuffer {
+  var dx:i32=x1-x0
+  var dy:i32=y1-y0
+  var steps:i32=dx
+  if steps<0 { steps=0-steps }
+  var ady:i32=dy
+  if ady<0 { ady=0-ady }
+  if ady>steps { steps=ady }
+  if steps==0 { ret fb_set(fb,x0,y0,colour) }
+  var i:i32=0
+  whl i<=steps {
+    fb=fb_set(fb,x0+dx*i/steps,y0+dy*i/steps,colour)
+    i=i+1
+  }
+  ret fb
+}
+
+// Sum of all packed pixels: a cheap deterministic image checksum.
+fn fb_checksum(fb:Framebuffer)->i64 {
+  var total:i64=0
+  for i in 0..len(fb.pixels) { total=total+fb.pixels[i] }
+  ret total
+}
+
+// Binary PPM (P6) bytes: header plus RGB triples, row by row.
+fn fb_ppm_bytes(fb:Framebuffer)->array {
+  var bytes:array=[]
+  let header:str="P6\n"
+  for i in 0..len(header) { bytes=push(bytes,header[i]) }
+  // width and height as decimal text, without a number formatter
+  var digits:array=[]
+  var w:i32=fb.width
+  if w==0 { digits=push(digits,48) }
+  whl w>0 { digits=push(digits,48+w%10); w=w/10 }
+  var di:i32=len(digits)-1
+  whl di>=0 { bytes=push(bytes,digits[di]); di=di-1 }
+  bytes=push(bytes,32)
+  digits=[]
+  var h:i32=fb.height
+  if h==0 { digits=push(digits,48) }
+  whl h>0 { digits=push(digits,48+h%10); h=h/10 }
+  di=len(digits)-1
+  whl di>=0 { bytes=push(bytes,digits[di]); di=di-1 }
+  let tail:str="\n255\n"
+  for i in 0..len(tail) { bytes=push(bytes,tail[i]) }
+  for i in 0..len(fb.pixels) {
+    let colour:i32=fb.pixels[i]
+    bytes=push(bytes,colour/65536)
+    bytes=push(bytes,(colour/256)%256)
+    bytes=push(bytes,colour%256)
+  }
+  ret bytes
+}
+
+fn fb_write_ppm(fb:Framebuffer,path:str)->bol {
+  ret fs.write_bytes(path,fb_ppm_bytes(fb))
+}

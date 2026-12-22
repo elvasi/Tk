@@ -1,0 +1,15 @@
+// Graphics stage 2 demo: draw into an RGB framebuffer and export a
+// PPM image to build/frame.ppm. No window yet.
+use "../stdlib/framebuffer.tk"
+
+fn main()->i32 {
+  var fb:Framebuffer=fb_new(16,12)
+  fb=fb_clear(fb,fb_rgb(16,16,48))
+  fb=fb_rect(fb,2,2,6,4,fb_rgb(255,64,64))
+  fb=fb_line(fb,0,11,15,0,fb_rgb(64,255,64))
+  fb=fb_set(fb,15,11,fb_rgb(255,255,255))
+  out("pixel",fb_get(fb,3,3))
+  out("checksum",fb_checksum(fb))
+  if fb_write_ppm(fb,"build/frame.ppm") { out("wrote build/frame.ppm") } els { out("ppm write failed"); ret 1 }
+  ret 0
+}

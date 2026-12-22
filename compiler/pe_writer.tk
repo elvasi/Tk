@@ -2,9 +2,10 @@
 #mode app
 
 // Tk-written Windows PE32+ x64 writer. No assembler, no linker, no C.
-// One .text section (R+W+X), console subsystem, kernel32 imports:
-// GetStdHandle, WriteFile, ExitProcess. Code bytes are supplied by
-// the caller; pe_hello_code() is a hand-encoded proof using the IAT.
+// One .text section (R+W+X), console subsystem. Imports:
+// kernel32.dll (10 functions, IAT at code_len+128) and ws2_32.dll
+// Winsock stage 1 (8 functions, IAT at code_len+216). Code bytes
+// are supplied by the caller; pe_hello_code() is a proof using IAT.
 
 stc PeBytes { buf:array }
 fn pe_put8(var b:PeBytes,v:i64)->PeBytes {
@@ -45,21 +46,41 @@ fn pe_executable(code:array)->array {
   let sec_rva:i64=4096
   let hdr:i64=512
   let imp_off:i64=len(code)
-  let ilt_off:i64=imp_off+40
-  let iat_off:i64=ilt_off+88
-  let dll_off:i64=iat_off+88
+  // Layout after code: 3 import descriptors (60), padding to the
+  // kernel32 IAT at +128 (fixed offset code fixups rely on), then
+  // ws2_32 IAT at +216, both ILTs, DLL names, hint/name entries.
+  let iat_off:i64=imp_off+128
+  let iat_ws_off:i64=iat_off+88
+  let ilt_off:i64=iat_ws_off+72
+  let ilt_ws_off:i64=ilt_off+88
+  let dll_off:i64=ilt_ws_off+72
+  let names:str="GetStdHandle|WriteFile|ExitProcess|VirtualAlloc|GetCommandLineA|GetEnvironmentVariableA|CreateFileA|ReadFile|CloseHandle|GetFileSize|"
+  let ws_names:str="WSAStartup|socket|bind|listen|accept|recv|send|closesocket|"
   // hint/name entries after "kernel32.dll\0" (13 bytes), even-aligned
-  let e0:i64=dll_off+14
-  let e1:i64=e0+16
-  let e2:i64=e1+12
-  let e3:i64=e2+14
-  let e4:i64=e3+16
-  let e5:i64=e4+18
-  let e6:i64=e5+26
-  let e7:i64=e6+14
-  let e8:i64=e7+12
-  let e9:i64=e8+14
-  let total_size:i64=e9+14
+  var entry_off:array=[]
+  var cursor:i64=dll_off+14
+  var start:i32=0
+  for ni in 0..len(names) {
+    if names[ni]==124 {
+      entry_off=push(entry_off,cursor)
+      cursor=cursor+2+(ni-start)+1
+      if (ni-start)%2==0 { cursor=cursor+1 }
+      start=ni+1
+    }
+  }
+  let ws_dll_off:i64=cursor
+  var ws_entry_off:array=[]
+  cursor=cursor+12
+  start=0
+  for ni in 0..len(ws_names) {
+    if ws_names[ni]==124 {
+      ws_entry_off=push(ws_entry_off,cursor)
+      cursor=cursor+2+(ni-start)+1
+      if (ni-start)%2==0 { cursor=cursor+1 }
+      start=ni+1
+    }
+  }
+  let total_size:i64=cursor
   let sec_size:i64=pe_align(total_size,512)
   var b:PeBytes=PeBytes{buf:[]}
   b=pe_put_bytes(b,[77,90])
@@ -79,7 +100,7 @@ fn pe_executable(code:array)->array {
   b=pe_put64(b,268435456); b=pe_put64(b,67108864); b=pe_put64(b,1048576); b=pe_put64(b,4096)
   b=pe_put32(b,0); b=pe_put32(b,16)
   b=pe_put64(b,0)
-  b=pe_put32(b,sec_rva+imp_off); b=pe_put32(b,40)
+  b=pe_put32(b,sec_rva+imp_off); b=pe_put32(b,60)
   for i in 0..14 { b=pe_put64(b,0) }
   // section header .text
   b=pe_put_bytes(b,[46,116,101,120,116,0,0,0])
@@ -88,23 +109,41 @@ fn pe_executable(code:array)->array {
   b=pe_put32(b,0-536870880)
   whl len(b.buf)<hdr { b.buf=push(b.buf,0) }
   b=pe_put_bytes(b,code)
-  // import directory: one descriptor + null descriptor
+  // import directory: kernel32 + ws2_32 descriptors + null descriptor
   b=pe_put32(b,sec_rva+ilt_off); b=pe_put32(b,0); b=pe_put32(b,0)
   b=pe_put32(b,sec_rva+dll_off); b=pe_put32(b,sec_rva+iat_off)
+  b=pe_put32(b,sec_rva+ilt_ws_off); b=pe_put32(b,0); b=pe_put32(b,0)
+  b=pe_put32(b,sec_rva+ws_dll_off); b=pe_put32(b,sec_rva+iat_ws_off)
   for i in 0..5 { b=pe_put32(b,0) }
-  // ILT then IAT
+  whl len(b.buf)<hdr+iat_off { b.buf=push(b.buf,0) }
+  // kernel32 IAT, then ws2_32 IAT, then both ILTs (same contents)
   for rep in 0..2 {
-    b=pe_put64(b,sec_rva+e0); b=pe_put64(b,sec_rva+e1); b=pe_put64(b,sec_rva+e2); b=pe_put64(b,sec_rva+e3); b=pe_put64(b,sec_rva+e4); b=pe_put64(b,sec_rva+e5); b=pe_put64(b,sec_rva+e6); b=pe_put64(b,sec_rva+e7); b=pe_put64(b,sec_rva+e8); b=pe_put64(b,sec_rva+e9); b=pe_put64(b,0)
+    for ei in 0..len(entry_off) { b=pe_put64(b,sec_rva+entry_off[ei]) }
+    b=pe_put64(b,0)
+    for ei in 0..len(ws_entry_off) { b=pe_put64(b,sec_rva+ws_entry_off[ei]) }
+    b=pe_put64(b,0)
   }
   let dll_name:str="kernel32.dll"
   for i in 0..len(dll_name) { b=pe_put8(b,dll_name[i]) }
   b=pe_put8(b,0); b=pe_put8(b,0)
-  let names:str="GetStdHandle|WriteFile|ExitProcess|VirtualAlloc|GetCommandLineA|GetEnvironmentVariableA|CreateFileA|ReadFile|CloseHandle|GetFileSize|"
-  var start:i32=0
+  start=0
   for ni in 0..len(names) {
     if names[ni]==124 {
       b=pe_put16(b,0)
       for k in start..ni { b=pe_put8(b,names[k]) }
+      b=pe_put8(b,0)
+      if (ni-start)%2==0 { b=pe_put8(b,0) }
+      start=ni+1
+    }
+  }
+  let ws_dll_name:str="ws2_32.dll"
+  for i in 0..len(ws_dll_name) { b=pe_put8(b,ws_dll_name[i]) }
+  b=pe_put8(b,0); b=pe_put8(b,0)
+  start=0
+  for ni in 0..len(ws_names) {
+    if ws_names[ni]==124 {
+      b=pe_put16(b,0)
+      for k in start..ni { b=pe_put8(b,ws_names[k]) }
       b=pe_put8(b,0)
       if (ni-start)%2==0 { b=pe_put8(b,0) }
       start=ni+1

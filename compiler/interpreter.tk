@@ -13,7 +13,7 @@
 use "file_scanner.tk"
 use "script_mode.tk"
 
-stc Eval { src:str, tokens:array, pos:i32, names:str, vals:array, floats:array, strs:array, arr_data:array, arr_strs:array, arr_floats:array, fld_off:array, fld_len:array, arr_off:array, arr_len:array, done:i32, done_val:i64, done_f:i64, done_off:i64, done_len:i64, ret_str:str, err_count:i32, broke:i32, cont:i32 }
+stc Eval { src:str, tokens:array, pos:i32, names:str, vals:array, floats:array, strs:array, arr_data:array, arr_strs:array, arr_floats:array, fld_off:array, fld_len:array, arr_off:array, arr_len:array, done:i32, done_val:i64, done_f:i64, done_off:i64, done_len:i64, ret_str:str, err_count:i32, broke:i32, cont:i32, trace:i32, break_word:str }
 stc Res { e:Eval, v:i64, s:str, a_off:i64, a_len:i64, f:i64 }
 
 fn e_text(var e:Eval)->str {
@@ -159,6 +159,7 @@ fn e_skip_block(var e:Eval)->Eval {
 }
 
 fn e_call(var e:Eval,name:str)->Res {
+  if e.trace==1 { out("trace call:",name) }
   // collect argument values
   var args:array=[]
   var arg_strs:array=[]
@@ -245,6 +246,20 @@ fn e_call(var e:Eval,name:str)->Res {
   if name=="fs.exists" { let fp:str=arg_strs[0]; var yes:i64=0; if fs.exists(fp) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:0} }
   if name=="fs.read" { let fp:str=arg_strs[0]; ret Res{e:e, v:0, s:fs.read(fp), a_off:0-1, a_len:0, f:0} }
   if name=="fs.write" { let fp:str=arg_strs[0]; let fc:str=arg_strs[1]; var yes:i64=0; if fs.write(fp,fc) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:0} }
+  if name=="fs.write_bytes" {
+    var bytes:array=[]
+    if len(arg_offs)>1 && arg_offs[1]>=0 {
+      for bi in 0..arg_lens[1] { bytes=push(bytes,e.arr_data[arg_offs[1]+bi]) }
+    }
+    var yes:i64=0
+    if fs.write_bytes(arg_strs[0],bytes) { yes=1 }
+    ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:0}
+  }
+  if name=="fs.read_bytes" {
+    let raw:array=fs.read_bytes(arg_strs[0])
+    var e2:Eval=e_alloc_arr(e,raw)
+    ret Res{e:e2, v:0, s:"", a_off:len(e2.arr_data)-len(raw), a_len:len(raw), f:0}
+  }
   if name=="str.contains" { let a1:str=arg_strs[0]; let a2:str=arg_strs[1]; var yes:i64=0; if str.contains(a1,a2) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:0} }
   if name=="str.find" { let a1:str=arg_strs[0]; let a2:str=arg_strs[1]; ret Res{e:e, v:str.find(a1,a2), s:"", a_off:0-1, a_len:0, f:0} }
   if name=="str.slice" { let a1:str=arg_strs[0]; ret Res{e:e, v:0, s:str.slice(a1,args[1],args[2]), a_off:0-1, a_len:0, f:0} }
@@ -589,6 +604,25 @@ fn e_block(var e:Eval)->Eval {
 
 fn e_stmt(var e:Eval)->Eval {
   let text:str=e_text(e)
+  if e.trace==1 {
+    out("trace:",text)
+    if len(e.break_word)>0 && text==e.break_word {
+      out("break at",text)
+      var vstart:i32=1
+      var vidx:i32=0
+      for vi in 1..len(e.names) {
+        if e.names[vi]==124 {
+          if vi>vstart && vidx<len(e.vals) {
+            out("  var",str.slice(e.names,vstart,vi),"=",e.vals[vidx])
+          }
+          vidx=vidx+1
+          vstart=vi+1
+        }
+      }
+      e.done=1
+      ret e
+    }
+  }
   if text=="let" || text=="var" {
     e=e_adv(e)
     let name:str=e_text(e)
@@ -834,9 +868,9 @@ fn e_stmt(var e:Eval)->Eval {
   ret r.e
 }
 
-fn interpret(src_in:str)->i64 {
+fn interpret_mode(src_in:str,trace_mode:i32,break_word:str)->i64 {
   let src:str=script_expand(src_in)
-  var e:Eval=Eval{src:src, tokens:scan_text(src), pos:0, names:"|", vals:[], floats:[], strs:[], arr_data:[], arr_strs:[], arr_floats:[], fld_off:[], fld_len:[], arr_off:[], arr_len:[], done:0, done_val:0, done_f:0, done_off:0-1, done_len:0, ret_str:"", err_count:0, broke:0, cont:0}
+  var e:Eval=Eval{src:src, tokens:scan_text(src), pos:0, names:"|", vals:[], floats:[], strs:[], arr_data:[], arr_strs:[], arr_floats:[], fld_off:[], fld_len:[], arr_off:[], arr_len:[], done:0, done_val:0, done_f:0, done_off:0-1, done_len:0, ret_str:"", err_count:0, broke:0, cont:0, trace:trace_mode, break_word:break_word}
   // find fn main body
   var at:i32=0
   var found:i32=0-1
@@ -856,7 +890,9 @@ fn interpret(src_in:str)->i64 {
   ret e.done_val
 }
 
-fn interpret_file_seen(path:str,seen:str)->i64 {
+fn interpret(src_in:str)->i64 { ret interpret_mode(src_in,0,"") }
+fn interpret_file_seen(path:str,seen:str)->i64 { ret interpret_file_mode(path,seen,0,"") }
+fn interpret_file_mode(path:str,seen:str,trace_mode:i32,break_word:str)->i64 {
   if !fs.exists(path) { out("TK interpreter error: file not found",path); ret 0-1 }
   let src:str=fs.read(path)
   var combined:str=""
@@ -873,9 +909,15 @@ fn interpret_file_seen(path:str,seen:str)->i64 {
       }
     }
   }
-  ret interpret(combined+src)
+  ret interpret_mode(combined+src,trace_mode,break_word)
 }
 fn interpret_file(path:str)->i64 { ret interpret_file_seen(path,"|"+path+"|") }
+// Debugger stage 1: statement trace plus an optional break word.
+// When a statement starts with break_word, variables are dumped
+// and execution stops. No stepping/inspect commands yet.
+fn interpret_file_trace(path:str,break_word:str)->i64 {
+  ret interpret_file_mode(path,"|"+path+"|",1,break_word)
+}
 
 fn main()->i32 {
   var failures:i32=0
