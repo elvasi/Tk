@@ -17,7 +17,8 @@ fn main()->i32 {
   if argv(1)=="--help" || argv(1)=="help" {
     out("Tk driver 0.9.162 (written in Tk)")
     out("usage: tk build|run|check|tokens|ast input.tk [output]")
-    out("       tk repl | tk pkg [check|build] | tk keywords | tk --version")
+    out("       tk repl | tk pkg [init|check|build] | tk doctor | tk fmt file.tk | tk test file.tk | tk interp file.tk")
+    out("       tk keywords | tk --version")
     ret 0
   }
   if argv(1)=="--version" { out("Tk driver 0.9.162 (written in Tk)"); ret 0 }
@@ -44,7 +45,50 @@ fn main()->i32 {
     if argv(1)=="keyword" && !found { out("unknown keyword"); ret 1 }
     ret 0
   }
+  if argv(1)=="doctor" {
+    out("Tk doctor")
+    out("version 0.9.162")
+    if fs.exists("tk.pkg") { out("tk.pkg found") } els { out("tk.pkg missing (tk pkg init creates one)") }
+    if fs.exists("examples/hello.tk") { out("examples/hello.tk found") } els { out("examples not in this folder") }
+    out("targets: .tke Linux ELF, .exe Windows PE, .mac Mach-O stage 1")
+    out("doctor ok")
+    ret 0
+  }
+  if argv(1)=="fmt" {
+    if argc()<3 { out("usage: tk fmt file.tk"); ret 2 }
+    if !fs.exists(argv(2)) { out("fmt error: file not found"); ret 1 }
+    let fsrc:str=fs.read(argv(2))
+    var fout:str=""
+    var fi:i32=0
+    whl fi<len(fsrc) {
+      var fline:str=""
+      whl fi<len(fsrc) && fsrc[fi]!=10 { fline=fline+str.slice(fsrc,fi,fi+1); fi=fi+1 }
+      if fi<len(fsrc) { fi=fi+1 }
+      whl len(fline)>0 && (fline[len(fline)-1]==32 || fline[len(fline)-1]==9 || fline[len(fline)-1]==13) { fline=str.slice(fline,0,len(fline)-1) }
+      fout=fout+fline+"\n"
+    }
+    fs.write(argv(2),fout)
+    out("formatted "+argv(2))
+    ret 0
+  }
+  if argv(1)=="test" {
+    if argc()<3 { out("usage: tk test file.tk | tk interp file.tk"); ret 2 }
+    let terrors:i32=tc_report(argv(2),fs.read(argv(2)))
+    if terrors>0 { out("test failed: type errors"); ret 1 }
+    let tcode:array=native_codegen_file(argv(2))
+    if len(tcode)==0 { out("test failed: compile failed"); ret 1 }
+    fs.write_bytes("build/.tk_test_tmp",elf_executable(tcode)); fs.make_executable("build/.tk_test_tmp")
+    out("test running "+argv(2))
+    ret exec_from("build/.tk_test_tmp",3)
+  }
   if argv(1)=="pkg" {
+    if argc()>2 && argv(2)=="init" {
+      if fs.exists("tk.pkg") { out("tk.pkg already exists"); ret 1 }
+      fs.write("tk.pkg","name=my_tk_app\nversion=0.1.0\nentry=main.tk\n")
+      if !fs.exists("main.tk") { fs.write("main.tk","fn main()->i32 {\n  out(\"Hello, Tk!\")\n  ret 0\n}\n") }
+      out("created tk.pkg and main.tk")
+      ret 0
+    }
     if !fs.exists("tk.pkg") { out("no tk.pkg found"); ret 1 }
     let manifest:str=fs.read("tk.pkg")
     out(manifest)
@@ -133,6 +177,12 @@ fn main()->i32 {
     if len(code)==0 { out("Tk driver: compile failed"); ret 1 }
     fs.write_bytes("build/.tk_run_tmp",elf_executable(code)); fs.make_executable("build/.tk_run_tmp")
     ret exec_from("build/.tk_run_tmp",3)
+  }
+  if argv(1)=="interp" {
+    if argc()<3 { out("usage: tk interp file.tk"); ret 2 }
+    let icode:i64=interpret_file(argv(2))
+    if icode<0 { ret 1 }
+    ret icode
   }
   if argv(1)=="check" {
     if argc()<3 { out("usage: tk_driver check input.tk"); ret 2 }

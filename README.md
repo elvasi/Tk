@@ -64,7 +64,7 @@ Counted from the repository, excluding build output and the local docs archive:
 🟠 Skeleton / partial:
 
 - Type checker types literal/variable expressions; full inference still missing
-- Tk interpreter is a subset: integer arrays now work; no structs, enums or modules yet
+- Tk interpreter stage 3: structs, enums, match, modules, opt/res, generics, fs/str builtins; `tk interp file.tk`; float and map array-fields still differ from native
 - Generics: type parameters erased, no generic structs
 - Packages: manifest validation + `pkg build`; no registry or dependency resolution
 

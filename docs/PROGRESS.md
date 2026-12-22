@@ -13,7 +13,7 @@ Legend: 🟢 full ready · 🟡 almost done · 🟠 skeleton / little progress �
 | Structs / enums / match | 🟡 | works; no methods, no equality |
 | Arrays / strings / file I/O | 🟡 | works; capacity push, binary-safe bytes |
 | Type checker (Tk) | 🟡 | stage 5; literal/variable expression typing, no full inference |
-| Interpreter (Tk) | 🟠 | stage 2; int/bool/string/integer arrays, no structs/enums/modules yet |
+| Interpreter (Tk) | 🟡 | stage 3; structs/enums/match/modules/opt-res/generics/fs-str builtins; 13/17 examples match native; float/map array-fields diff |
 | Independence | 🟡 | driver parity run/check/tokens/ast/build; C = first build + reference interpreter only |
 | Bootstrap test Tk compiles Tk | 🟢 | stage1 == stage2 byte-identical, make bootstrap |
 | Generics | 🟠 | fn name<T> erased stage 1; no generic structs/monomorphisation |

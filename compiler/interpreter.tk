@@ -6,7 +6,7 @@
 // Tk; this adds execution. Subset: integer/boolean values, variables,
 // assignment, if/els, whl, for ranges, brk/cnt, ret, out, and calls to
 // user functions with integer parameters, strings, and integer arrays
-// (literal, index, len, push, element assignment, for-in). Structs,
+// (literal, index, len, push, element assignment, for-in). Structs stage 1 (integer fields);
 // enums and modules are later stages. The C bootstrap still runs
 // programs for real; this proves Tk can execute Tk.
 
@@ -79,6 +79,28 @@ fn e_alloc_arr(var e:Eval,items:array)->Eval {
   ret e
 }
 
+fn e_token_at(var e:Eval,at:i32)->str {
+  if at<0 || at>=len(e.tokens) { ret "" }
+  let tok:i32=e.tokens[at]
+  ret str.slice(e.src,scan_start(tok),scan_start(tok)+scan_length(tok))
+}
+fn e_field_index(var e:Eval,type_name:str,field:str)->i32 {
+  var at:i32=0
+  whl at+2<len(e.tokens) {
+    if (e_token_at(e,at)=="stc" || e_token_at(e,at)=="struct") && e_token_at(e,at+1)==type_name {
+      var idx:i32=0
+      var j:i32=at+3
+      whl j<len(e.tokens) && e_token_at(e,j)!="}" {
+        if e_token_at(e,j)==field { ret idx }
+        if e_token_at(e,j)=="," { idx=idx+1 }
+        j=j+1
+      }
+      ret 0-1
+    }
+    at=at+1
+  }
+  ret 0-1
+}
 fn e_parse_int(text:str)->i64 {
   var value:i64=0
   for i in 0..len(text) {
@@ -147,6 +169,42 @@ fn e_call(var e:Eval,name:str)->Res {
     e=e_alloc_arr(e,items)
     ret Res{e:e, v:0, s:"", a_off:off, a_len:len(items)}
   }
+  if name=="argc" { ret Res{e:e, v:1, s:"", a_off:0-1, a_len:0} }
+  if name=="argv" { ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0} }
+  if name=="env" { let en:str=arg_strs[0]; ret Res{e:e, v:0, s:env(en), a_off:0-1, a_len:0} }
+  if name=="some" || name=="ok" {
+    let off:i64=len(e.arr_data)
+    e=e_alloc_arr(e,[1,args[0]])
+    ret Res{e:e, v:args[0], s:name, a_off:off, a_len:2}
+  }
+  if name=="err" {
+    let off:i64=len(e.arr_data)
+    e=e_alloc_arr(e,[0,args[0]])
+    ret Res{e:e, v:args[0], s:name, a_off:off, a_len:2}
+  }
+  if name=="is_some" || name=="is_ok" {
+    var yes:i64=0
+    if len(arg_strs)>0 { let av:str=arg_strs[0]; if av=="some" || av=="ok" { yes=1 } }
+    ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0}
+  }
+  if name=="is_none" || name=="is_err" {
+    var yes:i64=0
+    if len(arg_strs)>0 { let av:str=arg_strs[0]; if av=="none" || av=="err" { yes=1 } }
+    ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0}
+  }
+  if name=="unwrap" || name=="unwrap_err" {
+    var value:i64=0
+    if len(arg_offs)>0 && arg_offs[0]>=0 && arg_lens[0]>=2 { value=e.arr_data[arg_offs[0]+1] } els if len(args)>0 { value=args[0] }
+    ret Res{e:e, v:value, s:"", a_off:0-1, a_len:0}
+  }
+  if name=="fs.exists" { let fp:str=arg_strs[0]; var yes:i64=0; if fs.exists(fp) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0} }
+  if name=="fs.read" { let fp:str=arg_strs[0]; ret Res{e:e, v:0, s:fs.read(fp), a_off:0-1, a_len:0} }
+  if name=="fs.write" { let fp:str=arg_strs[0]; let fc:str=arg_strs[1]; var yes:i64=0; if fs.write(fp,fc) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0} }
+  if name=="str.contains" { let a1:str=arg_strs[0]; let a2:str=arg_strs[1]; var yes:i64=0; if str.contains(a1,a2) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0} }
+  if name=="str.find" { let a1:str=arg_strs[0]; let a2:str=arg_strs[1]; ret Res{e:e, v:str.find(a1,a2), s:"", a_off:0-1, a_len:0} }
+  if name=="str.slice" { let a1:str=arg_strs[0]; ret Res{e:e, v:0, s:str.slice(a1,args[1],args[2]), a_off:0-1, a_len:0} }
+  if name=="str.starts" { let a1:str=arg_strs[0]; let a2:str=arg_strs[1]; var yes:i64=0; if str.starts(a1,a2) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0} }
+  if name=="str.ends" { let a1:str=arg_strs[0]; let a2:str=arg_strs[1]; var yes:i64=0; if str.ends(a1,a2) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0} }
   // find fn definition
   var at:i32=0
   var found:i32=0-1
@@ -169,6 +227,7 @@ fn e_call(var e:Eval,name:str)->Res {
   var saved_off:array=e.arr_off
   var saved_len:array=e.arr_len
   e.pos=found+2
+  whl e.pos<len(e.tokens) && !e_is(e,"(") { e=e_adv(e) }
   e.names="|"
   e.vals=[]
   e.strs=[]
@@ -198,6 +257,7 @@ fn e_call(var e:Eval,name:str)->Res {
   let result:i64=e.done_val
   let result_off:i64=e.done_off
   let result_len:i64=e.done_len
+  let result_str:str=e.ret_str
   e.pos=saved_pos
   e.names=saved_names
   e.vals=saved_vals
@@ -205,7 +265,7 @@ fn e_call(var e:Eval,name:str)->Res {
   e.arr_off=saved_off
   e.arr_len=saved_len
   e.done=0
-  ret Res{e:e, v:result, s:"", a_off:result_off, a_len:result_len}
+  ret Res{e:e, v:result, s:result_str, a_off:result_off, a_len:result_len}
 }
 
 fn e_primary(var e:Eval)->Res {
@@ -243,13 +303,83 @@ fn e_primary(var e:Eval)->Res {
   }
   if text=="true" { ret Res{e:e_adv(e), v:1, s:"", a_off:0-1, a_len:0} }
   if text=="false" { ret Res{e:e_adv(e), v:0, s:"", a_off:0-1, a_len:0} }
+  if text=="none" {
+    e=e_adv(e)
+    let off:i64=len(e.arr_data)
+    e=e_alloc_arr(e,[0,0])
+    ret Res{e:e, v:0, s:"none", a_off:off, a_len:2}
+  }
   let kind:i32=scan_kind(e.tokens[e.pos])
   if kind==2 { ret Res{e:e_adv(e), v:e_parse_int(text), s:"", a_off:0-1, a_len:0} }
   if kind==5 {
-    var lit:str=str.slice(text,1,len(text)-1)
+    var raw:str=str.slice(text,1,len(text)-1)
+    var lit:str=""
+    var li:i32=0
+    whl li<len(raw) {
+      if raw[li]==92 && li+1<len(raw) {
+        if raw[li+1]==110 { lit=lit+"\n" }
+        els if raw[li+1]==116 { lit=lit+"\t" }
+        els if raw[li+1]==34 { lit=lit+"\"" }
+        els if raw[li+1]==92 { lit=lit+"\\" }
+        els { lit=lit+str.slice(raw,li+1,li+2) }
+        li=li+2
+      } els {
+        lit=lit+str.slice(raw,li,li+1)
+        li=li+1
+      }
+    }
     ret Res{e:e_adv(e), v:0, s:lit, a_off:0-1, a_len:0}
   }
   e=e_adv(e)
+  if e_is(e,"{") && len(text)>0 && text[0]>=65 && text[0]<=90 {
+    e=e_adv(e)
+    var items:array=[]
+    whl !e_is(e,"}") && e.err_count==0 {
+      e=e_adv(e)
+      e=e_accept(e,":")
+      let r:Res=e_expr(e)
+      e=r.e
+      items=push(items,r.v)
+      e=e_accept(e,",")
+    }
+    e=e_accept(e,"}")
+    let off:i64=len(e.arr_data)
+    e=e_alloc_arr(e,items)
+    ret Res{e:e, v:0, s:text, a_off:off, a_len:len(items)}
+  }
+  if e_is(e,".") && (text=="fs" || text=="str") {
+    e=e_adv(e)
+    let member:str=e_text(e)
+    e=e_adv(e)
+    ret e_call(e,text+"."+member)
+  }
+  if e_is(e,".") && len(text)>0 && text[0]>=65 && text[0]<=90 {
+    e=e_adv(e)
+    let variant:str=e_text(e)
+    e=e_adv(e)
+    var payload:i64=0
+    if e_is(e,"(") {
+      e=e_adv(e)
+      let r:Res=e_expr(e)
+      e=e_accept(r.e,")")
+      payload=r.v
+    }
+    let off:i64=len(e.arr_data)
+    e=e_alloc_arr(e,[0,payload])
+    ret Res{e:e, v:payload, s:variant, a_off:off, a_len:2}
+  }
+  if e_is(e,".") {
+    e=e_adv(e)
+    let field:str=e_text(e)
+    e=e_adv(e)
+    let idx:i32=e_var_index(e,text)
+    if idx>=0 && e.arr_off[idx]>=0 {
+      let fidx:i32=e_field_index(e,e_var_get_str(e,text),field)
+      if fidx>=0 && fidx<e.arr_len[idx] { ret Res{e:e, v:e.arr_data[e.arr_off[idx]+fidx], s:"", a_off:0-1, a_len:0} }
+    }
+    e=e_error(e,"unknown struct field")
+    ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0}
+  }
   if e_is(e,"(") { ret e_call(e,text) }
   if e_is(e,"[") {
     e=e_adv(e)
@@ -267,7 +397,7 @@ fn e_primary(var e:Eval)->Res {
   }
   let vidx:i32=e_var_index(e,text)
   if vidx>=0 && e.arr_off[vidx]>=0 {
-    ret Res{e:e, v:0, s:"", a_off:e.arr_off[vidx], a_len:e.arr_len[vidx]}
+    ret Res{e:e, v:e.vals[vidx], s:e_var_get_str(e,text), a_off:e.arr_off[vidx], a_len:e.arr_len[vidx]}
   }
   ret Res{e:e, v:e_var_get(e,text), s:e_var_get_str(e,text), a_off:0-1, a_len:0}
 }
@@ -360,10 +490,16 @@ fn e_stmt(var e:Eval)->Eval {
     e=e_adv(e)
     let name:str=e_text(e)
     e=e_adv(e)
-    if e_is(e,":") { e=e_adv(e); e=e_adv(e) }
+    var declared_type:str=""
+    if e_is(e,":") { e=e_adv(e); declared_type=e_text(e); e=e_adv(e) }
     e=e_accept(e,"=")
     let r:Res=e_expr(e)
-    if r.a_off>=0 { ret e_var_set_arr(r.e,name,r.a_off,r.a_len) }
+    if r.a_off>=0 {
+      var e2:Eval=e_var_set_arr(r.e,name,r.a_off,r.a_len)
+      let vidx:i32=e_var_index(e2,name)
+      if len(r.s)>0 { e2.strs[vidx]=r.s } els { e2.strs[vidx]=declared_type }
+      ret e2
+    }
     if len(r.s)>0 { ret e_var_set_str(r.e,name,r.s) }
     ret e_var_set(r.e,name,r.v)
   }
@@ -376,10 +512,42 @@ fn e_stmt(var e:Eval)->Eval {
     e.done_val=r.v
     e.done_off=r.a_off
     e.done_len=r.a_len
+    e.ret_str=r.s
     ret e
   }
   if text=="brk" || text=="break" { e=e_adv(e); e.broke=1; ret e }
   if text=="cnt" || text=="continue" { e=e_adv(e); e.cont=1; ret e }
+  if text=="mtc" || text=="match" {
+    e=e_adv(e)
+    let scrut:Res=e_expr(e)
+    e=scrut.e
+    var variant:str=scrut.s
+    var payload:i64=scrut.v
+    if scrut.a_off>=0 && scrut.a_len>=2 { payload=e.arr_data[scrut.a_off+1] }
+    e=e_accept(e,"{")
+    var matched:bol=false
+    whl !e_is(e,"}") && e.err_count==0 && e.pos<len(e.tokens) {
+      let arm:str=e_text(e)
+      e=e_adv(e)
+      var bind_name:str=""
+      if e_is(e,"(") {
+        e=e_adv(e)
+        bind_name=e_text(e)
+        e=e_adv(e)
+        e=e_accept(e,")")
+      }
+      e=e_accept(e,"=>")
+      if !matched && (arm==variant || arm=="_") {
+        matched=true
+        if len(bind_name)>0 && bind_name!="_" { e=e_var_set(e,bind_name,payload) }
+        e=e_block(e)
+      } els {
+        e=e_skip_block(e)
+      }
+    }
+    e=e_accept(e,"}")
+    ret e
+  }
   if text=="if" {
     e=e_adv(e)
     let r:Res=e_expr(e)
@@ -499,6 +667,20 @@ fn e_stmt(var e:Eval)->Eval {
     e.pos=e.pos-1
     ret e
   }
+  if e_is(e,".") {
+    e=e_adv(e)
+    let field:str=e_text(e)
+    e=e_adv(e)
+    e=e_accept(e,"=")
+    let r:Res=e_expr(e)
+    e=r.e
+    let idx:i32=e_var_index(e,name)
+    if idx>=0 && e.arr_off[idx]>=0 {
+      let fidx:i32=e_field_index(e,e_var_get_str(e,name),field)
+      if fidx>=0 && fidx<e.arr_len[idx] { e.arr_data[e.arr_off[idx]+fidx]=r.v; ret e }
+    }
+    ret e_error(e,"unknown struct field assignment")
+  }
   if e_is(e,"=") {
     e=e_adv(e)
     let r:Res=e_expr(e)
@@ -532,6 +714,27 @@ fn interpret(src:str)->i64 {
   ret e.done_val
 }
 
+fn interpret_file_seen(path:str,seen:str)->i64 {
+  if !fs.exists(path) { out("TK interpreter error: file not found",path); ret 0-1 }
+  let src:str=fs.read(path)
+  var combined:str=""
+  var dir:str=""
+  for i in 0..len(path) { if path[i]==47 { dir=str.slice(path,0,i+1) } }
+  let toks:array=scan_text(src)
+  for i in 0..len(toks)-1 {
+    if scan_token_is(src,toks[i],"use") {
+      let tok:i32=toks[i+1]
+      let rel:str=str.slice(src,scan_start(tok)+1,scan_start(tok)+scan_length(tok)-1)
+      let full:str=dir+rel
+      if fs.exists(full) && !str.contains(seen,"|"+full+"|") {
+        combined=combined+fs.read(full)+"\n"
+      }
+    }
+  }
+  ret interpret(combined+src)
+}
+fn interpret_file(path:str)->i64 { ret interpret_file_seen(path,"|"+path+"|") }
+
 fn main()->i32 {
   var failures:i32=0
   let a:str="fn main()->i32 { ret 2+3*4 }"
@@ -550,6 +753,15 @@ fn main()->i32 {
   if interpret(h)!=193 { failures=failures+1 }
   let k:str="fn sum(xs:array)->i64 { var s:i64=0; for i in 0..len(xs) { s=s+xs[i] } ret s } fn main()->i32 { let ys:array=[1,2,3]; ret sum(ys) }"
   if interpret(k)!=6 { failures=failures+1 }
+  let st:str="stc Point { x:i32, y:i32 } fn main()->i32 { var p:Point=Point{x:3, y:4}; p.x=p.x+1; ret p.x*10+p.y }"
+  if interpret(st)!=44 { failures=failures+1 }
+  out("interpret struct",interpret(st))
+  let en:str="enm Shape { Circle(i32), Square } fn main()->i32 { let c:Shape=Shape.Circle(5); var total:i64=0; mtc c { Circle(r) => { total=r*2 } Square => { total=4 } } mtc Shape.Square { Circle(r) => { total=99 } _ => { total=total+1 } } ret total }"
+  if interpret(en)!=11 { failures=failures+1 }
+  out("interpret enum match",interpret(en))
+  let sh:str="stc Point { x:i32, y:i32 } fn shift(p:Point,dx:i32)->Point { ret Point{x:p.x+dx, y:p.y} } fn main()->i32 { var p:Point=Point{x:3, y:4}; let q:Point=shift(p,10); ret q.x*10+q.y }"
+  if interpret(sh)!=134 { failures=failures+1 }
+  out("interpret struct fn",interpret(sh))
   out("interpret arithmetic",interpret(a))
   out("interpret loop",interpret(b))
   out("interpret fib(10)",interpret(c))

@@ -30,3 +30,13 @@ for f in examples/*.tk tests/correctness_regressions.tk; do
 done
 echo "differential: $match match, $diff diff, $fail native failures"
 [ "$fail" -eq 0 ]
+# Tk interpreter vs native (examples only)
+imatch=0
+idiff=0
+for f in examples/*.tk; do
+  timeout 5 ./build/tk_stage1 interp "$f" > build/diff_interp.txt 2>&1
+  ./build/tk_stage1 build "$f" build/diff_native >/dev/null 2>&1
+  timeout 5 ./build/diff_native > build/diff_native.txt 2>&1
+  if cmp -s build/diff_interp.txt build/diff_native.txt; then imatch=$((imatch+1)); else idiff=$((idiff+1)); echo "INTERP DIFF $f"; fi
+done
+echo "tk-interp differential: $imatch match, $idiff diff"
