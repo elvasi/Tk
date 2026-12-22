@@ -32,3 +32,10 @@ realistic programs and compact-spelling variants to test fairly.
 - Memory use measurement
 - Compact vs long spelling token counts
 
+
+## Compile speed (2026-12-22, measured)
+- Tk compile hello: 0.003s
+- cc compile hello C: 0.084s
+- Python startup print: 0.053s
+- Tk check compiler/driver.tk: 0.507s (was 44s before scanner length caching)
+- Tk self-compile (~9,200 lines): 1.511s, bootstrap byte-identical
