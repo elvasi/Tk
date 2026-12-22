@@ -12,3 +12,4 @@ tools/*.sh linguist-vendored=true
 *.ps1 linguist-vendored=true
 *.py linguist-vendored=true
 *.tk linguist-language=Tk
+editors/vscode/extension.js linguist-vendored=true
