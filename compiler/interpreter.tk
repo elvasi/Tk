@@ -11,6 +11,7 @@
 // programs for real; this proves Tk can execute Tk.
 
 use "file_scanner.tk"
+use "script_mode.tk"
 
 stc Eval { src:str, tokens:array, pos:i32, names:str, vals:array, floats:array, strs:array, arr_data:array, arr_strs:array, fld_off:array, fld_len:array, arr_off:array, arr_len:array, done:i32, done_val:i64, done_f:i64, done_off:i64, done_len:i64, ret_str:str, err_count:i32, broke:i32, cont:i32 }
 stc Res { e:Eval, v:i64, s:str, a_off:i64, a_len:i64, f:i64 }
@@ -650,15 +651,14 @@ fn e_stmt(var e:Eval)->Eval {
     e=r.e
     if r.v!=0 {
       e=e_block(e)
-      if e_is(e,"els") || e_is(e,"else") {
+      whl e_is(e,"els") || e_is(e,"else") {
         e=e_adv(e)
         if e_is(e,"if") {
-          // skip else-if chain: treat as nested if statement to skip
+          // skip one else-if link, then keep skipping the chain
           e=e_adv(e)
           var depth:i32=0
           whl e.pos<len(e.tokens) && !(depth==0 && e_is(e,"{")) { e=e_adv(e) }
           e=e_skip_block(e)
-          if e_is(e,"els") || e_is(e,"else") { e=e_adv(e); e=e_skip_block(e) }
         } els {
           e=e_skip_block(e)
         }
@@ -702,6 +702,8 @@ fn e_stmt(var e:Eval)->Eval {
       var ai:i64=0
       whl ai<lo.a_len && e.err_count==0 && e.done==0 {
         e=e_var_set(e,name,e.arr_data[lo.a_off+ai])
+        let elem_s:str=e.arr_strs[lo.a_off+ai]
+        if len(elem_s)>0 { e=e_var_set_str(e,name,elem_s) }
         e.pos=abody
         e=e_block(e)
         if e.broke==1 { e.broke=0; e.pos=abody; e=e_skip_block(e); ret e }
@@ -817,7 +819,8 @@ fn e_stmt(var e:Eval)->Eval {
   ret r.e
 }
 
-fn interpret(src:str)->i64 {
+fn interpret(src_in:str)->i64 {
+  let src:str=script_expand(src_in)
   var e:Eval=Eval{src:src, tokens:scan_text(src), pos:0, names:"|", vals:[], floats:[], strs:[], arr_data:[], arr_strs:[], fld_off:[], fld_len:[], arr_off:[], arr_len:[], done:0, done_val:0, done_f:0, done_off:0-1, done_len:0, ret_str:"", err_count:0, broke:0, cont:0}
   // find fn main body
   var at:i32=0

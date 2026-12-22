@@ -35,6 +35,7 @@ fn scan_pair(a:i32,b:i32)->bol {
   if a==45 && b==62 { ret true }
   if a==61 && b==62 { ret true }
   if a==46 && b==46 { ret true }
+  if b==61 && (a==43 || a==45 || a==42 || a==47 || a==37) { ret true }
   ret false
 }
 

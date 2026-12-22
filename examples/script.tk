@@ -1,0 +1,13 @@
+// Script mode: no fn main wrapper, inferred types, compound assignment.
+fn dbl(n:i32)->i32 { ret n*2 }
+var total=0
+for i in 1..6 {
+  total+=dbl(i)
+}
+out(total)
+let words=["tk","rust","tk"]
+var hits=0
+for w in words {
+  if w=="tk" { hits+=1 }
+}
+out(hits)

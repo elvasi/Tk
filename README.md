@@ -35,10 +35,10 @@ Rust: production memory safety and performance; Tk is a 10k-line research langua
 
 Counted from the repository, excluding build output and the local docs archive:
 
-- **10,109 Tk lines** in 117 `.tk` files — **94.0%** of code lines
+- **10,337 Tk lines** in 119 `.tk` files — **94.1%** of code lines
 - **646 C lines** (`src/tk.c`) — bootstrap/reference only
-- Compiler: **5,857 Tk lines** in 27 files
-- Tests: 51 files · Examples: 17 · Docs: 24 files
+- Compiler: **6,085 Tk lines** in 28 files
+- Tests: 51 files · Examples: 18 · Docs: 24 files
 - Suites: `make test` **70 PASS**, `make test-native` **76 PASS**
 - Bootstrap: Tk driver recompiles itself **byte-identically**
 - Benchmark (loop 0..100M): Tk native 0.184s, Python 12.218s, about **66x**; fib(32): Tk 0.040s, C -O2 0.009s, Python 0.504s
@@ -51,7 +51,7 @@ Counted from the repository, excluding build output and the local docs archive:
 - Driver commands in Tk: `build`, `run`, `check`, `tokens`, `ast`, `keywords`, `keyword`, `repl`, `pkg [check|build]`, `--help`, `--version`
 - Targets from the same Tk-written compiler: **Linux ELF**, **Windows PE32+ x64**, macOS Mach-O 64 (stage 1)
 - Windows verified on a real laptop: `hello.exe` prints and exits 0; `--version`, `keywords`, `tokens`, `ast` work; a debug driver compiled a user program on Windows and it ran
-- Language: functions/recursion, structs, enums, match, modules via `use`, arrays with capacity doubling, strings, file I/O (text and bytes), `argc`/`argv`/`env`/`input`, option/result with unwrap traps, generics stage 1, maps stage 1, native f64 stage 1 (one-line printing), REPL stage 1, package manifest + `pkg build` stage 1
+- Language: functions/recursion, structs, enums, match, modules via `use`, arrays with capacity doubling, strings, file I/O (text and bytes), `argc`/`argv`/`env`/`input`, option/result with unwrap traps, generics stage 1, script mode (top-level code, inferred locals, `+=`/`-=`/`*=`/`/=`/`%=`), maps stage 1, native f64 stage 1 (one-line printing), REPL stage 1, package manifest + `pkg build` stage 1
 - Runtime traps: array bounds, division by zero, integer overflow, string index, unwrap on none/err
 - Tk builds Tk with no C: `tools/build_no_c.sh` uses a shipped Tk binary to compile the driver, byte-identical
 - Arena allocator stage 1 on Linux (256 MB bump arena, `arena_reset()` rewinds it; invalidates live allocations)
@@ -64,7 +64,7 @@ Counted from the repository, excluding build output and the local docs archive:
 🟠 Skeleton / partial:
 
 - Type checker types literal/variable expressions; full inference still missing
-- Tk interpreter stage 3: structs, enums, match, modules, opt/res, generics, fs/str builtins; `tk interp file.tk`; float values and map array-fields match native; 17/17 examples match native in differential
+- Tk interpreter stage 3: structs, enums, match, modules, opt/res, generics, fs/str builtins; `tk interp file.tk`; float values and map array-fields match native; 18/18 examples match native in differential
 - Generics: type parameters erased, no generic structs
 - Packages: manifest validation + `pkg build`; no registry or dependency resolution
 

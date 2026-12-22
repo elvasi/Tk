@@ -1,0 +1,188 @@
+#tk 0.1
+#mode app
+
+// Tk script mode: top-level statements without an fn main wrapper,
+// plus compound assignment expansion. The transform is token based:
+// declarations (fn/stc/enm/use/const/# lines) stay at top level and
+// every other top-level token moves into a generated fn main.
+// Programs with fn main and no compound assignment are returned
+// unchanged, so compiler self-builds pay nothing.
+
+use "file_scanner.tk"
+
+fn sm_text(src:str,toks:array,at:i32)->str {
+  if at<0 || at>=len(toks) { ret "" }
+  let tok:i64=toks[at]
+  ret str.slice(src,scan_start(tok),scan_start(tok)+scan_length(tok))
+}
+fn sm_compound(word:str)->bol {
+  ret word=="+=" || word=="-=" || word=="*=" || word=="/=" || word=="%="
+}
+fn sm_decl_word(word:str)->bol {
+  ret word=="fn" || word=="stc" || word=="struct" || word=="enm" || word=="enum"
+}
+fn sm_line_word(word:str)->bol {
+  ret word=="#" || word=="use" || word=="const"
+}
+// End index (exclusive) of the top-level segment starting at i.
+// kind: 1 declaration, 2 line declaration, 3 script body token run
+fn sm_segment_end(src:str,toks:array,i:i32)->i32 {
+  let n:i32=len(toks)
+  let word:str=sm_text(src,toks,i)
+  if sm_line_word(word) {
+    var j:i32=i+1
+    whl j<n {
+      let prev:i64=toks[j-1]
+      let cur:i64=toks[j]
+      let gap:str=str.slice(src,scan_start(prev)+scan_length(prev),scan_start(cur))
+      if str.contains(gap,"\n") { ret j }
+      if sm_text(src,toks,j)==";" { ret j+1 }
+      if word=="const" && j>i+2 && sm_decl_word(sm_text(src,toks,j)) { ret j }
+      j=j+1
+    }
+    ret n
+  }
+  if sm_decl_word(word) {
+    var j:i32=i+1
+    whl j<n && sm_text(src,toks,j)!="{" && sm_text(src,toks,j)!=";" { j=j+1 }
+    if j>=n { ret n }
+    if sm_text(src,toks,j)==";" { ret j+1 }
+    var depth:i32=0
+    whl j<n {
+      let w:str=sm_text(src,toks,j)
+      if w=="{" { depth=depth+1 }
+      if w=="}" {
+        depth=depth-1
+        if depth==0 { ret j+1 }
+      }
+      j=j+1
+    }
+    ret n
+  }
+  // script body: consume until the next top-level declaration
+  var j:i32=i
+  var depth:i32=0
+  whl j<n {
+    let w:str=sm_text(src,toks,j)
+    if depth==0 && j>i && (sm_decl_word(w) || sm_line_word(w)) { ret j }
+    if w=="{" { depth=depth+1 }
+    if w=="}" { depth=depth-1 }
+    j=j+1
+  }
+  ret n
+}
+fn sm_operand_end(src:str,toks:array,at:i32)->bol {
+  if at<0 { ret false }
+  let kind:i32=scan_kind(toks[at])
+  if kind==1 || kind==2 || kind==5 { ret true }
+  let w:str=sm_text(src,toks,at)
+  ret w==")" || w=="]" || w=="true" || w=="false"
+}
+fn sm_stmt_start(src:str,toks:array,at:i32)->bol {
+  let kind:i32=scan_kind(toks[at])
+  if kind==1 { ret true }
+  let w:str=sm_text(src,toks,at)
+  ret w=="let" || w=="var" || w=="if" || w=="whl" || w=="while" || w=="for" || w=="ret" || w=="return" || w=="brk" || w=="cnt" || w=="mtc" || w=="match"
+}
+// Append tokens [start,end) to acc, expanding compound assignment
+// on plain identifiers: c += expr  becomes  c = c + (expr) ;
+fn sm_append(src:str,toks:array,start:i32,end:i32,acc:str)->str {
+  var out_text:str=acc
+  var pending:bol=false
+  var paren:i32=0
+  var bracket:i32=0
+  var brace:i32=0
+  var base_paren:i32=0
+  var base_bracket:i32=0
+  var base_brace:i32=0
+  var i:i32=start
+  whl i<end {
+    let w:str=sm_text(src,toks,i)
+    if pending && paren==base_paren && bracket==base_bracket {
+      var boundary:bol=false
+      if w==";" { boundary=true }
+      if w=="}" && brace==base_brace { boundary=true }
+      if sm_operand_end(src,toks,i-1) && sm_stmt_start(src,toks,i) { boundary=true }
+      if boundary {
+        out_text=out_text+") ; "
+        pending=false
+      }
+    }
+    if sm_compound(w) && i>start && scan_kind(toks[i-1])==1 {
+      let name:str=sm_text(src,toks,i-1)
+      let op:str=str.slice(w,0,1)
+      out_text=out_text+"= "+name+" "+op+" ( "
+      pending=true
+      base_paren=paren
+      base_bracket=bracket
+      base_brace=brace
+    } els {
+      out_text=out_text+w+" "
+    }
+    if w=="(" { paren=paren+1 }
+    if w==")" { paren=paren-1 }
+    if w=="[" { bracket=bracket+1 }
+    if w=="]" { bracket=bracket-1 }
+    if w=="{" { brace=brace+1 }
+    if w=="}" { brace=brace-1 }
+    i=i+1
+  }
+  if pending { out_text=out_text+") ; " }
+  ret out_text
+}
+fn script_expand(src:str)->str {
+  let toks:array=scan_text(src)
+  let n:i32=len(toks)
+  var has_body:bol=false
+  var has_main:bol=false
+  var has_compound:bol=false
+  var i:i32=0
+  whl i<n {
+    let w:str=sm_text(src,toks,i)
+    if sm_compound(w) { has_compound=true }
+    i=i+1
+  }
+  i=0
+  whl i<n {
+    let w:str=sm_text(src,toks,i)
+    if w=="fn" && sm_text(src,toks,i+1)=="main" { has_main=true }
+    if !sm_decl_word(w) && !sm_line_word(w) { has_body=true }
+    i=sm_segment_end(src,toks,i)
+  }
+  if !has_body && !has_compound { ret src }
+  var decls:str=""
+  var body:str=""
+  i=0
+  whl i<n {
+    let w:str=sm_text(src,toks,i)
+    let seg_end:i32=sm_segment_end(src,toks,i)
+    if sm_decl_word(w) || sm_line_word(w) || has_main {
+      decls=sm_append(src,toks,i,seg_end,decls)
+    } els {
+      body=sm_append(src,toks,i,seg_end,body)
+    }
+    i=seg_end
+  }
+  if has_main || len(body)==0 { ret decls }
+  ret decls+"\nfn main()->i32 {\n"+body+"\nret 0\n}\n"
+}
+
+fn main()->i32 {
+  var failures:i32=0
+  let plain:str="fn main()->i32 { ret 0 }"
+  if script_expand(plain)!=plain { failures=failures+1 }
+  let script:str="var c=0\nc += 2\nout(c)\n"
+  let expanded:str=script_expand(script)
+  if !str.contains(expanded,"fn main()->i32") { failures=failures+1 }
+  if !str.contains(expanded,"c = c + ( 2 )") { failures=failures+1 }
+  let mixed:str="fn dbl(n:i32)->i32 { ret n*2 }\nout(dbl(21))\n"
+  let mixed_out:str=script_expand(mixed)
+  if !str.contains(mixed_out,"fn dbl") { failures=failures+1 }
+  if !str.contains(mixed_out,"out ( dbl ( 21 ) )") { failures=failures+1 }
+  if failures!=0 {
+    out("Tk script mode: FAIL",failures)
+    ret 1
+  }
+  out("Tk script mode: PASS")
+  ret 0
+}

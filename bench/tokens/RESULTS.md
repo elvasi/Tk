@@ -9,15 +9,17 @@ Programs in programs/ are equivalent and outputs verified identical
 
 | Program | Tk tokens | Python tokens | Tk chars | Python chars |
 |---|---:|---:|---:|---:|
-| fizzbuzz | 63 | 49 | 138 | 182 |
-| primes | 79 | 61 | 182 | 222 |
-| stats | 82 | 61 | 178 | 177 |
-| word_count | 68 | 43 | 163 | 151 |
-| **total** | **292** | **214** | | |
+| fizzbuzz | 53 | 49 | 110 | 182 |
+| primes | 66 | 61 | 147 | 222 |
+| stats | 65 | 61 | 126 | 177 |
+| word_count | 47 | 43 | 106 | 151 |
+| **total** | **231** | **214** | | |
 
-Tk uses MORE tokens (+36%) on these programs, mainly fn main,
-type annotations, braces and ret. Tk uses fewer characters on
-fizzbuzz/primes. Token-saving claim remains UNPROVEN.
+Script mode (2026-12-22): top-level code, inferred locals and
+compound assignment cut Tk from 292 to 231 tokens; gap vs Python
++36% -> +7.9%. Outputs verified identical (native, interpreter
+and Python). Tk uses fewer characters on all four. Token-saving
+claim remains UNPROVEN: near parity on tiny programs, not below.
 Next: tiktoken cl100k counts and larger programs where compact
 spellings/modules may matter.
 

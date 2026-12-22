@@ -1,13 +1,10 @@
-fn main()->i32{
- let xs:array=[12,7,29,4,18,25,9]
- var sum:i32=0
- var max:i32=xs[0]
- for x in xs{
-  sum=sum+x
-  if x>max{max=x}
- }
- out(sum)
- out(sum/len(xs))
- out(max)
- ret 0
+let xs=[12,7,29,4,18,25,9]
+var sum=0
+var max=xs[0]
+for x in xs{
+ sum+=x
+ if x>max{max=x}
 }
+out(sum)
+out(sum/len(xs))
+out(max)

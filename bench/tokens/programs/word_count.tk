@@ -1,11 +1,7 @@
-fn main()->i32{
- let ws:array=["tk","rust","tk","python","tk","go"]
- var c:i32=0
- for w in ws{
-  let s:str=w
-  if s=="tk"{c=c+1}
- }
- out(c)
- out(len(ws))
- ret 0
+let ws=["tk","rust","tk","python","tk","go"]
+var c=0
+for w in ws{
+ if w=="tk"{c+=1}
 }
+out(c)
+out(len(ws))

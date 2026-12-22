@@ -5,11 +5,8 @@ fn prime(n:i32)->bol{
  }
  ret true
 }
-fn main()->i32{
- var c:i32=0
- for i in 2..50{
-  if prime(i){c=c+1}
- }
- out(c)
- ret 0
+var c=0
+for i in 2..50{
+ if prime(i){c+=1}
 }
+out(c)

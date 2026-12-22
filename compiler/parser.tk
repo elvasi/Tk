@@ -9,6 +9,7 @@
 // still parses programs for execution, this parser proves Tk can parse Tk.
 
 use "file_scanner.tk"
+use "script_mode.tk"
 
 stc Parser { src:str, tokens:array, pos:i32, nodes:array, ast:array, parents:array, depths:array, depth:i32, errors:i32, last_at:array }
 
@@ -332,7 +333,8 @@ fn p_enum(var p:Parser)->Parser {
   ret p_expect_char(p,125,"expected } after enum")
 }
 
-fn parse_program(src:str)->Parser {
+fn parse_program(src_in:str)->Parser {
+  let src:str=script_expand(src_in)
   var p:Parser=p_new(src)
   whl !p_at_end(p) && p.errors==0 {
     if p_char(p)==35 {

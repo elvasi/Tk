@@ -8,6 +8,7 @@
 
 use "elf_writer.tk"
 use "file_scanner.tk"
+use "script_mode.tk"
 
 stc NGen { src:str, tokens:array, pos:i32, names:str, code:array, label_id:i32, err_id:i32, break_labels:array, cont_labels:array, label_pos:array, fix_pos:array, fix_label:array, fn_names:str, fn_str_names:str, fn_labels:array, fn_argcs:array, cur_fn:str, data:array, data_fix_pos:array, data_fix_off:array, str_names:str, arr_names:str, expr_str:bol, expr_float:bol, struct_names:str, struct_fields:str, struct_field_types:str, enum_names:str, enum_variants:str, var_types:str, const_names:str, const_pos:array, target_val:i32 }
 
@@ -625,10 +626,42 @@ fn ng_stmt(var g:NGen)->NGen {
   if text=="let" || text=="var" {
     g=ng_adv(g)
     let name:str=ng_text(g); g=ng_adv(g)
-    if ng_is(g,":") { g=ng_adv(g); if ng_is(g,"str") { g.str_names=g.str_names+name+"|" } if ng_is(g,"array") { g.arr_names=g.arr_names+name+"|" } g.var_types=g.var_types+name+":"+ng_text(g)+"|"; g=ng_adv(g) }
+    var typed:bol=false
+    var declared:str=""
+    if ng_is(g,":") { typed=true; g=ng_adv(g); declared=ng_text(g); g=ng_adv(g) }
     g=ng_accept(g,"=")
+    let rhs:str=ng_text(g)
+    var rhs_str_elem:bol=false
+    if rhs=="[" && g.pos+1<len(g.tokens) && scan_kind(g.tokens[g.pos+1])==5 { rhs_str_elem=true }
+    if typed {
+      if declared=="str" { g.str_names=g.str_names+name+"|" }
+      if declared=="array" { g.arr_names=g.arr_names+name+"|"; if rhs_str_elem { declared="array_str" } }
+      g.var_types=g.var_types+name+":"+declared+"|"
+    }
     g=ng_declare(g,name)
     g=ng_expr(g)
+    if !typed {
+      // inferred local type from the initialiser where safe
+      if rhs=="[" {
+        g.arr_names=g.arr_names+name+"|"
+        if rhs_str_elem { g.var_types=g.var_types+name+":array_str|" } els { g.var_types=g.var_types+name+":array|" }
+      } els if g.expr_str || str.contains(g.str_names,"|"+rhs+"|") {
+        g.str_names=g.str_names+name+"|"
+        g.var_types=g.var_types+name+":str|"
+      } els if str.contains(g.arr_names,"|"+rhs+"|") {
+        g.arr_names=g.arr_names+name+"|"
+        g.var_types=g.var_types+name+":"+ng_var_type(g,rhs)+"|"
+      } els if g.expr_float {
+        g.var_types=g.var_types+name+":f64|"
+      } els if rhs=="true" || rhs=="false" {
+        g.var_types=g.var_types+name+":bol|"
+      } els if len(ng_var_type(g,rhs))>0 {
+        g.var_types=g.var_types+name+":"+ng_var_type(g,rhs)+"|"
+        if ng_var_type(g,rhs)=="str" { g.str_names=g.str_names+name+"|" }
+      } els {
+        g.var_types=g.var_types+name+":i64|"
+      }
+    }
     ret ng_store(g,ng_slot(g,name))
   }
   if text=="ret" || text=="return" {
@@ -747,6 +780,7 @@ fn ng_stmt(var g:NGen)->NGen {
     if str.contains(g.arr_names,"|"+ng_text(g)+"|") {
       // for x in xs { ... }  -> index loop over array
       let arr_name:str=ng_text(g); g=ng_adv(g)
+      if ng_var_type(g,arr_name)=="array_str" { g.str_names=g.str_names+name+"|"; g.var_types=g.var_types+name+":str|" }
       g=ng_new_label(g); let astart:i32=g.label_id
       g=ng_declare(g,"__idx"+cg_label_text(astart))
       let idx_slot:i32=ng_slot(g,"__idx"+cg_label_text(astart))
@@ -863,7 +897,8 @@ fn ng_print_routine()->array {
   ret [85, 72, 137, 229, 72, 131, 236, 64, 72, 137, 193, 72, 141, 117, 255, 198, 6, 10, 73, 199, 193, 1, 0, 0, 0, 73, 199, 194, 0, 0, 0, 0, 72, 131, 249, 0, 125, 10, 73, 199, 194, 1, 0, 0, 0, 72, 247, 217, 72, 131, 249, 0, 117, 11, 72, 255, 206, 198, 6, 48, 73, 255, 193, 235, 39, 72, 131, 249, 0, 116, 33, 72, 137, 200, 72, 49, 210, 73, 199, 192, 10, 0, 0, 0, 73, 247, 240, 72, 137, 193, 72, 131, 194, 48, 72, 255, 206, 136, 22, 73, 255, 193, 235, 217, 73, 131, 250, 0, 116, 9, 72, 255, 206, 198, 6, 45, 73, 255, 193, 76, 137, 202, 72, 199, 192, 1, 0, 0, 0, 72, 199, 199, 1, 0, 0, 0, 15, 5, 201, 195]
 }
 
-fn native_codegen_target(src:str,target_val:i32)->array {
+fn native_codegen_target(src_in:str,target_val:i32)->array {
+  let src:str=script_expand(src_in)
   var g:NGen=NGen{src:src, tokens:scan_text(src), pos:0, names:"|", code:[], label_id:0, err_id:0, break_labels:[], cont_labels:[], label_pos:[0-1], fix_pos:[], fix_label:[], fn_names:"|", fn_str_names:"|", fn_labels:[], fn_argcs:[], cur_fn:"", data:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], data_fix_pos:[], data_fix_off:[], str_names:"|", arr_names:"|", expr_str:false, expr_float:false, struct_names:"|", struct_fields:";", struct_field_types:";", enum_names:"|", enum_variants:";", var_types:"|", const_names:"|", const_pos:[], target_val:target_val}
   // collect const declarations
   var cat:i32=0

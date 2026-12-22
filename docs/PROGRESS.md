@@ -13,13 +13,14 @@ Legend: 🟢 full ready · 🟡 almost done · 🟠 skeleton / little progress �
 | Structs / enums / match | 🟡 | works; no methods, no equality |
 | Arrays / strings / file I/O | 🟡 | works; capacity push, binary-safe bytes |
 | Type checker (Tk) | 🟡 | stage 5; literal/variable expression typing, no full inference |
-| Interpreter (Tk) | 🟡 | stage 3; structs/enums/match/modules/opt-res/generics/fs-str builtins; 17/17 examples match native; float/map array-fields fixed |
+| Interpreter (Tk) | 🟡 | stage 3; structs/enums/match/modules/opt-res/generics/fs-str builtins; 18/18 examples match native; float/map array-fields fixed |
 | Independence | 🟡 | driver parity run/check/tokens/ast/build; C = first build + reference interpreter only |
 | Bootstrap test Tk compiles Tk | 🟢 | stage1 == stage2 byte-identical, make bootstrap |
 | Generics | 🟠 | fn name<T> erased stage 1; no generic structs/monomorphisation |
 | opt/res | 🟠 | some/none/ok/err + unwrap; no generic payload typing |
 | Windows / Mac / phone | 🟠 | PE + WinAPI print/exit/alloc done; Windows fs/argv + Mach-O missing |
-| Benchmark proof | 🟠 | first numbers in docs/BENCHMARKS.md; token claim not proven: 292 vs 214 on realistic programs, bench/tokens/ |
+| Benchmark proof | 🟠 | first numbers in docs/BENCHMARKS.md; token claim not proven: 231 vs 214 script mode on realistic programs, bench/tokens/ |
+| Script mode | 🟢 | top-level code, inferred locals, compound assignment; examples/script.tk |
 | Packages, REPL, tools | 🟡 | pkg check/build, REPL variables/clear; no registry yet |
 | Own OS (unnamed) | 🟠 | boot stage 2 loader+kernel stub, disassembly verified, not emulator-booted |
 | TkForge editor | 🟡 | highlighting/snippets/run/build + tk check diagnostics stage 1 |
