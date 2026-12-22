@@ -13,7 +13,7 @@
 use "file_scanner.tk"
 use "script_mode.tk"
 
-stc Eval { src:str, tokens:array, pos:i32, names:str, vals:array, floats:array, strs:array, arr_data:array, arr_strs:array, fld_off:array, fld_len:array, arr_off:array, arr_len:array, done:i32, done_val:i64, done_f:i64, done_off:i64, done_len:i64, ret_str:str, err_count:i32, broke:i32, cont:i32 }
+stc Eval { src:str, tokens:array, pos:i32, names:str, vals:array, floats:array, strs:array, arr_data:array, arr_strs:array, arr_floats:array, fld_off:array, fld_len:array, arr_off:array, arr_len:array, done:i32, done_val:i64, done_f:i64, done_off:i64, done_len:i64, ret_str:str, err_count:i32, broke:i32, cont:i32 }
 stc Res { e:Eval, v:i64, s:str, a_off:i64, a_len:i64, f:i64 }
 
 fn e_text(var e:Eval)->str {
@@ -80,6 +80,7 @@ fn e_alloc_arr(var e:Eval,items:array)->Eval {
   for i in 0..len(items) {
     e.arr_data=push(e.arr_data,items[i])
     e.arr_strs=push(e.arr_strs,"")
+    e.arr_floats=push(e.arr_floats,0)
     e.fld_off=push(e.fld_off,0-1)
     e.fld_len=push(e.fld_len,0)
   }
@@ -200,13 +201,14 @@ fn e_call(var e:Eval,name:str)->Res {
   if name=="push" {
     var items:array=[]
     var item_strs:array=[]
+    var item_floats:array=[]
     if len(arg_offs)>0 && arg_offs[0]>=0 {
-      for i in 0..arg_lens[0] { items=push(items,e.arr_data[arg_offs[0]+i]); item_strs=push(item_strs,e.arr_strs[arg_offs[0]+i]) }
+      for i in 0..arg_lens[0] { items=push(items,e.arr_data[arg_offs[0]+i]); item_strs=push(item_strs,e.arr_strs[arg_offs[0]+i]); item_floats=push(item_floats,e.arr_floats[arg_offs[0]+i]) }
     }
-    if len(args)>1 { items=push(items,args[1]); item_strs=push(item_strs,arg_strs[1]) }
+    if len(args)>1 { items=push(items,args[1]); item_strs=push(item_strs,arg_strs[1]); item_floats=push(item_floats,arg_floats[1]) }
     let off:i64=len(e.arr_data)
     e=e_alloc_arr(e,items)
-    for i in 0..len(item_strs) { e.arr_strs[off+i]=item_strs[i] }
+    for i in 0..len(item_strs) { e.arr_strs[off+i]=item_strs[i]; e.arr_floats[off+i]=item_floats[i] }
     ret Res{e:e, v:0, s:"", a_off:off, a_len:len(items), f:0}
   }
   if name=="argc" { ret Res{e:e, v:1, s:"", a_off:0-1, a_len:0, f:0} }
@@ -238,6 +240,8 @@ fn e_call(var e:Eval,name:str)->Res {
     if len(arg_offs)>0 && arg_offs[0]>=0 && arg_lens[0]>=2 { value=e.arr_data[arg_offs[0]+1] } els if len(args)>0 { value=args[0] }
     ret Res{e:e, v:value, s:"", a_off:0-1, a_len:0, f:0}
   }
+  if name=="net.listen" || name=="net.accept" || name=="net.write" || name=="net.close" { ret Res{e:e, v:0-1, s:"", a_off:0-1, a_len:0, f:0} }
+  if name=="net.read" { ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0, f:0} }
   if name=="fs.exists" { let fp:str=arg_strs[0]; var yes:i64=0; if fs.exists(fp) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:0} }
   if name=="fs.read" { let fp:str=arg_strs[0]; ret Res{e:e, v:0, s:fs.read(fp), a_off:0-1, a_len:0, f:0} }
   if name=="fs.write" { let fp:str=arg_strs[0]; let fc:str=arg_strs[1]; var yes:i64=0; if fs.write(fp,fc) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:0} }
@@ -337,17 +341,19 @@ fn e_primary(var e:Eval)->Res {
     e=e_adv(e)
     var items:array=[]
     var item_strs:array=[]
+    var item_floats:array=[]
     whl !e_is(e,"]") && e.err_count==0 {
       let r:Res=e_expr(e)
       e=r.e
       items=push(items,r.v)
       item_strs=push(item_strs,r.s)
+      item_floats=push(item_floats,r.f)
       e=e_accept(e,",")
     }
     e=e_accept(e,"]")
     let off:i64=len(e.arr_data)
     e=e_alloc_arr(e,items)
-    for i in 0..len(item_strs) { e.arr_strs[off+i]=item_strs[i] }
+    for i in 0..len(item_strs) { e.arr_strs[off+i]=item_strs[i]; e.arr_floats[off+i]=item_floats[i] }
     ret Res{e:e, v:0, s:"", a_off:off, a_len:len(items), f:0}
   }
   if text=="true" { ret Res{e:e_adv(e), v:1, s:"", a_off:0-1, a_len:0, f:0} }
@@ -390,6 +396,7 @@ fn e_primary(var e:Eval)->Res {
     var item_strs:array=[]
     var item_offs:array=[]
     var item_lens:array=[]
+    var item_floats:array=[]
     whl !e_is(e,"}") && e.err_count==0 {
       e=e_adv(e)
       e=e_accept(e,":")
@@ -399,15 +406,16 @@ fn e_primary(var e:Eval)->Res {
       item_strs=push(item_strs,r.s)
       item_offs=push(item_offs,r.a_off)
       item_lens=push(item_lens,r.a_len)
+      item_floats=push(item_floats,r.f)
       e=e_accept(e,",")
     }
     e=e_accept(e,"}")
     let off:i64=len(e.arr_data)
     e=e_alloc_arr(e,items)
-    for i in 0..len(items) { e.arr_strs[off+i]=item_strs[i]; e.fld_off[off+i]=item_offs[i]; e.fld_len[off+i]=item_lens[i] }
+    for i in 0..len(items) { e.arr_strs[off+i]=item_strs[i]; e.arr_floats[off+i]=item_floats[i]; e.fld_off[off+i]=item_offs[i]; e.fld_len[off+i]=item_lens[i] }
     ret Res{e:e, v:0, s:text, a_off:off, a_len:len(items), f:0}
   }
-  if e_is(e,".") && (text=="fs" || text=="str") {
+  if e_is(e,".") && (text=="fs" || text=="str" || text=="net") {
     e=e_adv(e)
     let member:str=e_text(e)
     e=e_adv(e)
@@ -443,13 +451,13 @@ fn e_primary(var e:Eval)->Res {
           e=e_accept(ir.e,"]")
           if e.fld_off[pos]>=0 && ir.v>=0 && ir.v<e.fld_len[pos] {
             let elem_str:str=e.arr_strs[e.fld_off[pos]+ir.v]
-            ret Res{e:e, v:e.arr_data[e.fld_off[pos]+ir.v], s:elem_str, a_off:0-1, a_len:0, f:0}
+            ret Res{e:e, v:e.arr_data[e.fld_off[pos]+ir.v], s:elem_str, a_off:0-1, a_len:0, f:e.arr_floats[e.fld_off[pos]+ir.v]}
           }
           e=e_error(e,"field array index out of bounds")
           ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0, f:0}
         }
         let field_str:str=e.arr_strs[pos]
-        ret Res{e:e, v:e.arr_data[pos], s:field_str, a_off:e.fld_off[pos], a_len:e.fld_len[pos], f:0}
+        ret Res{e:e, v:e.arr_data[pos], s:field_str, a_off:e.fld_off[pos], a_len:e.fld_len[pos], f:e.arr_floats[pos]}
       }
     }
     e=e_error(e,"unknown struct field")
@@ -464,7 +472,7 @@ fn e_primary(var e:Eval)->Res {
     if idx>=0 && e.arr_off[idx]>=0 {
       if r.v<0 || r.v>=e.arr_len[idx] { e=e_error(e,"array index out of bounds"); ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0, f:0} }
       let idx_str:str=e.arr_strs[e.arr_off[idx]+r.v]
-      ret Res{e:e, v:e.arr_data[e.arr_off[idx]+r.v], s:idx_str, a_off:e.fld_off[e.arr_off[idx]+r.v], a_len:e.fld_len[e.arr_off[idx]+r.v], f:0}
+      ret Res{e:e, v:e.arr_data[e.arr_off[idx]+r.v], s:idx_str, a_off:e.fld_off[e.arr_off[idx]+r.v], a_len:e.fld_len[e.arr_off[idx]+r.v], f:e.arr_floats[e.arr_off[idx]+r.v]}
     }
     let sval:str=e_var_get_str(e,text)
     if r.v>=0 && r.v<len(sval) { ret Res{e:e, v:sval[r.v], s:"", a_off:0-1, a_len:0, f:0} }
@@ -704,6 +712,8 @@ fn e_stmt(var e:Eval)->Eval {
       var ai:i64=0
       whl ai<lo.a_len && e.err_count==0 && e.done==0 {
         e=e_var_set(e,name,e.arr_data[lo.a_off+ai])
+        let fidx2:i32=e_var_index(e,name)
+        if fidx2>=0 { e.floats[fidx2]=e.arr_floats[lo.a_off+ai] }
         let elem_s:str=e.arr_strs[lo.a_off+ai]
         if len(elem_s)>0 { e=e_var_set_str(e,name,elem_s) }
         e.pos=abody
@@ -761,6 +771,7 @@ fn e_stmt(var e:Eval)->Eval {
       if idx>=0 && e.arr_off[idx]>=0 && ir.v>=0 && ir.v<e.arr_len[idx] {
         e.arr_data[e.arr_off[idx]+ir.v]=r.v
         e.arr_strs[e.arr_off[idx]+ir.v]=r.s
+        e.arr_floats[e.arr_off[idx]+ir.v]=r.f
         ret e
       }
       ret e_error(e,"array element assignment out of bounds")
@@ -793,12 +804,14 @@ fn e_stmt(var e:Eval)->Eval {
           if e.fld_off[pos]>=0 && index_val>=0 && index_val<e.fld_len[pos] {
             e.arr_data[e.fld_off[pos]+index_val]=r.v
             e.arr_strs[e.fld_off[pos]+index_val]=r.s
+            e.arr_floats[e.fld_off[pos]+index_val]=r.f
             ret e
           }
           ret e_error(e,"field array assignment out of bounds")
         }
         e.arr_data[pos]=r.v
         e.arr_strs[pos]=r.s
+        e.arr_floats[pos]=r.f
         e.fld_off[pos]=r.a_off
         e.fld_len[pos]=r.a_len
         ret e
@@ -823,7 +836,7 @@ fn e_stmt(var e:Eval)->Eval {
 
 fn interpret(src_in:str)->i64 {
   let src:str=script_expand(src_in)
-  var e:Eval=Eval{src:src, tokens:scan_text(src), pos:0, names:"|", vals:[], floats:[], strs:[], arr_data:[], arr_strs:[], fld_off:[], fld_len:[], arr_off:[], arr_len:[], done:0, done_val:0, done_f:0, done_off:0-1, done_len:0, ret_str:"", err_count:0, broke:0, cont:0}
+  var e:Eval=Eval{src:src, tokens:scan_text(src), pos:0, names:"|", vals:[], floats:[], strs:[], arr_data:[], arr_strs:[], arr_floats:[], fld_off:[], fld_len:[], arr_off:[], arr_len:[], done:0, done_val:0, done_f:0, done_off:0-1, done_len:0, ret_str:"", err_count:0, broke:0, cont:0}
   // find fn main body
   var at:i32=0
   var found:i32=0-1

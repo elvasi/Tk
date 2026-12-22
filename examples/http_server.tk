@@ -1,6 +1,7 @@
 // Networking stage 1: handle HTTP requests and generate responses.
 // Run it:  tk run examples/http_server.tk
-// No socket yet: this builds the exact response bytes a server sends.
+// Protocol layer only; examples/http_socket_server.tk serves these
+// bytes over a real Linux socket.
 use "../stdlib/http.tk"
 
 fn main()->i32 {

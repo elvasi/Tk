@@ -7,6 +7,8 @@ match=0
 diff=0
 fail=0
 for f in examples/*.tk tests/correctness_regressions.tk; do
+  # socket server blocks waiting for a client; tools/socket_test.sh covers it
+  if [ "$f" = "examples/http_socket_server.tk" ]; then echo "SKIP $f (socket test)"; continue; fi
   ./build/tk run "$f" > build/diff_interp.txt 2>&1
   if ! ./build/tk_stage1 build "$f" build/diff_native >/dev/null 2>&1; then
     echo "NATIVE BUILD FAIL $f"
@@ -34,6 +36,7 @@ echo "differential: $match match, $diff diff, $fail native failures"
 imatch=0
 idiff=0
 for f in examples/*.tk; do
+  if [ "$f" = "examples/http_socket_server.tk" ]; then continue; fi
   timeout 5 ./build/tk_stage1 interp "$f" > build/diff_interp.txt 2>&1
   ./build/tk_stage1 build "$f" build/diff_native >/dev/null 2>&1
   timeout 5 ./build/diff_native > build/diff_native.txt 2>&1

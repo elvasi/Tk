@@ -403,4 +403,8 @@ count-tokens:
 	./build/tk_stage1 build tools/count_tokens.tk build/count_tokens >/dev/null
 	./build/count_tokens
 
-.PHONY: suite fuzz-tk count-tokens
+.PHONY: suite fuzz-tk count-tokens socket-test
+
+socket-test:
+	@test -x build/tk_stage1 || sh tools/bootstrap.sh
+	sh tools/socket_test.sh

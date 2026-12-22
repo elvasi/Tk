@@ -1,8 +1,7 @@
-// HTTP stage 1: parse a request line and generate a response.
-// This is the protocol layer only. There is no socket yet: listening,
-// accepting connections, and TLS need platform networking calls
-// (POSIX sockets / Winsock) in a later stage. Today a Tk program can
-// build the exact bytes a server would send, and test them.
+// HTTP stages 1-2: parse a request line and generate a response.
+// Native Linux programs serve these bytes over net.listen/accept/
+// read/write/close (see examples/http_socket_server.tk). TLS is a
+// later stage and must use a platform library.
 
 fn http_method(request:str)->str {
   let split:i32=str.find(request, " ")

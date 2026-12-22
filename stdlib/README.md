@@ -23,8 +23,11 @@ temporary test arrangement, not the intended module architecture.
 
 
 - `canvas.tk`: terminal canvas (graphics stage 1): frame, filled
-  rectangle, line, palette rendering. No window or colour yet.
-- `http.tk`: HTTP stage 1: request-line parsing, routing, exact
-  response generation. No socket or TLS yet.
-- `tensor.tk`: tensor stage 1: dense integer matrices, add, scale,
-  matmul, transpose. No float or GPU tensors yet.
+  rectangle, line, palette rendering; `examples/canvas_game.tk`
+  bounces a ball and collects stars. No window or colour yet.
+- `http.tk`: HTTP stages 1-2: request-line parsing, routing, exact
+  response generation, served over Linux `net.*` socket builtins
+  (`examples/http_socket_server.tk`, `make socket-test`). No TLS yet.
+- `tensor.tk`: tensor stages 1-2: dense integer and f64 matrices,
+  add, scale, matmul, transpose (`examples/tensor_f64.tk`). Float
+  arrays (`array_f64`) work native and in the interpreter. No GPU yet.

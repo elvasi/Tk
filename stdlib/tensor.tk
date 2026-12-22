@@ -1,7 +1,6 @@
-// Tensor stage 1: dense integer matrices in Tk.
-// Values are i64, so results are exact. Float tensors and GPU
-// execution are later stages; a scaled-integer tensor (for example
-// milliunits) can already model small AI weights exactly.
+// Tensor stages 1-2: dense integer and f64 matrices in Tk.
+// Integer values are i64, so results are exact. GPU execution is a
+// later stage.
 
 stc Tensor { rows:i32, cols:i32, vals:array }
 
@@ -101,6 +100,110 @@ fn tensor_sum(a:Tensor)->i64 {
   var i:i32=0
   whl i<a.rows*a.cols {
     let av:i64=a.vals[i]
+    sum=sum+av
+    i=i+1
+  }
+  ret sum
+}
+
+// Tensor stage 2: dense f64 matrices. Values are real doubles in
+// native code and thousandths in the Tk interpreter, so results
+// print identically to three decimals in both. No GPU yet.
+stc TensorF { rows:i32, cols:i32, vals:array_f64 }
+
+fn tensorf_new(rows:i32, cols:i32)->TensorF {
+  var vals:array_f64=[]
+  var i:i32=0
+  whl i<rows*cols {
+    vals=push(vals, 0.0)
+    i=i+1
+  }
+  ret TensorF{rows:rows, cols:cols, vals:vals}
+}
+
+fn tensorf_from(rows:i32, cols:i32, vals:array_f64)->TensorF {
+  ret TensorF{rows:rows, cols:cols, vals:vals}
+}
+
+fn tensorf_get(t:TensorF, row:i32, col:i32)->f64 {
+  let value:f64=t.vals[row*t.cols+col]
+  ret value
+}
+
+fn tensorf_set(var t:TensorF, row:i32, col:i32, value:f64)->TensorF {
+  t.vals[row*t.cols+col]=value
+  ret t
+}
+
+fn tensorf_add(a:TensorF, b:TensorF)->TensorF {
+  var out_t:TensorF=tensorf_new(a.rows, a.cols)
+  var i:i32=0
+  whl i<a.rows*a.cols {
+    let av:f64=a.vals[i]
+    let bv:f64=b.vals[i]
+    out_t.vals[i]=av+bv
+    i=i+1
+  }
+  ret out_t
+}
+
+fn tensorf_scale(a:TensorF, factor:f64)->TensorF {
+  var out_t:TensorF=tensorf_new(a.rows, a.cols)
+  var i:i32=0
+  whl i<a.rows*a.cols {
+    let av:f64=a.vals[i]
+    out_t.vals[i]=av*factor
+    i=i+1
+  }
+  ret out_t
+}
+
+fn tensorf_matmul_ok(a:TensorF, b:TensorF)->bol {
+  ret a.cols==b.rows
+}
+
+fn tensorf_matmul(a:TensorF, b:TensorF)->TensorF {
+  var out_t:TensorF=tensorf_new(a.rows, b.cols)
+  var row:i32=0
+  whl row<a.rows {
+    var col:i32=0
+    whl col<b.cols {
+      var sum:f64=0.0
+      var k:i32=0
+      whl k<a.cols {
+        let av:f64=a.vals[row*a.cols+k]
+        let bv:f64=b.vals[k*b.cols+col]
+        sum=sum+av*bv
+        k=k+1
+      }
+      out_t.vals[row*b.cols+col]=sum
+      col=col+1
+    }
+    row=row+1
+  }
+  ret out_t
+}
+
+fn tensorf_transpose(a:TensorF)->TensorF {
+  var out_t:TensorF=tensorf_new(a.cols, a.rows)
+  var row:i32=0
+  whl row<a.rows {
+    var col:i32=0
+    whl col<a.cols {
+      let av:f64=a.vals[row*a.cols+col]
+      out_t.vals[col*a.rows+row]=av
+      col=col+1
+    }
+    row=row+1
+  }
+  ret out_t
+}
+
+fn tensorf_sum(a:TensorF)->f64 {
+  var sum:f64=0.0
+  var i:i32=0
+  whl i<a.rows*a.cols {
+    let av:f64=a.vals[i]
     sum=sum+av
     i=i+1
   }

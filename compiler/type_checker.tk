@@ -62,7 +62,7 @@ fn tc_ancestor_node(var p:Parser,node:i32,kind:i32)->i32 {
 }
 
 fn tc_is_builtin(name:str)->bol {
-  ret name=="out" || name=="print" || name=="len" || name=="push" || name=="fs" || name=="str" || name=="argc" || name=="argv" || name=="env" || name=="input" || name=="exec_from" || name=="sys_run" || name=="some" || name=="ok" || name=="err" || name=="is_some" || name=="is_none" || name=="is_ok" || name=="is_err" || name=="unwrap" || name=="unwrap_err" || name=="arena_reset"
+  ret name=="out" || name=="print" || name=="len" || name=="push" || name=="fs" || name=="str" || name=="net" || name=="argc" || name=="argv" || name=="env" || name=="input" || name=="exec_from" || name=="sys_run" || name=="some" || name=="ok" || name=="err" || name=="is_some" || name=="is_none" || name=="is_ok" || name=="is_err" || name=="unwrap" || name=="unwrap_err" || name=="arena_reset"
 }
 
 fn tc_family(type_name:str)->str {
