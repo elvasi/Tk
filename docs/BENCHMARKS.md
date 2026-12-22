@@ -68,3 +68,38 @@ Honest limits: the general runtime loop did not get faster (its
 modulus is not a power of two, and overflow traps stay). Check only
 moved slightly. Bootstrap stays byte-identical; suites 70/76 pass;
 `tk suite` 65 pass including the new divmod example.
+
+## Speed pass 2 (2026-12-22 night, measured, same VM)
+
+Profile after the first speed pass: emit was still the hot path.
+Every short fixed byte sequence went through `ng_bytes(g,[...])`,
+which allocates an array literal, then loops pushing bytes. Short
+sequences (up to 8 bytes, 113 sites) now use `ng_b1`..`ng_b8`
+helpers that push the same bytes with no allocation, and jump
+opcodes use `ng_jump1`/`ng_jump2` instead of one/two-element array
+literals (99 sites). Emitted bytes were verified identical for
+that step alone.
+
+Runtime loop optimisation: a constant right-hand side now uses
+immediate-form instructions (`add`/`sub`/`imul`/`cmp rax,imm32`)
+instead of push/mov/pop, so `i=i+1`, `x*48271` and `i<10000000`
+compile tighter. Overflow traps stay on add/sub/mul (verified:
+`max_i64+1` and a large `x*4` still trap). Precedence is guarded:
+a following `* / % [ . (` (and `+ -` after a comparison) keeps the
+generic path. See `examples/const_ops.tk`.
+
+Interleaved medians, old vs new compiler, same input (alternating
+order for self-compile; the VM speed drifts):
+
+| Workload | Before | After | Change |
+|---|---|---|---|
+| Self-compile `compiler/driver.tk` | 3.293s | 2.956s | -10% |
+| `tk check compiler/driver.tk` | 1.049s | 0.849s | -19% |
+| `bench/cpu_loop.tk` 10M iterations | 0.240s | 0.216s | -10% |
+
+The compiler binary also shrank from 647,825 to 610,062 bytes.
+Bootstrap stays byte-identical; suites 70/76 pass; `tk suite` 66
+pass; tk-interp differential 32 match 0 diff; ARM64, socket and
+fuzz tests pass. Honest limits: division by a non-power-of-two
+constant still uses `idiv`, and long byte sequences (runtime
+routines, emitted once) still use array literals.

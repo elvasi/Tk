@@ -32,6 +32,17 @@ fn ng_is(var g:NGen,word:str)->bol {
   }
   ret true
 }
+fn ng_is_at(var g:NGen,off:i32,word:str)->bol {
+  if g.pos+off>=len(g.tokens) { ret false }
+  let tok:i64=g.tokens[g.pos+off]
+  let n:i32=len(word)
+  if scan_length(tok)!=n { ret false }
+  let start:i32=scan_start(tok)
+  for i in 0..n {
+    if g.src[start+i]!=word[i] { ret false }
+  }
+  ret true
+}
 fn ng_adv(var g:NGen)->NGen { g.pos=g.pos+1; ret g }
 fn ng_accept(var g:NGen,word:str)->NGen {
   if ng_is(g,word) { ret ng_adv(g) }
@@ -51,6 +62,16 @@ fn ng_bytes(var g:NGen,src:array)->NGen {
   }
   ret g
 }
+// Short fixed byte sequences without allocating an array literal:
+// ng_b3(g,72,139,133) emits the same bytes as ng_b3(g,72,139,133).
+fn ng_b1(var g:NGen,a:i64)->NGen { g.code=push(g.code,a); ret g }
+fn ng_b2(var g:NGen,a:i64,b:i64)->NGen { g.code=push(g.code,a); g.code=push(g.code,b); ret g }
+fn ng_b3(var g:NGen,a:i64,b:i64,c:i64)->NGen { g.code=push(g.code,a); g.code=push(g.code,b); g.code=push(g.code,c); ret g }
+fn ng_b4(var g:NGen,a:i64,b:i64,c:i64,d:i64)->NGen { g.code=push(g.code,a); g.code=push(g.code,b); g.code=push(g.code,c); g.code=push(g.code,d); ret g }
+fn ng_b5(var g:NGen,a:i64,b:i64,c:i64,d:i64,e:i64)->NGen { g.code=push(g.code,a); g.code=push(g.code,b); g.code=push(g.code,c); g.code=push(g.code,d); g.code=push(g.code,e); ret g }
+fn ng_b6(var g:NGen,a:i64,b:i64,c:i64,d:i64,e:i64,f:i64)->NGen { g.code=push(g.code,a); g.code=push(g.code,b); g.code=push(g.code,c); g.code=push(g.code,d); g.code=push(g.code,e); g.code=push(g.code,f); ret g }
+fn ng_b7(var g:NGen,a:i64,b:i64,c:i64,d:i64,e:i64,f:i64,h:i64)->NGen { g.code=push(g.code,a); g.code=push(g.code,b); g.code=push(g.code,c); g.code=push(g.code,d); g.code=push(g.code,e); g.code=push(g.code,f); g.code=push(g.code,h); ret g }
+fn ng_b8(var g:NGen,a:i64,b:i64,c:i64,d:i64,e:i64,f:i64,h:i64,i:i64)->NGen { g.code=push(g.code,a); g.code=push(g.code,b); g.code=push(g.code,c); g.code=push(g.code,d); g.code=push(g.code,e); g.code=push(g.code,f); g.code=push(g.code,h); g.code=push(g.code,i); ret g }
 fn ng_imm32(var g:NGen,var v:i64)->NGen {
   for i in 0..4 {
     var bval:i64=v%256
@@ -203,6 +224,18 @@ fn ng_mark(var g:NGen,lab:i32)->NGen {
   g.label_pos[lab]=len(g.code)
   ret g
 }
+fn ng_jump1(var g:NGen,opcode:i64,lab:i32)->NGen {
+  g=ng_b1(g,opcode)
+  g.fix_pos=push(g.fix_pos,len(g.code))
+  g.fix_label=push(g.fix_label,lab)
+  ret ng_imm32(g,0)
+}
+fn ng_jump2(var g:NGen,op1:i64,op2:i64,lab:i32)->NGen {
+  g=ng_b2(g,op1,op2)
+  g.fix_pos=push(g.fix_pos,len(g.code))
+  g.fix_label=push(g.fix_label,lab)
+  ret ng_imm32(g,0)
+}
 fn ng_jump(var g:NGen,opcode:array,lab:i32)->NGen {
   g=ng_bytes(g,opcode)
   g.fix_pos=push(g.fix_pos,len(g.code))
@@ -210,19 +243,19 @@ fn ng_jump(var g:NGen,opcode:array,lab:i32)->NGen {
   ret ng_imm32(g,0)
 }
 fn ng_load(var g:NGen,slot:i32)->NGen {
-  g=ng_bytes(g,[72,139,133])
+  g=ng_b3(g,72,139,133)
   ret ng_imm32(g,4294967296-(slot+1)*8)
 }
 fn ng_store(var g:NGen,slot:i32)->NGen {
-  g=ng_bytes(g,[72,137,133])
+  g=ng_b3(g,72,137,133)
   ret ng_imm32(g,4294967296-(slot+1)*8)
 }
 fn ng_mov_imm(var g:NGen,v:i64)->NGen {
   if v>=0-2147483648 && v<=2147483647 {
-    g=ng_bytes(g,[72,199,192])
+    g=ng_b3(g,72,199,192)
     ret ng_imm32(g,v)
   }
-  g=ng_bytes(g,[72,184])
+  g=ng_b2(g,72,184)
   var rest:i64=v
   for i in 0..8 {
     var bval:i64=rest%256
@@ -280,7 +313,7 @@ fn ng_primary(var g:NGen)->NGen {
     g=ng_adv(g); g=ng_expr(g); ret ng_accept(g,")")
   }
   if text=="-" {
-    g=ng_adv(g); g=ng_primary(g); ret ng_bytes(g,[72,247,216])
+    g=ng_adv(g); g=ng_primary(g); ret ng_b3(g,72,247,216)
   }
   if text=="!" {
     g=ng_adv(g); g=ng_primary(g)
@@ -299,13 +332,13 @@ fn ng_primary(var g:NGen)->NGen {
     }
     g=ng_accept(g,"]")
     g=ng_mov_imm(g,(count+2)*8)
-    g=ng_jump(g,[232],0-4)
-    g=ng_bytes(g,[72,199,0]); g=ng_imm32(g,count)
-    g=ng_bytes(g,[72,199,64,8]); g=ng_imm32(g,count)
+    g=ng_jump1(g,232,0-4)
+    g=ng_b3(g,72,199,0); g=ng_imm32(g,count)
+    g=ng_b4(g,72,199,64,8); g=ng_imm32(g,count)
     var idx:i32=count-1
     whl idx>=0 {
       g=ng_byte(g,89)
-      g=ng_bytes(g,[72,137,136]); g=ng_imm32(g,(idx+2)*8)
+      g=ng_b3(g,72,137,136); g=ng_imm32(g,(idx+2)*8)
       idx=idx-1
     }
     ret g
@@ -331,7 +364,7 @@ fn ng_primary(var g:NGen)->NGen {
       i=i+1
     }
     g.data=push(g.data,0)
-    g=ng_bytes(g,[72,141,5])
+    g=ng_b3(g,72,141,5)
     g.data_fix_pos=push(g.data_fix_pos,len(g.code))
     g.data_fix_off=push(g.data_fix_off,off)
     ret ng_imm32(g,0)
@@ -353,23 +386,23 @@ fn ng_primary(var g:NGen)->NGen {
     if argc==3 { g=ng_byte(g,90); g=ng_byte(g,89) }
     if argc==2 { g=ng_byte(g,89) }
     g=ng_byte(g,88)
-    if text=="fs" && member=="make_executable" { g.expr_str=false; ret ng_jump(g,[232],0-37) }
-    if text=="fs" && member=="write" { g.expr_str=false; ret ng_jump(g,[232],0-7) }
-    if text=="fs" && member=="read" { g.expr_str=true; ret ng_jump(g,[232],0-6) }
-    if text=="fs" && member=="exists" { g.expr_str=false; ret ng_jump(g,[232],0-8) }
-    if text=="fs" && member=="write_bytes" { g.expr_str=false; ret ng_jump(g,[232],0-9) }
-    if text=="fs" && member=="read_bytes" { g.expr_str=false; ret ng_jump(g,[232],0-10) }
-    if text=="str" && member=="slice" { g.expr_str=true; ret ng_jump(g,[232],0-12) }
-    if text=="str" && member=="find" { g.expr_str=false; ret ng_jump(g,[232],0-11) }
-    if text=="str" && member=="contains" { g.expr_str=false; ret ng_jump(g,[232],0-13) }
-    if text=="net" && member=="listen" { g.expr_str=false; ret ng_jump(g,[232],0-44) }
-    if text=="net" && member=="accept" { g.expr_str=false; ret ng_jump(g,[232],0-45) }
-    if text=="net" && member=="read" { g.expr_str=true; ret ng_jump(g,[232],0-46) }
-    if text=="net" && member=="write" { g.expr_str=false; ret ng_jump(g,[232],0-47) }
-    if text=="net" && member=="close" { g.expr_str=false; ret ng_jump(g,[232],0-48) }
-    if text=="str" && member=="ends" { g.expr_str=false; ret ng_jump(g,[232],0-39) }
+    if text=="fs" && member=="make_executable" { g.expr_str=false; ret ng_jump1(g,232,0-37) }
+    if text=="fs" && member=="write" { g.expr_str=false; ret ng_jump1(g,232,0-7) }
+    if text=="fs" && member=="read" { g.expr_str=true; ret ng_jump1(g,232,0-6) }
+    if text=="fs" && member=="exists" { g.expr_str=false; ret ng_jump1(g,232,0-8) }
+    if text=="fs" && member=="write_bytes" { g.expr_str=false; ret ng_jump1(g,232,0-9) }
+    if text=="fs" && member=="read_bytes" { g.expr_str=false; ret ng_jump1(g,232,0-10) }
+    if text=="str" && member=="slice" { g.expr_str=true; ret ng_jump1(g,232,0-12) }
+    if text=="str" && member=="find" { g.expr_str=false; ret ng_jump1(g,232,0-11) }
+    if text=="str" && member=="contains" { g.expr_str=false; ret ng_jump1(g,232,0-13) }
+    if text=="net" && member=="listen" { g.expr_str=false; ret ng_jump1(g,232,0-44) }
+    if text=="net" && member=="accept" { g.expr_str=false; ret ng_jump1(g,232,0-45) }
+    if text=="net" && member=="read" { g.expr_str=true; ret ng_jump1(g,232,0-46) }
+    if text=="net" && member=="write" { g.expr_str=false; ret ng_jump1(g,232,0-47) }
+    if text=="net" && member=="close" { g.expr_str=false; ret ng_jump1(g,232,0-48) }
+    if text=="str" && member=="ends" { g.expr_str=false; ret ng_jump1(g,232,0-39) }
     if text=="str" && member=="starts" { g.expr_str=false;
-      g=ng_jump(g,[232],0-11)
+      g=ng_jump1(g,232,0-11)
       ret ng_bytes(g,[72,131,248,0,15,148,192,72,15,182,192])
     }
     g.err_id=1
@@ -390,11 +423,11 @@ fn ng_primary(var g:NGen)->NGen {
     }
     g=ng_accept(g,"}")
     g=ng_mov_imm(g,ng_group_count(g.struct_fields,sidx)*8)
-    g=ng_jump(g,[232],0-4)
+    g=ng_jump1(g,232,0-4)
     var k:i32=len(field_idx)-1
     whl k>=0 {
       g=ng_byte(g,89)
-      g=ng_bytes(g,[72,137,136]); g=ng_imm32(g,field_idx[k]*8)
+      g=ng_b3(g,72,137,136); g=ng_imm32(g,field_idx[k]*8)
       k=k-1
     }
     ret g
@@ -409,10 +442,10 @@ fn ng_primary(var g:NGen)->NGen {
       g=ng_mov_imm(g,0); g=ng_byte(g,80)
     }
     g=ng_mov_imm(g,16)
-    g=ng_jump(g,[232],0-4)
-    g=ng_bytes(g,[72,199,0]); g=ng_imm32(g,tag)
+    g=ng_jump1(g,232,0-4)
+    g=ng_b3(g,72,199,0); g=ng_imm32(g,tag)
     g=ng_byte(g,89)
-    g=ng_bytes(g,[72,137,72,8])
+    g=ng_b4(g,72,137,72,8)
     ret g
   }
   if ng_is(g,"(") {
@@ -446,43 +479,43 @@ fn ng_primary(var g:NGen)->NGen {
     if text=="len" {
       g.expr_str=false
       g=ng_byte(g,88)
-      if arg_is_arr { ret ng_bytes(g,[72,139,0]) }
-      ret ng_jump(g,[232],0-3)
+      if arg_is_arr { ret ng_b3(g,72,139,0) }
+      ret ng_jump1(g,232,0-3)
     }
     if text=="push" {
       g.expr_str=false
       g.expr_float=last_arg_float
       g=ng_byte(g,89)
       g=ng_byte(g,88)
-      ret ng_jump(g,[232],0-5)
+      ret ng_jump1(g,232,0-5)
     }
     if text=="some" || text=="ok" {
-      g.expr_str=false; g=ng_mov_imm(g,16); g=ng_jump(g,[232],0-4)
+      g.expr_str=false; g=ng_mov_imm(g,16); g=ng_jump1(g,232,0-4)
       g=ng_bytes(g,[72,199,0,1,0,0,0,89,72,137,72,8]); ret g
     }
     if text=="err" {
-      g.expr_str=false; g=ng_mov_imm(g,16); g=ng_jump(g,[232],0-4)
+      g.expr_str=false; g=ng_mov_imm(g,16); g=ng_jump1(g,232,0-4)
       g=ng_bytes(g,[72,199,0,0,0,0,0,89,72,137,72,8]); ret g
     }
-    if text=="is_some" || text=="is_ok" { g.expr_str=false; g=ng_byte(g,88); ret ng_bytes(g,[72,139,0]) }
-    if text=="is_none" || text=="is_err" { g.expr_str=false; g=ng_byte(g,88); ret ng_bytes(g,[72,139,0,72,131,240,1]) }
-    if text=="unwrap" { g.expr_str=false; g=ng_byte(g,88); g=ng_bytes(g,[72,131,56,1]); g=ng_jump(g,[15,133],0-38); ret ng_bytes(g,[72,139,64,8]) }
-    if text=="unwrap_err" { g.expr_str=false; g=ng_byte(g,88); g=ng_bytes(g,[72,131,56,0]); g=ng_jump(g,[15,133],0-38); ret ng_bytes(g,[72,139,64,8]) }
-    if text=="exec_from" { g.expr_str=false; g=ng_bytes(g,[89,88]); ret ng_jump(g,[232],0-36) }
-    if text=="sys_run" { g.expr_str=false; g=ng_bytes(g,[90,94,95]); ret ng_jump(g,[232],0-43) }
-    if text=="argc" { g.expr_str=false; ret ng_jump(g,[232],0-16) }
-    if text=="arena_reset" { g.expr_str=false; ret ng_jump(g,[232],0-42) }
-    if text=="argv" { g.expr_str=true; g=ng_jump(g,[232],0-17); ret ng_bytes(g,[72,131,196,8]) }
-    if text=="env" { g.expr_str=true; g=ng_jump(g,[232],0-18); ret ng_bytes(g,[72,131,196,8]) }
-    if text=="input" { g.expr_str=true; g=ng_bytes(g,[72,141,5]); g.data_fix_pos=push(g.data_fix_pos,len(g.code)); g.data_fix_off=push(g.data_fix_off,len(g.data)); g=ng_imm32(g,0); let stdin_path:str="/dev/stdin"; for chi in 0..len(stdin_path) { g.data=push(g.data,stdin_path[chi]) }; g.data=push(g.data,0); if g.target_val==1 { ret ng_jump(g,[232],0-35) } ret ng_jump(g,[232],0-40) }
+    if text=="is_some" || text=="is_ok" { g.expr_str=false; g=ng_byte(g,88); ret ng_b3(g,72,139,0) }
+    if text=="is_none" || text=="is_err" { g.expr_str=false; g=ng_byte(g,88); ret ng_b7(g,72,139,0,72,131,240,1) }
+    if text=="unwrap" { g.expr_str=false; g=ng_byte(g,88); g=ng_b4(g,72,131,56,1); g=ng_jump2(g,15,133,0-38); ret ng_b4(g,72,139,64,8) }
+    if text=="unwrap_err" { g.expr_str=false; g=ng_byte(g,88); g=ng_b4(g,72,131,56,0); g=ng_jump2(g,15,133,0-38); ret ng_b4(g,72,139,64,8) }
+    if text=="exec_from" { g.expr_str=false; g=ng_b2(g,89,88); ret ng_jump1(g,232,0-36) }
+    if text=="sys_run" { g.expr_str=false; g=ng_b3(g,90,94,95); ret ng_jump1(g,232,0-43) }
+    if text=="argc" { g.expr_str=false; ret ng_jump1(g,232,0-16) }
+    if text=="arena_reset" { g.expr_str=false; ret ng_jump1(g,232,0-42) }
+    if text=="argv" { g.expr_str=true; g=ng_jump1(g,232,0-17); ret ng_b4(g,72,131,196,8) }
+    if text=="env" { g.expr_str=true; g=ng_jump1(g,232,0-18); ret ng_b4(g,72,131,196,8) }
+    if text=="input" { g.expr_str=true; g=ng_b3(g,72,141,5); g.data_fix_pos=push(g.data_fix_pos,len(g.code)); g.data_fix_off=push(g.data_fix_off,len(g.data)); g=ng_imm32(g,0); let stdin_path:str="/dev/stdin"; for chi in 0..len(stdin_path) { g.data=push(g.data,stdin_path[chi]) }; g.data=push(g.data,0); if g.target_val==1 { ret ng_jump1(g,232,0-35) } ret ng_jump1(g,232,0-40) }
     let flabel:i32=ng_fn_label(g,text)
     if flabel<0 {
       out("TK native codegen error: unknown function",text)
       g.err_id=g.err_id+1
       ret ng_mov_imm(g,0)
     }
-    g=ng_jump(g,[232],flabel)
-    if argc>0 { g=ng_bytes(g,[72,131,196]); g=ng_byte(g,argc*8) }
+    g=ng_jump1(g,232,flabel)
+    if argc>0 { g=ng_b3(g,72,131,196); g=ng_byte(g,argc*8) }
     g.expr_str=scan_blob_has(g.fn_str_names,text,0,len(text)) || (first_arg_str && str.contains(g.fn_str_names,"|"+text+"<T>|"))
     g.expr_float=scan_blob_has(g.fn_float_names,text,0,len(text))
     ret g
@@ -496,7 +529,7 @@ fn ng_primary(var g:NGen)->NGen {
     ret g
   }
   if text=="none" {
-    g=ng_mov_imm(g,16); g=ng_jump(g,[232],0-4)
+    g=ng_mov_imm(g,16); g=ng_jump1(g,232,0-4)
     ret ng_bytes(g,[72,199,0,0,0,0,0,72,199,64,8,0,0,0,0])
   }
   let slot:i32=ng_slot(g,text)
@@ -510,12 +543,12 @@ fn ng_primary(var g:NGen)->NGen {
 fn ng_binary_tail(var g:NGen,op:str)->NGen {
   if g.expr_float {
     g=ng_bytes(g,[72,137,193,88,102,72,15,110,192,102,72,15,110,201])
-    if op=="+" { g=ng_bytes(g,[242,15,88,193]) }
-    if op=="-" { g=ng_bytes(g,[242,15,92,193]) }
-    if op=="*" { g=ng_bytes(g,[242,15,89,193]) }
-    if op=="/" { g=ng_bytes(g,[242,15,94,193]) }
-    if op=="+" || op=="-" || op=="*" || op=="/" { ret ng_bytes(g,[102,72,15,126,192]) }
-    g=ng_bytes(g,[102,15,47,193,15])
+    if op=="+" { g=ng_b4(g,242,15,88,193) }
+    if op=="-" { g=ng_b4(g,242,15,92,193) }
+    if op=="*" { g=ng_b4(g,242,15,89,193) }
+    if op=="/" { g=ng_b4(g,242,15,94,193) }
+    if op=="+" || op=="-" || op=="*" || op=="/" { ret ng_b5(g,102,72,15,126,192) }
+    g=ng_b5(g,102,15,47,193,15)
     if op=="==" { g=ng_byte(g,148) }
     if op=="!=" { g=ng_byte(g,149) }
     if op=="<" { g=ng_byte(g,146) }
@@ -524,28 +557,28 @@ fn ng_binary_tail(var g:NGen,op:str)->NGen {
     if op==">=" { g=ng_byte(g,147) }
     g=ng_byte(g,192)
     g.expr_float=false
-    ret ng_bytes(g,[72,15,182,192])
+    ret ng_b4(g,72,15,182,192)
   }
-  g=ng_bytes(g,[72,137,193,88])
-  if op=="*" { g=ng_bytes(g,[72,15,175,193]); ret ng_jump(g,[15,128],0-34) }
+  g=ng_b4(g,72,137,193,88)
+  if op=="*" { g=ng_b4(g,72,15,175,193); ret ng_jump2(g,15,128,0-34) }
   if op=="/" || op=="%" {
-    g=ng_bytes(g,[72,131,249,0]); g=ng_jump(g,[15,132],0-31)
+    g=ng_b4(g,72,131,249,0); g=ng_jump2(g,15,132,0-31)
     g=ng_new_label(g); let div_ok:i32=g.label_id
-    g=ng_bytes(g,[72,131,249,255]); g=ng_jump(g,[15,133],div_ok)
-    g=ng_bytes(g,[72,61,0,0,0,128]); g=ng_jump(g,[15,132],0-31)
+    g=ng_b4(g,72,131,249,255); g=ng_jump2(g,15,133,div_ok)
+    g=ng_b6(g,72,61,0,0,0,128); g=ng_jump2(g,15,132,0-31)
     g=ng_mark(g,div_ok)
-    g=ng_bytes(g,[72,153,72,247,249])
-    if op=="%" { ret ng_bytes(g,[72,137,208]) }
+    g=ng_b5(g,72,153,72,247,249)
+    if op=="%" { ret ng_b3(g,72,137,208) }
     ret g
   }
-  if op=="+" { g=ng_bytes(g,[72,1,200]); ret ng_jump(g,[15,128],0-34) }
-  if op=="-" { g=ng_bytes(g,[72,41,200]); ret ng_jump(g,[15,128],0-34) }
-  if op=="&&" { g=ng_bytes(g,[72,33,200]) }
-  if op=="||" { g=ng_bytes(g,[72,9,200]) }
+  if op=="+" { g=ng_b3(g,72,1,200); ret ng_jump2(g,15,128,0-34) }
+  if op=="-" { g=ng_b3(g,72,41,200); ret ng_jump2(g,15,128,0-34) }
+  if op=="&&" { g=ng_b3(g,72,33,200) }
+  if op=="||" { g=ng_b3(g,72,9,200) }
   if op=="&&" || op=="||" {
     ret ng_bytes(g,[72,131,248,0,15,149,192,72,15,182,192])
   }
-  g=ng_bytes(g,[72,57,200,15])
+  g=ng_b4(g,72,57,200,15)
   if op=="==" { g=ng_byte(g,148) }
   if op=="!=" { g=ng_byte(g,149) }
   if op=="<" { g=ng_byte(g,156) }
@@ -553,7 +586,7 @@ fn ng_binary_tail(var g:NGen,op:str)->NGen {
   if op=="<=" { g=ng_byte(g,158) }
   if op==">=" { g=ng_byte(g,157) }
   g=ng_byte(g,192)
-  ret ng_bytes(g,[72,15,182,192])
+  ret ng_b4(g,72,15,182,192)
 }
 fn ng_postfix(var g:NGen)->NGen {
   var is_arr:bol=false
@@ -568,7 +601,7 @@ fn ng_postfix(var g:NGen)->NGen {
     let fname:str=ng_text(g); g=ng_adv(g)
     let vtype:str=ng_var_type(g,base_name)
     let fidx:i32=ng_group_item(g.struct_fields,ng_group_index(g.struct_names,vtype),fname)
-    g=ng_bytes(g,[72,139,128]); g=ng_imm32(g,fidx*8)
+    g=ng_b3(g,72,139,128); g=ng_imm32(g,fidx*8)
     let ftype:str=ng_field_type(g,base_name,fname)
     if ftype=="array" || ftype=="array_f64" { is_arr=true } els { is_arr=false }
     float_elem=ftype=="array_f64"
@@ -577,7 +610,7 @@ fn ng_postfix(var g:NGen)->NGen {
   }
   whl ng_is(g,"[") {
     g=ng_adv(g); g=ng_byte(g,80); g=ng_expr(g); g=ng_accept(g,"]")
-    if is_arr { g=ng_bytes(g,[72,137,193,88,72,59,8]); g=ng_jump(g,[15,131],0-30); g=ng_bytes(g,[72,139,68,200,16]) } els { g=ng_bytes(g,[72,137,193,88]); g=ng_jump(g,[232],0-33) }
+    if is_arr { g=ng_b7(g,72,137,193,88,72,59,8); g=ng_jump2(g,15,131,0-30); g=ng_b5(g,72,139,68,200,16) } els { g=ng_b4(g,72,137,193,88); g=ng_jump1(g,232,0-33) }
     is_arr=false
     g.expr_str=false
     g.expr_float=float_elem
@@ -601,11 +634,39 @@ fn ng_pow2_shift(v:i64)->i32 {
   if v<2 { ret 0-1 }
   ret shift
 }
+// Constant right-hand side for immediate-form ops (x+1, x*48271, x<10):
+// returns the literal value, or -1 when the generic path must be used.
+// mode 2 (comparison) also rejects a following + or -, which would bind
+// into the right-hand side. A following * / % [ . ( always binds tighter.
+fn ng_peek_const(var g:NGen,mode:i32)->i64 {
+  if g.pos>=len(g.tokens) { ret 0-1 }
+  if scan_kind(g.tokens[g.pos])!=2 { ret 0-1 }
+  let text:str=ng_text(g)
+  if len(text)==0 { ret 0-1 }
+  for i in 0..len(text) {
+    if text[i]<48 || text[i]>57 { ret 0-1 }
+  }
+  let v:i64=ng_parse_int(text)
+  if v>2147483647 { ret 0-1 }
+  if ng_is_at(g,1,"*") || ng_is_at(g,1,"/") || ng_is_at(g,1,"%") { ret 0-1 }
+  if ng_is_at(g,1,"[") || ng_is_at(g,1,".") || ng_is_at(g,1,"(") { ret 0-1 }
+  if mode==2 && (ng_is_at(g,1,"+") || ng_is_at(g,1,"-")) { ret 0-1 }
+  ret v
+}
 fn ng_mul(var g:NGen)->NGen {
   g=ng_postfix(g)
   whl ng_is(g,"*") || ng_is(g,"/") || ng_is(g,"%") {
     let left_float:bol=g.expr_float
     let op:str=ng_text(g); g=ng_adv(g)
+    var const_val:i64=0-1
+    if op=="*" && !left_float { const_val=ng_peek_const(g,0) }
+    if const_val>=0 {
+      // imul rax,rax,imm32; overflow trap kept
+      g=ng_adv(g)
+      g=ng_b3(g,72,105,192); g=ng_imm32(g,const_val)
+      g=ng_jump2(g,15,128,0-34)
+      g.expr_str=false
+    } els {
     // strength reduction: x / 2^k and x % 2^k become shifts, with
     // sign correction so truncating division semantics stay exact
     var shift:i32=0-1
@@ -618,11 +679,11 @@ fn ng_mul(var g:NGen)->NGen {
       if op=="%" {
         g=ng_new_label(g); let mod_pos:i32=g.label_id
         g=ng_new_label(g); let mod_done:i32=g.label_id
-        g=ng_bytes(g,[72,133,192]); g=ng_jump(g,[15,137],mod_pos)
-        g=ng_bytes(g,[72,247,216,72,37]); g=ng_imm32(g,ng_pow2_mask(shift))
-        g=ng_bytes(g,[72,247,216]); g=ng_jump(g,[233],mod_done)
+        g=ng_b3(g,72,133,192); g=ng_jump2(g,15,137,mod_pos)
+        g=ng_b5(g,72,247,216,72,37); g=ng_imm32(g,ng_pow2_mask(shift))
+        g=ng_b3(g,72,247,216); g=ng_jump1(g,233,mod_done)
         g=ng_mark(g,mod_pos)
-        g=ng_bytes(g,[72,37]); g=ng_imm32(g,ng_pow2_mask(shift))
+        g=ng_b2(g,72,37); g=ng_imm32(g,ng_pow2_mask(shift))
         g=ng_mark(g,mod_done)
       } els {
         g=ng_bytes(g,[72,137,193,72,193,249,63,72,129,225]); g=ng_imm32(g,ng_pow2_mask(shift))
@@ -633,6 +694,7 @@ fn ng_mul(var g:NGen)->NGen {
       g=ng_byte(g,80)
       g=ng_postfix(g); if left_float { g.expr_float=true }; g=ng_binary_tail(g,op)
     }
+    }
   }
   ret g
 }
@@ -641,15 +703,27 @@ fn ng_add(var g:NGen)->NGen {
   whl ng_is(g,"+") || ng_is(g,"-") {
     let left_str:bol=g.expr_str
     let left_float:bol=g.expr_float
-    let op:str=ng_text(g); g=ng_adv(g); g=ng_byte(g,80)
+    let op:str=ng_text(g); g=ng_adv(g)
+    var const_val:i64=0-1
+    if !left_str && !left_float { const_val=ng_peek_const(g,1) }
+    if const_val>=0 {
+      // add/sub rax,imm32; overflow trap kept
+      g=ng_adv(g)
+      if op=="+" { g=ng_b2(g,72,5) } els { g=ng_b2(g,72,45) }
+      g=ng_imm32(g,const_val)
+      g=ng_jump2(g,15,128,0-34)
+      g.expr_str=false
+    } els {
+    g=ng_byte(g,80)
     g=ng_mul(g); if left_float { g.expr_float=true }
     if op=="+" && left_str {
-      g=ng_bytes(g,[72,137,193,88])
-      g=ng_jump(g,[232],0-14)
+      g=ng_b4(g,72,137,193,88)
+      g=ng_jump1(g,232,0-14)
       g.expr_str=true
     } els {
       g=ng_binary_tail(g,op)
       g.expr_str=false
+    }
     }
   }
   ret g
@@ -659,16 +733,34 @@ fn ng_cmp(var g:NGen)->NGen {
   whl ng_is(g,"==") || ng_is(g,"!=") || ng_is(g,"<") || ng_is(g,">") || ng_is(g,"<=") || ng_is(g,">=") {
     let left_str:bol=g.expr_str
     let left_float:bol=g.expr_float
-    let op:str=ng_text(g); g=ng_adv(g); g=ng_byte(g,80)
+    let op:str=ng_text(g); g=ng_adv(g)
+    var const_val:i64=0-1
+    if !left_str && !left_float { const_val=ng_peek_const(g,2) }
+    if const_val>=0 {
+      // cmp rax,imm32; setcc al; movzx eax,al
+      g=ng_adv(g)
+      g=ng_b2(g,72,61); g=ng_imm32(g,const_val)
+      var setcc:i64=148
+      if op=="!=" { setcc=149 }
+      if op=="<" { setcc=156 }
+      if op==">" { setcc=159 }
+      if op=="<=" { setcc=158 }
+      if op==">=" { setcc=157 }
+      g=ng_b3(g,15,setcc,192)
+      g=ng_b4(g,72,15,182,192)
+      g.expr_str=false
+    } els {
+    g=ng_byte(g,80)
     g=ng_add(g); if left_float { g.expr_float=true }
     if left_str && (op=="==" || op=="!=") {
-      g=ng_bytes(g,[72,137,193,88])
-      g=ng_jump(g,[232],0-15)
-      if op=="!=" { g=ng_bytes(g,[72,131,240,1]) }
+      g=ng_b4(g,72,137,193,88)
+      g=ng_jump1(g,232,0-15)
+      if op=="!=" { g=ng_b4(g,72,131,240,1) }
       g.expr_str=false
     } els {
       g=ng_binary_tail(g,op)
       g.expr_str=false
+    }
     }
   }
   ret g
@@ -679,8 +771,8 @@ fn ng_expr(var g:NGen)->NGen {
     let op:str=ng_text(g); g=ng_adv(g)
     g=ng_bytes(g,[72,131,248,0,15,149,192,72,15,182,192])
     g=ng_new_label(g); let sc_end:i32=g.label_id
-    if op=="&&" { g=ng_bytes(g,[72,131,248,0]); g=ng_jump(g,[15,132],sc_end) }
-    if op=="||" { g=ng_bytes(g,[72,131,248,0]); g=ng_jump(g,[15,133],sc_end) }
+    if op=="&&" { g=ng_b4(g,72,131,248,0); g=ng_jump2(g,15,132,sc_end) }
+    if op=="||" { g=ng_b4(g,72,131,248,0); g=ng_jump2(g,15,133,sc_end) }
     g=ng_expr(g)
     g=ng_bytes(g,[72,131,248,0,15,149,192,72,15,182,192])
     g=ng_mark(g,sc_end)
@@ -696,34 +788,34 @@ fn ng_block(var g:NGen)->NGen {
   ret ng_accept(g,"}")
 }
 fn ng_iat_call(var g:NGen,slot:i32)->NGen {
-  g=ng_bytes(g,[255,21])
+  g=ng_b2(g,255,21)
   g.fix_pos=push(g.fix_pos,len(g.code))
   g.fix_label=push(g.fix_label,0-20-slot)
   ret ng_imm32(g,0)
 }
 fn ng_ws_call(var g:NGen,slot:i32)->NGen {
   // Winsock (ws2_32.dll) IAT call; slots 0..7, labels -49..-56.
-  g=ng_bytes(g,[255,21])
+  g=ng_b2(g,255,21)
   g.fix_pos=push(g.fix_pos,len(g.code))
   g.fix_label=push(g.fix_label,0-49-slot)
   ret ng_imm32(g,0)
 }
 fn ng_emit_trap(var g:NGen,msg:str)->NGen {
-  g=ng_bytes(g,[72,141,5]); g.data_fix_pos=push(g.data_fix_pos,len(g.code)); g.data_fix_off=push(g.data_fix_off,len(g.data)); g=ng_imm32(g,0)
+  g=ng_b3(g,72,141,5); g.data_fix_pos=push(g.data_fix_pos,len(g.code)); g.data_fix_off=push(g.data_fix_off,len(g.data)); g=ng_imm32(g,0)
   for bi in 0..len(msg) { g.data=push(g.data,msg[bi]) }
   g.data=push(g.data,0)
-  if g.target_val==1 { g=ng_jump(g,[232],0-19) } els { g=ng_jump(g,[232],0-2) }
+  if g.target_val==1 { g=ng_jump1(g,232,0-19) } els { g=ng_jump1(g,232,0-2) }
   g=ng_mov_imm(g,1)
   ret ng_exit(g)
 }
 fn ng_exit(var g:NGen)->NGen {
   if g.target_val==1 {
-    g=ng_bytes(g,[137,193,72,131,236,32])
+    g=ng_b6(g,137,193,72,131,236,32)
     ret ng_iat_call(g,2)
   }
-  g=ng_bytes(g,[72,137,199])
+  g=ng_b3(g,72,137,199)
   if g.target_val==2 { g=ng_mov_imm(g,536870913) } els { g=ng_mov_imm(g,60) }
-  ret ng_bytes(g,[15,5])
+  ret ng_b2(g,15,5)
 }
 fn ng_stmt(var g:NGen)->NGen {
   let text:str=ng_text(g)
@@ -793,15 +885,15 @@ fn ng_stmt(var g:NGen)->NGen {
     g=ng_adv(g)
     if ng_is(g,"}") || ng_is(g,";") { g=ng_mov_imm(g,0) } els { g=ng_expr(g) }
     if g.cur_fn=="main" { ret ng_exit(g) }
-    ret ng_bytes(g,[201,195])
+    ret ng_b2(g,201,195)
   }
   if text=="brk" || text=="break" {
     g=ng_adv(g)
-    ret ng_jump(g,[233],g.break_labels[len(g.break_labels)-1])
+    ret ng_jump1(g,233,g.break_labels[len(g.break_labels)-1])
   }
   if text=="cnt" || text=="continue" {
     g=ng_adv(g)
-    ret ng_jump(g,[233],g.cont_labels[len(g.cont_labels)-1])
+    ret ng_jump1(g,233,g.cont_labels[len(g.cont_labels)-1])
   }
   if text=="mtc" || text=="match" {
     g=ng_adv(g)
@@ -824,15 +916,15 @@ fn ng_stmt(var g:NGen)->NGen {
           eidx=eidx+1
         }
         g=ng_bytes(g,[72,139,4,36,72,139,0,72,131,248]); g=ng_byte(g,tag)
-        g=ng_jump(g,[15,133],mnext)
+        g=ng_jump2(g,15,133,mnext)
       }
       if len(bind)>0 {
         g=ng_declare(g,bind)
-        g=ng_bytes(g,[72,139,4,36,72,139,64,8])
+        g=ng_b8(g,72,139,4,36,72,139,64,8)
         g=ng_store(g,ng_slot(g,bind))
       }
       g=ng_block(g)
-      g=ng_jump(g,[233],mend)
+      g=ng_jump1(g,233,mend)
       g=ng_mark(g,mnext)
     }
     g=ng_accept(g,"}")
@@ -853,7 +945,7 @@ fn ng_stmt(var g:NGen)->NGen {
         if after!="[" && after!="(" && !cmp_after { is_str=true }
       }
       g=ng_expr(g)
-      if is_str || g.expr_str { g=ng_jump(g,[232],0-2) } els if g.expr_float { g=ng_jump(g,[232],0-41) } els { g=ng_jump(g,[232],0) }
+      if is_str || g.expr_str { g=ng_jump1(g,232,0-2) } els if g.expr_float { g=ng_jump1(g,232,0-41) } els { g=ng_jump1(g,232,0) }
       if ng_is(g,",") { g=ng_adv(g) } els { more=false }
     }
     g=ng_accept(g,")")
@@ -863,10 +955,10 @@ fn ng_stmt(var g:NGen)->NGen {
     g=ng_adv(g); g=ng_expr(g)
     g=ng_new_label(g); let else_label:i32=g.label_id
     g=ng_new_label(g); let end_label:i32=g.label_id
-    g=ng_bytes(g,[72,131,248,0])
-    g=ng_jump(g,[15,132],else_label)
+    g=ng_b4(g,72,131,248,0)
+    g=ng_jump2(g,15,132,else_label)
     g=ng_block(g)
-    g=ng_jump(g,[233],end_label)
+    g=ng_jump1(g,233,end_label)
     g=ng_mark(g,else_label)
     if ng_is(g,"els") || ng_is(g,"else") {
       g=ng_adv(g)
@@ -889,13 +981,13 @@ fn ng_stmt(var g:NGen)->NGen {
     g.pos=cond_pos
     g=ng_mark(g,start_label)
     g=ng_expr(g)
-    g=ng_bytes(g,[72,131,248,0])
-    g=ng_jump(g,[15,132],end_label)
+    g=ng_b4(g,72,131,248,0)
+    g=ng_jump2(g,15,132,end_label)
     g.pos=body_pos
     g.break_labels=push(g.break_labels,end_label)
     g.cont_labels=push(g.cont_labels,start_label)
     g=ng_block(g)
-    g=ng_jump(g,[233],start_label)
+    g=ng_jump1(g,233,start_label)
     ret ng_mark(g,end_label)
   }
   if text=="for" {
@@ -916,21 +1008,21 @@ fn ng_stmt(var g:NGen)->NGen {
       g=ng_new_label(g); let aend:i32=g.label_id
       g=ng_mark(g,astart)
       g=ng_load(g,idx_slot)
-      g=ng_bytes(g,[72,137,193])
+      g=ng_b3(g,72,137,193)
       g=ng_load(g,ng_slot(g,arr_name))
-      g=ng_bytes(g,[72,139,0,72,57,193])
-      g=ng_jump(g,[15,141],aend)
+      g=ng_b6(g,72,139,0,72,57,193)
+      g=ng_jump2(g,15,141,aend)
       g=ng_load(g,ng_slot(g,arr_name))
-      g=ng_bytes(g,[72,137,193])
+      g=ng_b3(g,72,137,193)
       g=ng_load(g,idx_slot)
-      g=ng_bytes(g,[72,139,68,193,16])
+      g=ng_b5(g,72,139,68,193,16)
       g=ng_store(g,slot)
       g.break_labels=push(g.break_labels,aend)
       g.cont_labels=push(g.cont_labels,acont)
       g=ng_block(g)
       g=ng_mark(g,acont)
-      g=ng_load(g,idx_slot); g=ng_bytes(g,[72,131,192,1]); g=ng_store(g,idx_slot)
-      g=ng_jump(g,[233],astart)
+      g=ng_load(g,idx_slot); g=ng_b4(g,72,131,192,1); g=ng_store(g,idx_slot)
+      g=ng_jump1(g,233,astart)
       ret ng_mark(g,aend)
     }
     g=ng_expr(g); g=ng_store(g,slot)
@@ -952,19 +1044,19 @@ fn ng_stmt(var g:NGen)->NGen {
     g=ng_new_label(g); let end_label:i32=g.label_id
     g=ng_mark(g,start_label)
     g=ng_load(g,slot)
-    g=ng_bytes(g,[72,59,133]); g=ng_imm32(g,4294967296-(limit_slot+1)*8)
-    if step_val>0 && inclusive { g=ng_jump(g,[15,143],end_label) }
-    if step_val>0 && !inclusive { g=ng_jump(g,[15,141],end_label) }
-    if step_val<0 && inclusive { g=ng_jump(g,[15,140],end_label) }
-    if step_val<0 && !inclusive { g=ng_jump(g,[15,142],end_label) }
+    g=ng_b3(g,72,59,133); g=ng_imm32(g,4294967296-(limit_slot+1)*8)
+    if step_val>0 && inclusive { g=ng_jump2(g,15,143,end_label) }
+    if step_val>0 && !inclusive { g=ng_jump2(g,15,141,end_label) }
+    if step_val<0 && inclusive { g=ng_jump2(g,15,140,end_label) }
+    if step_val<0 && !inclusive { g=ng_jump2(g,15,142,end_label) }
     g.break_labels=push(g.break_labels,end_label)
     g.cont_labels=push(g.cont_labels,cont_label)
     g=ng_block(g)
     g=ng_mark(g,cont_label)
     g=ng_load(g,slot)
-    g=ng_bytes(g,[72,131,192]); g=ng_byte(g,step_val)
+    g=ng_b3(g,72,131,192); g=ng_byte(g,step_val)
     g=ng_store(g,slot)
-    g=ng_jump(g,[233],start_label)
+    g=ng_jump1(g,233,start_label)
     ret ng_mark(g,end_label)
   }
   let name:str=text
@@ -978,20 +1070,20 @@ fn ng_stmt(var g:NGen)->NGen {
       g=ng_load(g,ng_slot(g,name))
       let vtype2:str=ng_var_type(g,name)
       let fidx2:i32=ng_group_item(g.struct_fields,ng_group_index(g.struct_names,vtype2),fname)
-      g=ng_bytes(g,[72,139,128]); g=ng_imm32(g,fidx2*8); g=ng_byte(g,80)
+      g=ng_b3(g,72,139,128); g=ng_imm32(g,fidx2*8); g=ng_byte(g,80)
       g=ng_expr(g); g=ng_accept(g,"]"); g=ng_byte(g,80)
       g=ng_accept(g,"=")
       g=ng_expr(g)
-      g=ng_bytes(g,[72,137,194,89,88,72,59,8]); g=ng_jump(g,[15,131],0-30); g=ng_bytes(g,[72,137,84,200,16])
+      g=ng_b8(g,72,137,194,89,88,72,59,8); g=ng_jump2(g,15,131,0-30); g=ng_b5(g,72,137,84,200,16)
       ret g
     }
     g=ng_accept(g,"=")
     g=ng_load(g,ng_slot(g,name)); g=ng_byte(g,80)
     g=ng_expr(g)
-    g=ng_bytes(g,[72,137,193,88])
+    g=ng_b4(g,72,137,193,88)
     let vtype:str=ng_var_type(g,name)
     let fidx:i32=ng_group_item(g.struct_fields,ng_group_index(g.struct_names,vtype),fname)
-    g=ng_bytes(g,[72,137,136]); g=ng_imm32(g,fidx*8)
+    g=ng_b3(g,72,137,136); g=ng_imm32(g,fidx*8)
     ret g
   }
   if ng_is(g,"[") {
@@ -1000,7 +1092,7 @@ fn ng_stmt(var g:NGen)->NGen {
     g=ng_expr(g); g=ng_accept(g,"]"); g=ng_byte(g,80)
     g=ng_accept(g,"=")
     g=ng_expr(g)
-    g=ng_bytes(g,[72,137,194,89,88,72,59,8]); g=ng_jump(g,[15,131],0-30); g=ng_bytes(g,[72,137,84,200,16])
+    g=ng_b8(g,72,137,194,89,88,72,59,8); g=ng_jump2(g,15,131,0-30); g=ng_b5(g,72,137,84,200,16)
     ret g
   }
   if ng_is(g,"=") {
@@ -1164,8 +1256,8 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
   }
   if ng_fn_label(g,"main")<0 { out("TK native codegen error: no fn main"); ret [] }
   // entry: save initial stack pointer (argc/argv live there), jump to main
-  if g.target_val==0 { g=ng_bytes(g,[72,137,37]); g.data_fix_pos=push(g.data_fix_pos,len(g.code)); g.data_fix_off=push(g.data_fix_off,0); g=ng_imm32(g,0) }
-  g=ng_jump(g,[233],ng_fn_label(g,"main"))
+  if g.target_val==0 { g=ng_b3(g,72,137,37); g.data_fix_pos=push(g.data_fix_pos,len(g.code)); g.data_fix_off=push(g.data_fix_off,0); g=ng_imm32(g,0) }
+  g=ng_jump1(g,233,ng_fn_label(g,"main"))
   // emit each function
   at=0
   whl at+1<len(g.tokens) && g.err_id==0 {
@@ -1194,7 +1286,7 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
       } els {
       g=ng_mark(g,ng_fn_label(g,fname))
       if g.target_val==1 {
-        g=ng_bytes(g,[85,72,137,229])
+        g=ng_b4(g,85,72,137,229)
         for probe in 0..4 {
           g=ng_bytes(g,[72,129,236,0,16,0,0,72,131,12,36,0])
         }
@@ -1212,7 +1304,7 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
           if ng_is(g,":") { g=ng_adv(g); if ng_is(g,"str") { g.str_names=g.str_names+pname+"|" } if ng_is(g,"array") || ng_is(g,"array_f64") { g.arr_names=g.arr_names+pname+"|" } g.var_types=g.var_types+pname+":"+ng_text(g)+"|"; g=ng_adv(g) }
           g=ng_declare(g,pname)
           // copy stack argument (rbp+16+param*8, pushed in order) to slot
-          g=ng_bytes(g,[72,139,69]); g=ng_byte(g,16+(ng_fn_argc(g,fname)-1-param)*8)
+          g=ng_b3(g,72,139,69); g=ng_byte(g,16+(ng_fn_argc(g,fname)-1-param)*8)
           g=ng_store(g,ng_slot(g,pname))
           param=param+1
           if ng_is(g,",") { g=ng_adv(g) } els { more=false }
@@ -1226,7 +1318,7 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
       } els {
         g=ng_block(g)
         g=ng_mov_imm(g,0)
-        if fname=="main" { g=ng_exit(g) } els { g=ng_bytes(g,[201,195]) }
+        if fname=="main" { g=ng_exit(g) } els { g=ng_b2(g,201,195) }
         at=g.pos
       }
       }
@@ -1266,22 +1358,22 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
   let fs_read_pos:i32=len(g.code)
   // fs.read buffer 4 MiB (was 64 KiB: truncated compiler/native_codegen.tk)
   g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 64, 72, 137, 199, 72, 49, 246, 72, 49, 210, 72, 199, 192, 2, 0, 0, 0, 15, 5, 72, 131, 248, 0, 124, 95, 72, 137, 69, 248, 72, 199, 192, 0, 0, 64, 0])
-  g=ng_jump(g,[232],0-4)
+  g=ng_jump1(g,232,0-4)
   g=ng_bytes(g,[72, 137, 69, 240, 72, 199, 69, 232, 0, 0, 0, 0, 72, 139, 125, 248, 72, 139, 117, 240, 72, 3, 117, 232, 72, 199, 194, 255, 255, 63, 0, 72, 43, 85, 232, 72, 49, 192, 15, 5, 72, 131, 248, 0, 126, 6, 72, 1, 69, 232, 235, 216, 72, 139, 125, 248, 72, 199, 192, 3, 0, 0, 0, 15, 5, 72, 139, 69, 240, 72, 139, 77, 232, 198, 4, 8, 0, 201, 195, 72, 141, 5, 2, 0, 0, 0, 201, 195, 0])
   let fs_exists_pos:i32=len(g.code)
   g=ng_bytes(g,[85, 72, 137, 229, 72, 137, 199, 72, 49, 246, 72, 199, 192, 21, 0, 0, 0, 15, 5, 72, 131, 248, 0, 116, 5, 72, 49, 192, 201, 195, 72, 199, 192, 1, 0, 0, 0, 201, 195])
   let fs_wb_pos:i32=len(g.code)
-  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 64, 72, 137, 69, 248, 72, 137, 77, 240, 72, 139, 1, 72, 255, 192]); g=ng_jump(g,[232],0-4); g=ng_bytes(g,[72, 137, 69, 232, 72, 49, 201, 72, 139, 85, 240, 72, 59, 10, 125, 17, 72, 139, 68, 202, 16, 72, 139, 85, 232, 136, 4, 10, 72, 255, 193, 235, 230, 72, 139, 125, 248, 72, 199, 198, 65, 2, 0, 0, 72, 199, 194, 164, 1, 0, 0, 72, 199, 192, 2, 0, 0, 0, 15, 5, 72, 131, 248, 0, 124, 60, 72, 137, 69, 224, 72, 137, 199, 72, 139, 117, 232, 72, 139, 85, 240, 72, 139, 18, 72, 199, 192, 1, 0, 0, 0, 15, 5, 72, 137, 69, 216, 72, 139, 125, 224, 72, 199, 192, 3, 0, 0, 0, 15, 5, 72, 131, 125, 216, 0, 124, 9, 72, 199, 192, 1, 0, 0, 0, 201, 195, 72, 49, 192, 201, 195])
+  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 64, 72, 137, 69, 248, 72, 137, 77, 240, 72, 139, 1, 72, 255, 192]); g=ng_jump1(g,232,0-4); g=ng_bytes(g,[72, 137, 69, 232, 72, 49, 201, 72, 139, 85, 240, 72, 59, 10, 125, 17, 72, 139, 68, 202, 16, 72, 139, 85, 232, 136, 4, 10, 72, 255, 193, 235, 230, 72, 139, 125, 248, 72, 199, 198, 65, 2, 0, 0, 72, 199, 194, 164, 1, 0, 0, 72, 199, 192, 2, 0, 0, 0, 15, 5, 72, 131, 248, 0, 124, 60, 72, 137, 69, 224, 72, 137, 199, 72, 139, 117, 232, 72, 139, 85, 240, 72, 139, 18, 72, 199, 192, 1, 0, 0, 0, 15, 5, 72, 137, 69, 216, 72, 139, 125, 224, 72, 199, 192, 3, 0, 0, 0, 15, 5, 72, 131, 125, 216, 0, 124, 9, 72, 199, 192, 1, 0, 0, 0, 201, 195, 72, 49, 192, 201, 195])
   let fs_rb_pos:i32=len(g.code)
-  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 64, 72, 137, 199, 72, 49, 246, 72, 49, 210, 72, 199, 192, 2, 0, 0, 0, 15, 5, 72, 131, 248, 0, 15, 140, 151, 0, 0, 0, 72, 137, 69, 248, 72, 199, 192, 0, 0, 64, 0]); g=ng_jump(g,[232],0-4); g=ng_bytes(g,[72, 137, 69, 240, 72, 199, 69, 232, 0, 0, 0, 0, 72, 139, 125, 248, 72, 139, 117, 240, 72, 3, 117, 232, 72, 199, 194, 255, 255, 63, 0, 72, 43, 85, 232, 72, 49, 192, 15, 5, 72, 131, 248, 0, 126, 6, 72, 1, 69, 232, 235, 216, 72, 139, 125, 248, 72, 199, 192, 3, 0, 0, 0, 15, 5, 72, 139, 69, 232, 72, 141, 4, 197, 16, 0, 0, 0]); g=ng_jump(g,[232],0-4); g=ng_bytes(g,[72, 137, 69, 224, 72, 139, 77, 232, 72, 137, 8, 72, 137, 72, 8, 72, 49, 201, 72, 59, 77, 232, 125, 23, 72, 139, 85, 240, 72, 15, 182, 4, 10, 72, 139, 85, 224, 72, 137, 68, 202, 16, 72, 255, 193, 235, 227, 72, 139, 69, 224, 201, 195, 72, 199, 192, 16, 0, 0, 0, 232, 17, 0, 0, 0, 72, 199, 0, 0]); g=ng_jump(g,[232],0-4); g=ng_bytes(g,[64, 8, 0, 0, 0, 0, 201, 195])
+  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 64, 72, 137, 199, 72, 49, 246, 72, 49, 210, 72, 199, 192, 2, 0, 0, 0, 15, 5, 72, 131, 248, 0, 15, 140, 151, 0, 0, 0, 72, 137, 69, 248, 72, 199, 192, 0, 0, 64, 0]); g=ng_jump1(g,232,0-4); g=ng_bytes(g,[72, 137, 69, 240, 72, 199, 69, 232, 0, 0, 0, 0, 72, 139, 125, 248, 72, 139, 117, 240, 72, 3, 117, 232, 72, 199, 194, 255, 255, 63, 0, 72, 43, 85, 232, 72, 49, 192, 15, 5, 72, 131, 248, 0, 126, 6, 72, 1, 69, 232, 235, 216, 72, 139, 125, 248, 72, 199, 192, 3, 0, 0, 0, 15, 5, 72, 139, 69, 232, 72, 141, 4, 197, 16, 0, 0, 0]); g=ng_jump1(g,232,0-4); g=ng_bytes(g,[72, 137, 69, 224, 72, 139, 77, 232, 72, 137, 8, 72, 137, 72, 8, 72, 49, 201, 72, 59, 77, 232, 125, 23, 72, 139, 85, 240, 72, 15, 182, 4, 10, 72, 139, 85, 224, 72, 137, 68, 202, 16, 72, 255, 193, 235, 227, 72, 139, 69, 224, 201, 195, 72, 199, 192, 16, 0, 0, 0, 232, 17, 0, 0, 0, 72, 199, 0, 0]); g=ng_jump1(g,232,0-4); g=ng_b8(g,64,8,0,0,0,0,201,195)
   let str_find_pos:i32=len(g.code)
   g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 64, 72, 137, 69, 248, 72, 137, 77, 240, 72, 199, 69, 232, 0, 0, 0, 0, 72, 139, 69, 248, 72, 3, 69, 232, 128, 56, 0, 116, 46, 72, 49, 201, 72, 139, 85, 240, 128, 60, 10, 0, 116, 27, 72, 139, 69, 248, 72, 3, 69, 232, 138, 4, 8, 56, 4, 10, 117, 5, 72, 255, 193, 235, 225, 72, 255, 69, 232, 235, 203, 72, 139, 69, 232, 201, 195, 72, 199, 192, 255, 255, 255, 255, 201, 195])
   let str_contains_pos:i32=len(g.code)
-  g=ng_bytes(g,[85, 72, 137, 229]); g=ng_jump(g,[232],0-11); g=ng_bytes(g,[72, 131, 248, 0, 124, 9, 72, 199, 192, 1, 0, 0, 0, 201, 195, 72, 49, 192, 201, 195])
+  g=ng_b4(g,85,72,137,229); g=ng_jump1(g,232,0-11); g=ng_bytes(g,[72, 131, 248, 0, 124, 9, 72, 199, 192, 1, 0, 0, 0, 201, 195, 72, 49, 192, 201, 195])
   let str_slice_pos:i32=len(g.code)
-  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 64, 72, 137, 69, 248, 72, 137, 77, 240, 72, 137, 85, 232, 72, 137, 208, 72, 41, 200, 72, 255, 192]); g=ng_jump(g,[232],0-4); g=ng_bytes(g,[72, 137, 69, 224, 72, 49, 201, 72, 139, 69, 240, 72, 1, 200, 72, 59, 69, 232, 125, 19, 72, 139, 85, 248, 138, 4, 2, 72, 139, 85, 224, 136, 4, 10, 72, 255, 193, 235, 224, 72, 139, 69, 224, 198, 4, 8, 0, 201, 195])
+  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 64, 72, 137, 69, 248, 72, 137, 77, 240, 72, 137, 85, 232, 72, 137, 208, 72, 41, 200, 72, 255, 192]); g=ng_jump1(g,232,0-4); g=ng_bytes(g,[72, 137, 69, 224, 72, 49, 201, 72, 139, 69, 240, 72, 1, 200, 72, 59, 69, 232, 125, 19, 72, 139, 85, 248, 138, 4, 2, 72, 139, 85, 224, 136, 4, 10, 72, 255, 193, 235, 224, 72, 139, 69, 224, 198, 4, 8, 0, 201, 195])
   let str_concat_pos:i32=len(g.code)
-  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 64, 72, 137, 69, 248, 72, 137, 77, 240]); g=ng_jump(g,[232],0-3); g=ng_bytes(g,[72, 137, 69, 232, 72, 139, 69, 240]); g=ng_jump(g,[232],0-3); g=ng_bytes(g,[72, 137, 69, 224, 72, 3, 69, 232, 72, 255, 192]); g=ng_jump(g,[232],0-4); g=ng_bytes(g,[72, 137, 69, 216, 72, 49, 201, 72, 59, 77, 232, 125, 19, 72, 139, 85, 248, 138, 4, 10, 72, 139, 85, 216, 136, 4, 10, 72, 255, 193, 235, 231, 72, 49, 201, 72, 59, 77, 224, 125, 23, 72, 139, 85, 240, 138, 4, 10, 72, 139, 85, 216, 72, 3, 85, 232, 136, 4, 10, 72, 255, 193, 235, 227, 72, 139, 69, 216, 72, 139, 77, 232, 72, 3, 77, 224, 198, 4, 8, 0, 201, 195])
+  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 64, 72, 137, 69, 248, 72, 137, 77, 240]); g=ng_jump1(g,232,0-3); g=ng_b8(g,72,137,69,232,72,139,69,240); g=ng_jump1(g,232,0-3); g=ng_bytes(g,[72, 137, 69, 224, 72, 3, 69, 232, 72, 255, 192]); g=ng_jump1(g,232,0-4); g=ng_bytes(g,[72, 137, 69, 216, 72, 49, 201, 72, 59, 77, 232, 125, 19, 72, 139, 85, 248, 138, 4, 10, 72, 139, 85, 216, 136, 4, 10, 72, 255, 193, 235, 231, 72, 49, 201, 72, 59, 77, 224, 125, 23, 72, 139, 85, 240, 138, 4, 10, 72, 139, 85, 216, 72, 3, 85, 232, 136, 4, 10, 72, 255, 193, 235, 227, 72, 139, 69, 216, 72, 139, 77, 232, 72, 3, 77, 224, 198, 4, 8, 0, 201, 195])
   let str_eq_pos:i32=len(g.code)
   g=ng_bytes(g,[85, 72, 137, 229, 72, 49, 210, 68, 138, 4, 16, 68, 56, 4, 17, 117, 20, 65, 128, 248, 0, 116, 5, 72, 255, 194, 235, 235, 72, 199, 192, 1, 0, 0, 0, 201, 195, 72, 49, 192, 201, 195])
   let str_index_pos:i32=len(g.code)
@@ -1289,13 +1381,13 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
   // Exact far-out-of-bounds checking needs length-prefixed strings:
   // a nonzero byte past the NUL is returned (known limitation).
   g=ng_bytes(g,[72,131,249,0,124,27,72,15,182,4,8,132,192,117,17,80,81])
-  g=ng_jump(g,[232],0-3)
+  g=ng_jump1(g,232,0-3)
   g=ng_bytes(g,[72,137,194,89,88,72,57,209,115,1,195])
-  g=ng_jump(g,[233],0-32)
+  g=ng_jump1(g,233,0-32)
   let sys_exec_pos:i32=len(g.code)
   g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 64, 83, 65, 84, 65, 85, 72, 137, 195, 73, 137, 204, 76, 139, 45])
   g.data_fix_pos=push(g.data_fix_pos,len(g.code)); g.data_fix_off=push(g.data_fix_off,0); g=ng_imm32(g,0)
-  g=ng_bytes(g,[73, 139, 69, 0, 76, 41, 224, 72, 131, 192, 2, 72, 193, 224, 3]); g=ng_jump(g,[232],0-4)
+  g=ng_bytes(g,[73, 139, 69, 0, 76, 41, 224, 72, 131, 192, 2, 72, 193, 224, 3]); g=ng_jump1(g,232,0-4)
   g=ng_bytes(g,[72, 137, 69, 248, 72, 137, 24, 72, 49, 201, 76, 137, 226, 72, 1, 202, 73, 59, 85, 0, 115, 19, 73, 139, 84, 213, 8, 72, 139, 69, 248, 72, 137, 84, 200, 8, 72, 255, 193, 235, 225, 72, 139, 69, 248, 72, 199, 68, 200, 8, 0, 0, 0, 0, 73, 139, 69, 0, 73, 141, 84, 197, 16, 72, 137, 223, 72, 139, 117, 248, 72, 199, 192, 59, 0, 0, 0, 15, 5, 72, 199, 192, 127, 0, 0, 0, 65, 93, 65, 92, 91, 201, 195])
   // sys_run(path,arg1,arg2): fork+execve+wait4, returns exit code.
   // Empty-string arguments are omitted. Linux only for now.
@@ -1338,43 +1430,43 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
     g=ng_bytes(g,[133, 192, 117, 6, 72, 139, 69, 240, 201, 195, 72, 139, 77, 240])
     g=ng_ws_call(g,7)
     g=ng_bytes(g,[72, 199, 192, 255, 255, 255, 255, 201, 195])
-  } els { g=ng_bytes(g,[72,199,192,255,255,255,255,195]) }
+  } els { g=ng_b8(g,72,199,192,255,255,255,255,195) }
   let net_accept_pos:i32=len(g.code)
   if g.target_val==0 { g=ng_bytes(g,[72, 137, 199, 72, 49, 246, 72, 49, 210, 72, 199, 192, 43, 0, 0, 0, 15, 5, 195]) } els if g.target_val==1 {
     g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 228, 240, 72, 131, 236, 64, 72, 137, 193, 49, 210, 69, 49, 192])
     g=ng_ws_call(g,4)
-    g=ng_bytes(g,[201, 195])
-  } els { g=ng_bytes(g,[72,199,192,255,255,255,255,195]) }
+    g=ng_b2(g,201,195)
+  } els { g=ng_b8(g,72,199,192,255,255,255,255,195) }
   let net_read_pos:i32=len(g.code)
   if g.target_val==0 {
     g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 64, 72, 137, 69, 248, 72, 199, 192, 0, 32, 0, 0])
-    g=ng_jump(g,[232],0-4)
+    g=ng_jump1(g,232,0-4)
     g=ng_bytes(g,[72, 137, 69, 240, 72, 49, 192, 72, 139, 125, 248, 72, 139, 117, 240, 72, 199, 194, 255, 31, 0, 0, 15, 5, 72, 139, 77, 240, 72, 133, 192, 126, 9, 198, 4, 1, 0, 72, 137, 200, 201, 195, 198, 1, 0, 72, 137, 200, 201, 195])
   } els if g.target_val==1 {
     g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 228, 240, 72, 131, 236, 64, 72, 137, 69, 248, 184, 0, 32, 0, 0])
-    g=ng_jump(g,[232],0-4)
+    g=ng_jump1(g,232,0-4)
     g=ng_bytes(g,[72, 137, 69, 240, 72, 139, 77, 248, 72, 137, 194, 65, 184, 255, 31, 0, 0, 69, 49, 201])
     g=ng_ws_call(g,5)
     g=ng_bytes(g,[72, 99, 192, 72, 131, 248, 0, 126, 13, 72, 139, 77, 240, 198, 4, 1, 0, 72, 137, 200, 201, 195, 72, 139, 69, 240, 198, 0, 0, 201, 195])
   } els {
-    g=ng_bytes(g,[72,141,5]); g.data_fix_pos=push(g.data_fix_pos,len(g.code)); g.data_fix_off=push(g.data_fix_off,len(g.data)); g=ng_imm32(g,0); g.data=push(g.data,0); g=ng_byte(g,195)
+    g=ng_b3(g,72,141,5); g.data_fix_pos=push(g.data_fix_pos,len(g.code)); g.data_fix_off=push(g.data_fix_off,len(g.data)); g=ng_imm32(g,0); g.data=push(g.data,0); g=ng_byte(g,195)
   }
   let net_write_pos:i32=len(g.code)
   if g.target_val==0 {
     g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 64, 72, 137, 69, 248, 72, 137, 77, 240, 72, 137, 200])
-    g=ng_jump(g,[232],0-3)
+    g=ng_jump1(g,232,0-3)
     g=ng_bytes(g,[72, 137, 69, 232, 72, 199, 69, 224, 0, 0, 0, 0, 72, 139, 69, 224, 72, 59, 69, 232, 115, 40, 72, 199, 192, 1, 0, 0, 0, 72, 139, 125, 248, 72, 139, 117, 240, 72, 3, 117, 224, 72, 139, 85, 232, 72, 43, 85, 224, 15, 5, 72, 133, 192, 126, 12, 72, 1, 69, 224, 235, 206, 72, 139, 69, 224, 201, 195, 72, 199, 192, 255, 255, 255, 255, 201, 195])
   } els if g.target_val==1 {
     g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 228, 240, 72, 131, 236, 64, 72, 137, 69, 248, 72, 137, 77, 240, 72, 199, 69, 232, 0, 0, 0, 0, 49, 210, 128, 60, 17, 0, 116, 5, 72, 255, 194, 235, 245, 72, 137, 85, 224, 72, 139, 69, 232, 72, 59, 69, 224, 115, 42, 72, 139, 77, 248, 72, 139, 85, 240, 72, 1, 194, 76, 139, 69, 224, 73, 41, 192, 69, 49, 201])
     g=ng_ws_call(g,6)
     g=ng_bytes(g,[72, 99, 192, 72, 131, 248, 0, 126, 12, 72, 1, 69, 232, 235, 204, 72, 139, 69, 232, 201, 195, 72, 199, 192, 255, 255, 255, 255, 201, 195])
-  } els { g=ng_bytes(g,[72,199,192,255,255,255,255,195]) }
+  } els { g=ng_b8(g,72,199,192,255,255,255,255,195) }
   let net_close_pos:i32=len(g.code)
   if g.target_val==0 { g=ng_bytes(g,[72, 137, 199, 72, 199, 192, 3, 0, 0, 0, 15, 5, 195]) } els if g.target_val==1 {
     g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 228, 240, 72, 131, 236, 64, 72, 137, 193])
     g=ng_ws_call(g,7)
-    g=ng_bytes(g,[72, 99, 192, 201, 195])
-  } els { g=ng_bytes(g,[72,199,192,255,255,255,255,195]) }
+    g=ng_b5(g,72,99,192,201,195)
+  } els { g=ng_b8(g,72,199,192,255,255,255,255,195) }
   let bounds_pos:i32=len(g.code)
   g=ng_emit_trap(g,"Tk runtime error: array index out of bounds")
   let div_trap_pos:i32=len(g.code)
@@ -1390,26 +1482,26 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
   let data_start:i32=len(g.code)
   g=ng_bytes(g,g.data)
   let argc_pos:i32=len(g.code)
-  g=ng_bytes(g,[72,139,5]); g.data_fix_pos=push(g.data_fix_pos,len(g.code)); g.data_fix_off=push(g.data_fix_off,0); g=ng_imm32(g,0); g=ng_bytes(g,[72,139,0,195])
+  g=ng_b3(g,72,139,5); g.data_fix_pos=push(g.data_fix_pos,len(g.code)); g.data_fix_off=push(g.data_fix_off,0); g=ng_imm32(g,0); g=ng_b4(g,72,139,0,195)
   let argv_pos:i32=len(g.code)
   g=ng_bytes(g,[85,72,137,229,72,139,77,16,72,139,5]); g.data_fix_pos=push(g.data_fix_pos,len(g.code)); g.data_fix_off=push(g.data_fix_off,0); g=ng_imm32(g,0)
-  g=ng_bytes(g,[72,139,68,200,8,201,195])
+  g=ng_b7(g,72,139,68,200,8,201,195)
   let env_pos:i32=len(g.code)
   g=ng_bytes(g,[85, 72, 137, 229, 72, 139, 125, 16, 72, 139, 53]); g.data_fix_pos=push(g.data_fix_pos,len(g.code)); g.data_fix_off=push(g.data_fix_off,0); g=ng_imm32(g,0)
-  g=ng_bytes(g,[232,2,0,0,0,201,195])
+  g=ng_b7(g,232,2,0,0,0,201,195)
   g=ng_bytes(g,[85, 72, 137, 229, 83, 65, 84, 65, 85, 73, 137, 252, 72, 139, 6, 72, 141, 92, 198, 16, 76, 139, 43, 77, 133, 237, 116, 44, 72, 49, 201, 65, 138, 4, 12, 132, 192, 116, 12, 65, 58, 68, 13, 0, 117, 20, 72, 255, 193, 235, 236, 65, 128, 124, 13, 0, 61, 117, 7, 73, 141, 68, 13, 1, 235, 13, 72, 131, 195, 8, 235, 204, 72, 141, 5, 7, 0, 0, 0, 65, 93, 65, 92, 91, 201, 195, 0])
   let win_print_str_pos:i32=len(g.code)
   g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 228, 240, 72, 131, 236, 64, 72, 137, 68, 36, 40, 185, 245, 255, 255, 255]); g=ng_iat_call(g,0)
   g=ng_bytes(g,[72, 137, 193, 72, 139, 84, 36, 40, 77, 49, 192, 66, 128, 60, 2, 0, 116, 5, 73, 255, 192, 235, 244, 76, 141, 76, 36, 48, 72, 199, 68, 36, 32, 0, 0, 0, 0]); g=ng_iat_call(g,1)
-  g=ng_bytes(g,[185, 245, 255, 255, 255]); g=ng_iat_call(g,0)
+  g=ng_b5(g,185,245,255,255,255); g=ng_iat_call(g,0)
   g=ng_bytes(g,[72, 137, 193, 72, 141, 84, 36, 56, 198, 2, 10, 73, 199, 192, 1, 0, 0, 0, 76, 141, 76, 36, 48, 72, 199, 68, 36, 32, 0, 0, 0, 0]); g=ng_iat_call(g,1)
-  g=ng_bytes(g,[201, 195])
+  g=ng_b2(g,201,195)
   let win_print_pos:i32=len(g.code)
-  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 228, 240, 72, 131, 236, 64, 72, 137, 193, 72, 141, 116, 36, 63, 198, 6, 0, 73, 199, 194, 1, 0, 0, 0, 72, 131, 249, 0, 125, 10, 73, 199, 194, 255, 255, 255, 255, 72, 247, 217, 72, 131, 249, 0, 117, 11, 72, 255, 206, 198, 6, 48, 144, 144, 144, 235, 37, 72, 131, 249, 0, 116, 31, 72, 137, 200, 72, 153, 73, 199, 192, 10, 0, 0, 0, 73, 247, 248, 72, 137, 193, 128, 194, 48, 72, 255, 206, 136, 22, 144, 144, 144, 235, 219, 73, 131, 250, 0, 125, 6, 72, 255, 206, 198, 6, 45, 72, 137, 240]); g=ng_jump(g,[232],0-19)
-  g=ng_bytes(g,[201,195])
+  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 228, 240, 72, 131, 236, 64, 72, 137, 193, 72, 141, 116, 36, 63, 198, 6, 0, 73, 199, 194, 1, 0, 0, 0, 72, 131, 249, 0, 125, 10, 73, 199, 194, 255, 255, 255, 255, 72, 247, 217, 72, 131, 249, 0, 117, 11, 72, 255, 206, 198, 6, 48, 144, 144, 144, 235, 37, 72, 131, 249, 0, 116, 31, 72, 137, 200, 72, 153, 73, 199, 192, 10, 0, 0, 0, 73, 247, 248, 72, 137, 193, 128, 194, 48, 72, 255, 206, 136, 22, 144, 144, 144, 235, 219, 73, 131, 250, 0, 125, 6, 72, 255, 206, 198, 6, 45, 72, 137, 240]); g=ng_jump1(g,232,0-19)
+  g=ng_b2(g,201,195)
   let win_alloc_pos:i32=len(g.code)
   g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 228, 240, 72, 131, 236, 48, 72, 137, 194, 49, 201, 65, 184, 0, 48, 0, 0, 65, 185, 4, 0, 0, 0]); g=ng_iat_call(g,3)
-  g=ng_bytes(g,[201, 195])
+  g=ng_b2(g,201,195)
   let win_argc_pos:i32=len(g.code)
   g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 228, 240, 72, 131, 236, 48])
   g=ng_iat_call(g,4)
@@ -1418,28 +1510,28 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
   g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 228, 240, 72, 131, 236, 56, 83, 65, 84, 65, 85, 76, 139, 101, 16])
   g=ng_iat_call(g,4)
   g=ng_bytes(g,[72, 137, 195, 77, 49, 237, 72, 15, 182, 3, 72, 131, 248, 32, 116, 6, 72, 131, 248, 9, 117, 5, 72, 255, 195, 235, 235, 77, 57, 229, 116, 74, 72, 15, 182, 3, 72, 133, 192, 116, 56, 72, 131, 248, 34, 116, 17, 72, 131, 248, 32, 116, 39, 72, 131, 248, 9, 116, 33, 72, 255, 195, 235, 224, 72, 255, 195, 72, 15, 182, 3, 72, 133, 192, 116, 21, 72, 131, 248, 34, 116, 5, 72, 255, 195, 235, 236, 72, 255, 195, 235, 196, 73, 255, 197, 235, 165, 72, 141, 5, 113, 0, 0, 0, 235, 104, 128, 59, 34, 117, 21, 72, 255, 195, 72, 137, 217, 128, 57, 0, 116, 39, 128, 57, 34, 116, 34, 72, 255, 193, 235, 241, 72, 137, 217, 72, 15, 182, 1, 72, 133, 192, 116, 17, 72, 131, 248, 32, 116, 11, 72, 131, 248, 9, 116, 5, 72, 255, 193, 235, 230, 72, 41, 217, 72, 137, 77, 248, 72, 141, 65, 1])
-  g=ng_jump(g,[232],0-4)
+  g=ng_jump1(g,232,0-4)
   g=ng_bytes(g,[72, 137, 194, 72, 49, 201, 72, 59, 77, 248, 115, 14, 76, 15, 182, 4, 11, 68, 136, 4, 10, 72, 255, 193, 235, 236, 198, 4, 10, 0, 72, 137, 208, 65, 93, 65, 92, 91, 201, 195, 0])
   let win_env_pos:i32=len(g.code)
   g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 228, 240, 72, 131, 236, 56, 83, 72, 139, 93, 16, 72, 199, 192, 0, 128, 0, 0])
-  g=ng_jump(g,[232],0-4)
+  g=ng_jump1(g,232,0-4)
   g=ng_bytes(g,[72, 137, 69, 248, 72, 137, 217, 72, 137, 194, 73, 199, 192, 0, 128, 0, 0])
   g=ng_iat_call(g,5)
   g=ng_bytes(g,[72, 133, 192, 117, 7, 72, 139, 69, 248, 198, 0, 0, 72, 139, 69, 248, 91, 201, 195])
   let print_float_pos:i32=len(g.code)
   // print_float: format whole.frac (3 digits, zero-padded) into stack buffer, print as string
-  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 64, 102, 72, 15, 110, 192, 72, 184, 0, 0, 0, 0, 0, 64, 143, 64, 102, 72, 15, 110, 200, 242, 15, 89, 193, 72, 184, 0, 0, 0, 0, 0, 0, 224, 63, 102, 72, 15, 110, 200, 15, 87, 210, 102, 15, 47, 194, 115, 6, 242, 15, 92, 193, 235, 4, 242, 15, 88, 193, 242, 72, 15, 44, 192, 72, 141, 117, 248, 198, 6, 0, 77, 49, 201, 72, 133, 192, 121, 10, 72, 247, 216, 73, 199, 193, 1, 0, 0, 0, 72, 199, 193, 232, 3, 0, 0, 72, 49, 210, 72, 247, 241, 73, 137, 194, 72, 137, 208, 72, 199, 193, 10, 0, 0, 0, 73, 199, 195, 3, 0, 0, 0, 72, 49, 210, 72, 247, 241, 128, 194, 48, 72, 255, 206, 136, 22, 73, 255, 203, 117, 237, 72, 255, 206, 198, 6, 46, 76, 137, 208, 72, 49, 210, 72, 247, 241, 128, 194, 48, 72, 255, 206, 136, 22, 72, 133, 192, 117, 237, 77, 133, 201, 116, 6, 72, 255, 206, 198, 6, 45, 72, 137, 240]); g=ng_jump(g,[232],0-2); g=ng_bytes(g,[201,195])
+  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 64, 102, 72, 15, 110, 192, 72, 184, 0, 0, 0, 0, 0, 64, 143, 64, 102, 72, 15, 110, 200, 242, 15, 89, 193, 72, 184, 0, 0, 0, 0, 0, 0, 224, 63, 102, 72, 15, 110, 200, 15, 87, 210, 102, 15, 47, 194, 115, 6, 242, 15, 92, 193, 235, 4, 242, 15, 88, 193, 242, 72, 15, 44, 192, 72, 141, 117, 248, 198, 6, 0, 77, 49, 201, 72, 133, 192, 121, 10, 72, 247, 216, 73, 199, 193, 1, 0, 0, 0, 72, 199, 193, 232, 3, 0, 0, 72, 49, 210, 72, 247, 241, 73, 137, 194, 72, 137, 208, 72, 199, 193, 10, 0, 0, 0, 73, 199, 195, 3, 0, 0, 0, 72, 49, 210, 72, 247, 241, 128, 194, 48, 72, 255, 206, 136, 22, 73, 255, 203, 117, 237, 72, 255, 206, 198, 6, 46, 76, 137, 208, 72, 49, 210, 72, 247, 241, 128, 194, 48, 72, 255, 206, 136, 22, 72, 133, 192, 117, 237, 77, 133, 201, 116, 6, 72, 255, 206, 198, 6, 45, 72, 137, 240]); g=ng_jump1(g,232,0-2); g=ng_b2(g,201,195)
   let arena_reset_pos:i32=len(g.code)
   // arena_reset: rewind Linux arena bump pointer to base (end-256MB).
   // No-op when arena was never initialised (Windows/Mac alloc paths).
   // Invalidates every live arena allocation: caller must drop references.
-  g=ng_bytes(g,[72,141,5]); g.data_fix_pos=push(g.data_fix_pos,len(g.code)); g.data_fix_off=push(g.data_fix_off,0); g=ng_imm32(g,0)
+  g=ng_b3(g,72,141,5); g.data_fix_pos=push(g.data_fix_pos,len(g.code)); g.data_fix_off=push(g.data_fix_off,0); g=ng_imm32(g,0)
   g=ng_bytes(g,[72,139,72,16,72,133,201,116,11,72,129,233,0,0,0,16,72,137,72,8,72,199,192,1,0,0,0,195])
   let linux_input_pos:i32=len(g.code)
-  g=ng_bytes(g,[85,72,137,229,72,131,236,64,72,199,192,0,16,0,0]); g=ng_jump(g,[232],0-4); g=ng_bytes(g,[72,137,69,248,72,199,69,240,0,0,0,0,72,49,192,72,49,255,72,139,117,248,72,3,117,240,72,199,194,1,0,0,0,15,5,72,131,248,0,126,29,72,139,69,248,72,3,69,240,128,56,10,116,16,72,255,69,240,72,129,125,240,255,15,0,0,115,2,235,198,72,139,69,248,72,3,69,240,198,0,0,72,139,69,248,201,195])
+  g=ng_bytes(g,[85,72,137,229,72,131,236,64,72,199,192,0,16,0,0]); g=ng_jump1(g,232,0-4); g=ng_bytes(g,[72,137,69,248,72,199,69,240,0,0,0,0,72,49,192,72,49,255,72,139,117,248,72,3,117,240,72,199,194,1,0,0,0,15,5,72,131,248,0,126,29,72,139,69,248,72,3,69,240,128,56,10,116,16,72,255,69,240,72,129,125,240,255,15,0,0,115,2,235,198,72,139,69,248,72,3,69,240,198,0,0,72,139,69,248,201,195])
   let win_input_pos:i32=len(g.code)
   g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 228, 240, 72, 131, 236, 64, 72, 199, 192, 0, 16, 0, 0])
-  g=ng_jump(g,[232],0-4)
+  g=ng_jump1(g,232,0-4)
   g=ng_bytes(g,[72, 137, 69, 248, 72, 199, 193, 246, 255, 255, 255])
   g=ng_iat_call(g,0)
   g=ng_bytes(g,[72, 137, 193, 72, 139, 85, 248, 73, 199, 192, 255, 15, 0, 0, 76, 141, 77, 240, 72, 199, 68, 36, 32, 0, 0, 0, 0])
@@ -1450,11 +1542,11 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
   g=ng_iat_call(g,6)
   g=ng_bytes(g,[72, 131, 248, 255, 116, 84, 72, 137, 195, 72, 137, 193, 72, 49, 210])
   g=ng_iat_call(g,9)
-  g=ng_bytes(g,[72, 137, 69, 248, 72, 141, 64, 1])
-  g=ng_jump(g,[232],0-4)
+  g=ng_b8(g,72,137,69,248,72,141,64,1)
+  g=ng_jump1(g,232,0-4)
   g=ng_bytes(g,[72, 137, 69, 240, 72, 137, 217, 72, 137, 194, 76, 139, 69, 248, 76, 141, 77, 232, 72, 199, 68, 36, 32, 0, 0, 0, 0])
   g=ng_iat_call(g,7)
-  g=ng_bytes(g,[72, 137, 217])
+  g=ng_b3(g,72,137,217)
   g=ng_iat_call(g,8)
   g=ng_bytes(g,[72, 139, 69, 240, 72, 139, 77, 232, 198, 4, 8, 0, 235, 7, 72, 141, 5, 3, 0, 0, 0, 91, 201, 195, 0])
   let win_fs_write_pos:i32=len(g.code)
@@ -1462,7 +1554,7 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
   g=ng_iat_call(g,6)
   g=ng_bytes(g,[72, 131, 248, 255, 116, 66, 72, 137, 195, 76, 137, 224, 72, 49, 210, 128, 60, 16, 0, 116, 5, 72, 255, 194, 235, 245, 72, 137, 217, 77, 137, 224, 73, 135, 208, 76, 141, 77, 248, 72, 199, 68, 36, 32, 0, 0, 0, 0])
   g=ng_iat_call(g,1)
-  g=ng_bytes(g,[72, 137, 217])
+  g=ng_b3(g,72,137,217)
   g=ng_iat_call(g,8)
   g=ng_bytes(g,[72, 199, 192, 1, 0, 0, 0, 235, 3, 72, 49, 192, 65, 92, 91, 201, 195])
   let win_fs_exists_pos:i32=len(g.code)
@@ -1475,10 +1567,10 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
   g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 228, 240, 72, 131, 236, 88, 83, 65, 84, 65, 85, 73, 137, 204, 72, 137, 193, 72, 199, 194, 0, 0, 0, 64, 77, 49, 192, 77, 49, 201, 72, 199, 68, 36, 32, 2, 0, 0, 0, 72, 199, 68, 36, 40, 128, 0, 0, 0, 72, 199, 68, 36, 48, 0, 0, 0, 0])
   g=ng_iat_call(g,6)
   g=ng_bytes(g,[72, 131, 248, 255, 116, 86, 72, 137, 195, 73, 139, 4, 36])
-  g=ng_jump(g,[232],0-4)
+  g=ng_jump1(g,232,0-4)
   g=ng_bytes(g,[73, 137, 197, 72, 49, 201, 73, 59, 12, 36, 115, 15, 73, 139, 84, 204, 16, 65, 136, 84, 13, 0, 72, 255, 193, 235, 235, 72, 137, 217, 76, 137, 234, 77, 139, 4, 36, 76, 141, 77, 248, 72, 199, 68, 36, 32, 0, 0, 0, 0])
   g=ng_iat_call(g,1)
-  g=ng_bytes(g,[72, 137, 217])
+  g=ng_b3(g,72,137,217)
   g=ng_iat_call(g,8)
   g=ng_bytes(g,[72, 199, 192, 1, 0, 0, 0, 235, 3, 72, 49, 192, 65, 93, 65, 92, 91, 201, 195])
   let win_fs_rb_pos:i32=len(g.code)
@@ -1486,16 +1578,16 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
   g=ng_iat_call(g,6)
   g=ng_bytes(g,[72, 131, 248, 255, 15, 132, 136, 0, 0, 0, 72, 137, 195, 72, 137, 193, 72, 49, 210])
   g=ng_iat_call(g,9)
-  g=ng_bytes(g,[72, 137, 69, 248, 72, 141, 64, 1])
-  g=ng_jump(g,[232],0-4)
+  g=ng_b8(g,72,137,69,248,72,141,64,1)
+  g=ng_jump1(g,232,0-4)
   g=ng_bytes(g,[72, 137, 69, 240, 72, 137, 217, 72, 137, 194, 76, 139, 69, 248, 76, 141, 77, 232, 72, 199, 68, 36, 32, 0, 0, 0, 0])
   g=ng_iat_call(g,7)
-  g=ng_bytes(g,[72, 137, 217])
+  g=ng_b3(g,72,137,217)
   g=ng_iat_call(g,8)
   g=ng_bytes(g,[72, 139, 69, 232, 72, 141, 4, 197, 16, 0, 0, 0])
-  g=ng_jump(g,[232],0-4)
+  g=ng_jump1(g,232,0-4)
   g=ng_bytes(g,[73, 137, 196, 72, 139, 77, 232, 73, 137, 12, 36, 73, 137, 76, 36, 8, 72, 49, 201, 72, 59, 77, 232, 115, 19, 72, 139, 85, 240, 72, 15, 182, 20, 10, 73, 137, 84, 204, 16, 72, 255, 193, 235, 231, 76, 137, 224, 235, 27, 72, 199, 192, 16, 0, 0, 0])
-  g=ng_jump(g,[232],0-4)
+  g=ng_jump1(g,232,0-4)
   g=ng_bytes(g,[72, 199, 0, 0, 0, 0, 0, 72, 199, 64, 8, 0, 0, 0, 0, 65, 92, 91, 201, 195])
   for i in 0..len(g.fix_pos) {
     if g.fix_label[i]==0-2 { g.label_pos=push(g.label_pos,print_str_pos) }

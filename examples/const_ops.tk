@@ -1,0 +1,18 @@
+// Constant right-hand sides use immediate-form instructions
+// (add/sub/imul/cmp rax,imm32); overflow traps stay.
+fn main()->i32 {
+  var x:i64=10
+  out(x+1)
+  out(x-3)
+  out(x*48271)
+  out(x+2*3)
+  out(x*2+3)
+  out(x<10)
+  out(x<=10)
+  out(x==10)
+  out(x<10+5)
+  var i:i64=0
+  whl i<5 { i=i+1 }
+  out(i)
+  ret 0
+}
