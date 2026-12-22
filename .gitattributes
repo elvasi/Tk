@@ -13,3 +13,7 @@ tools/*.sh linguist-vendored=true
 *.py linguist-vendored=true
 *.tk linguist-language=Tk
 editors/vscode/extension.js linguist-vendored=true
+bench/tokens/programs/** linguist-vendored=true
+editors/vscode/**/*.js linguist-vendored=true
+tools/*.sh linguist-vendored=true
+tools/*.py linguist-vendored=true
