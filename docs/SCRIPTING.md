@@ -68,26 +68,28 @@ code), and `str.slice`, `str.find`, `str.contains`, `str.starts`,
 
 ## Standard library scripts
 
+Script bodies can import library modules directly; this is the
+tested shape (`examples/script_import.tk`, `examples/text.tk`):
+
 ```tk
+use "../stdlib/json.tk"
 use "../stdlib/collections.tk"
-use "../stdlib/random.tk"
-fn main()->i32 {
-  let values:array=[5, 2, 8, 2, 1]
-  var sorted_values:array=list_sort(values)
-  out(sorted_values[0])
-  var rng:Rng=rng_new(42)
-  rng=rng_next(rng)
-  out(rng_range(rng, 1, 6))
-  ret 0
-}
+
+values = [5, 2, 8, 2, 1]
+out(len(list_unique(values)))
+out(list_sort(values)[0])
+doc = json_object1("ready", json_bool_text(true))
+if json_get_bool(doc, "ready")
+    out(doc)
 ```
 
-Library use is typed today: a script body combined with `use`
-imports does not compile yet, and script inference is
-initialiser-based. The tested shape is the one above.
-The examples are the tested reference for each module:
-`json`, `collections`, `random`, `time`, `stdlib_math`, `canvas`,
-`http_server`, `tensor`, `game_guess`, `website`.
+Imports load transitively, each file once, and a library
+self-test `fn main` does not shadow your script. Typed
+`fn main` programs can import the same modules. Script inference
+is initialiser-based. The examples are the tested reference for
+each module: `json`, `collections`, `random`, `time`, `text`,
+`stdlib_math`, `canvas`, `http_server`, `tensor`, `game_guess`,
+`website`.
 
 ## Script or typed?
 
@@ -99,8 +101,7 @@ The examples are the tested reference for each module:
 ## Known script limits
 
 - A script body plus an explicit `fn main` in one file is not
-  supported; pick one shape. A script body plus `use` imports
-  also does not compile yet; library programs use `fn main`.
+  supported; pick one shape.
 - Inference is initialiser-based, not full type inference.
 - The C reference interpreter does not do script mode; the Tk
   driver (`run`, `interp`, `check`, `test`) does.

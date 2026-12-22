@@ -400,7 +400,7 @@ suite:
 fuzz-tk:
 	@test -x build/tk_stage1 || sh tools/bootstrap.sh
 	./build/tk_stage1 build tools/fuzz.tk build/fuzz >/dev/null
-	./build/fuzz 60
+	./build/fuzz 70
 
 count-tokens:
 	@test -x build/tk_stage1 || sh tools/bootstrap.sh

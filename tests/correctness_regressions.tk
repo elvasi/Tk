@@ -2,6 +2,9 @@
 // division/mod signs, structs, enums, float printing values.
 stc Point { x:i64, y:i64 }
 enm Shape { Circle(i64), Square }
+fn make_words()->array { ret [10,20,30,40] }
+fn make_point()->Point { ret Point{x:7,y:8} }
+fn greet()->str { ret "hello" }
 fn main()->i32 {
   var total:i64=0
   for i in 0..=10 step 2 { total=total+i }
@@ -36,6 +39,12 @@ fn main()->i32 {
   let fa:f64=1.5
   let fb:f64=2.25
   if fa+fb!=3.75 || fb-fa!=0.75 || fa*2.0!=3.0 { out("FAIL float arithmetic"); ret 1 }
+  if len(make_words())!=4 || make_words()[1]!=20 { out("FAIL len of call result"); ret 1 }
+  if len(push(make_words(),50))!=5 { out("FAIL len of push result"); ret 1 }
+  var made=make_words()
+  if len(made)!=4 || made[2]!=30 { out("FAIL inferred array local"); ret 1 }
+  if make_point().x!=7 || make_point().y!=8 { out("FAIL struct field of call result"); ret 1 }
+  if len(greet())!=5 || greet()[1]!=101 { out("FAIL len/index of string call result"); ret 1 }
   out("correctness regressions: PASS")
   ret 0
 }

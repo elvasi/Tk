@@ -4,14 +4,15 @@ The standard library is written in Tk source (`.tk`). Keep each module
 small, deterministic and independently testable. Public functions use one
 canonical name; do not add aliases that perform the same operation.
 
-Import a module with a relative `use` path from a typed program:
+Import a module with a relative `use` path from a script body or
+a typed program:
 
 ```tk
 use "../stdlib/json.tk"
-```
 
-Library programs use `fn main` today; a script body combined with
-`use` imports does not compile yet.
+doc = json_object1("ready", json_bool_text(true))
+out(doc)
+```
 
 ## Modules
 
@@ -30,6 +31,9 @@ Library programs use `fn main` today; a script body combined with
 - `time.tk`: time/date stage 1 — Gregorian calendar maths, weekday,
   day-of-year, days between dates, date/clock formatting. No clock
   builtin yet; callers supply values. `examples/time.tk`.
+- `text.tk`: text stage 1 — ASCII upper/lower, trim, repeat,
+  pad left/right, count, replace, split into string arrays.
+  `examples/text.tk`.
 - `canvas.tk`: terminal canvas (graphics stage 1): frame, filled
   rectangle, line, palette rendering; `examples/canvas_game.tk`
   bounces a ball and collects stars. No window or colour yet.
@@ -51,9 +55,6 @@ Library programs use `fn main` today; a script body combined with
 
 ## Known quirks
 
-- Assign a function result before `len(...)`:
-  `var xs:array=list_unique(values)` then `len(xs)`. Direct
-  `len(list_unique(values))` is wrong in native code today.
 - Reserved names include `stack`, `queue`, `target`, `total`,
   `error` and `data`; rename variables that collide.
 - An imported library `fn main` self-test does not shadow the entry

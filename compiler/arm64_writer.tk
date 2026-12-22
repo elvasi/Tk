@@ -20,8 +20,9 @@
 // and concatenation of literals/names). Division/modulo by zero and
 // array/string bounds exit 1. Overflow is not trapped on ARM64 yet.
 // Stage 5 adds integer structs and enums/match (lowered to plain
-// variables and if/els by a64_se_expand). Anything else (modules,
-// floats, string or
+// variables and if/els by a64_se_expand). Modules load through
+// a64_load_module (script body plus use imports works when the
+// imported code is in the subset). Anything else (floats, string or
 // array parameters/locals, dynamic push) is rejected with a compile failure
 // instead of being silently dropped. Not run on ARM hardware or an
 // emulator yet: file type, disassembly and a small instruction
@@ -1451,9 +1452,11 @@ fn arm64_codegen_mode(src_in:str,is_mac:bol)->array {
         if g.err_id!=0 { ret [] }
       }
     }
-    if depth==0 && (word=="use" || word=="const") {
+    if depth==0 && word=="const" {
       ret []
     }
+    // use declarations are resolved by a64_load_module before
+    // codegen; the declaration itself emits nothing.
     if scan_kind(g.tokens[scan])==9 { ret [] }
     scan=scan+1
   }
@@ -1621,11 +1624,68 @@ fn arm64_pie_elf(code:array)->array {
 
 fn arm64_codegen(src_in:str)->array { ret arm64_codegen_mode(src_in,false) }
 fn arm64_codegen_mac(src_in:str)->array { ret arm64_codegen_mode(src_in,true) }
+
+fn a64_dir_of(path:str)->str {
+  var last:i32=0-1
+  for i in 0..len(path) { if path[i]==47 { last=i } }
+  if last<0 { ret "" }
+  ret str.slice(path,0,last+1)
+}
+fn a64_strip_main(src:str)->str {
+  let tokens:array=scan_text(src)
+  var i:i32=0
+  whl i+1<len(tokens) {
+    if a64_tok(src,tokens,i)=="fn" && a64_tok(src,tokens,i+1)=="main" {
+      var scan:i32=i+2
+      var depth:i32=0
+      var started:bol=false
+      whl scan<len(tokens) {
+        let tword:str=a64_tok(src,tokens,scan)
+        if tword=="{" { depth=depth+1; started=true }
+        if tword=="}" {
+          depth=depth-1
+          if started && depth==0 {
+            let tok:i64=tokens[i]
+            let ttok:i64=tokens[scan]
+            ret str.slice(src,0,scan_start(tok))+str.slice(src,scan_start(ttok)+1,len(src))
+          }
+        }
+        scan=scan+1
+      }
+      ret src
+    }
+    i=i+1
+  }
+  ret src
+}
+// Module loading for ARM64, mirroring the native loader: imported
+// files come first with their self-test main stripped, cycles and
+// repeats are loaded once. Unsupported imported code is still
+// rejected by arm64_codegen_mode, not silently dropped.
+fn a64_load_module(path:str,seen:str,is_root:bol)->str {
+  if str.contains(seen,"|"+path+"|") { ret "" }
+  if !fs.exists(path) { ret "" }
+  let src:str=fs.read(path)
+  let tokens:array=scan_text(src)
+  var combined:str=""
+  var i:i32=0
+  whl i+1<len(tokens) {
+    if a64_tok(src,tokens,i)=="use" && scan_kind(tokens[i+1])==5 {
+      let ptok:i64=tokens[i+1]
+      let rel:str=str.slice(src,scan_start(ptok)+1,scan_start(ptok)+scan_length(ptok)-1)
+      combined=combined+a64_load_module(a64_dir_of(path)+rel,seen+"|"+path+"|",false)
+    }
+    i=i+1
+  }
+  if is_root { ret combined+src }
+  ret combined+a64_strip_main(src)
+}
+
 fn arm64_codegen_file(path:str)->array {
-  ret arm64_codegen(fs.read(path))
+  ret arm64_codegen(a64_load_module(path,"|",true))
 }
 fn arm64_codegen_file_mac(path:str)->array {
-  ret arm64_codegen_mac(fs.read(path))
+  ret arm64_codegen_mac(a64_load_module(path,"|",true))
 }
 
 // ARM64 Mach-O 64 executable, stage 1 (.amach): MH_MAGIC_64,

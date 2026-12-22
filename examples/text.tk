@@ -1,0 +1,11 @@
+// Text stdlib from script mode.
+// Run it:  tk run examples/text.tk
+use "../stdlib/text.tk"
+
+words=text_split("tk,is,fast", ",")
+out(len(words))
+out(words[0])
+out(text_upper(words[2]))
+out(text_trim("  hello tk  "))
+out(text_replace("a-b-a", "a", "x"))
+out(text_pad_left("7", 3, "0"))

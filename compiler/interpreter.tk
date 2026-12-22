@@ -13,7 +13,7 @@
 use "file_scanner.tk"
 use "script_mode.tk"
 
-stc Eval { src:str, tokens:array, pos:i32, names:str, vals:array, floats:array, strs:array, arr_data:array, arr_strs:array, arr_floats:array, fld_off:array, fld_len:array, arr_off:array, arr_len:array, done:i32, done_val:i64, done_f:i64, done_off:i64, done_len:i64, ret_str:str, err_count:i32, broke:i32, cont:i32, trace:i32, break_word:str }
+stc Eval { src:str, tokens:array, pos:i32, names:str, vals:array, floats:array, strs:array, arr_data:array, arr_strs:array, arr_floats:array, fld_off:array, fld_len:array, arr_off:array, arr_len:array, done:i32, done_val:i64, done_f:i64, done_off:i64, done_len:i64, ret_str:str, err_count:i32, broke:i32, cont:i32, trace:i32, break_word:str, fn_names:str, fn_at:array }
 stc Res { e:Eval, v:i64, s:str, a_off:i64, a_len:i64, f:i64 }
 
 fn e_text(var e:Eval)->str {
@@ -139,6 +139,7 @@ fn e_parse_milli(text:str)->i64 {
   ret whole*1000+frac
 }
 fn e_expr(var e:Eval)->Res;
+fn e_primary(var e:Eval)->Res;
 fn e_block(var e:Eval)->Eval;
 fn e_stmt(var e:Eval)->Eval;
 
@@ -265,16 +266,13 @@ fn e_call(var e:Eval,name:str)->Res {
   if name=="str.slice" { let a1:str=arg_strs[0]; ret Res{e:e, v:0, s:str.slice(a1,args[1],args[2]), a_off:0-1, a_len:0, f:0} }
   if name=="str.starts" { let a1:str=arg_strs[0]; let a2:str=arg_strs[1]; var yes:i64=0; if str.starts(a1,a2) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:0} }
   if name=="str.ends" { let a1:str=arg_strs[0]; let a2:str=arg_strs[1]; var yes:i64=0; if str.ends(a1,a2) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:0} }
-  // find fn definition
-  var at:i32=0
+  // find fn definition in the cache built by interpret_mode
   var found:i32=0-1
-  whl at+1<len(e.tokens) && found<0 {
-    let tok:i32=e.tokens[at]
-    let word:str=str.slice(e.src,scan_start(tok),scan_start(tok)+scan_length(tok))
-    let tok2:i32=e.tokens[at+1]
-    let word2:str=str.slice(e.src,scan_start(tok2),scan_start(tok2)+scan_length(tok2))
-    if word=="fn" && word2==name { found=at }
-    at=at+1
+  let fn_at_pos:i32=str.find(e.fn_names,"|"+name+"|")
+  if fn_at_pos>=0 {
+    var fn_idx:i32=0
+    for fi in 0..fn_at_pos { if e.fn_names[fi]==124 { fn_idx=fn_idx+1 } }
+    if fn_idx<len(e.fn_at) { found=e.fn_at[fn_idx] }
   }
   if found<0 {
     e=e_error(e,"unknown function")
@@ -333,7 +331,7 @@ fn e_call(var e:Eval,name:str)->Res {
   ret Res{e:e, v:result, s:result_str, a_off:result_off, a_len:result_len, f:result_f}
 }
 
-fn e_primary(var e:Eval)->Res {
+fn e_primary_base(var e:Eval)->Res {
   let text:str=e_text(e)
   if text=="(" {
     e=e_adv(e)
@@ -501,6 +499,43 @@ fn e_primary(var e:Eval)->Res {
   var vf:i64=0
   if vidx>=0 && vidx<len(e.floats) { vf=e.floats[vidx] }
   ret Res{e:e, v:e_var_get(e,text), s:e_var_get_str(e,text), a_off:0-1, a_len:0, f:vf}
+}
+
+// Postfix index/field on any primary result, so words()[1],
+// make_point().x and fs.read(path)[0] work like the native path.
+fn e_primary(var e:Eval)->Res {
+  var r:Res=e_primary_base(e)
+  e=r.e
+  whl e_is(e,"[") || e_is(e,".") {
+    if e_is(e,"[") {
+      e=e_adv(e)
+      let ir:Res=e_expr(e)
+      e=e_accept(ir.e,"]")
+      if r.a_off>=0 {
+        if ir.v<0 || ir.v>=r.a_len { e=e_error(e,"array index out of bounds"); ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0, f:0} }
+        let elem_str:str=e.arr_strs[r.a_off+ir.v]
+        r=Res{e:e, v:e.arr_data[r.a_off+ir.v], s:elem_str, a_off:e.fld_off[r.a_off+ir.v], a_len:e.fld_len[r.a_off+ir.v], f:e.arr_floats[r.a_off+ir.v]}
+      } els if len(r.s)>0 && ir.v>=0 && ir.v<len(r.s) {
+        let sval:str=r.s
+        r=Res{e:e, v:sval[ir.v], s:"", a_off:0-1, a_len:0, f:0}
+      } els {
+        e=e_error(e,"index of non-array")
+        ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0, f:0}
+      }
+    } els {
+      e=e_adv(e)
+      let field:str=e_text(e)
+      e=e_adv(e)
+      if r.a_off<0 { e=e_error(e,"unknown struct field"); ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0, f:0} }
+      let fidx:i32=e_field_index(e,r.s,field)
+      if fidx<0 || fidx>=r.a_len { e=e_error(e,"unknown struct field"); ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0, f:0} }
+      let pos:i64=r.a_off+fidx
+      let field_str:str=e.arr_strs[pos]
+      r=Res{e:e, v:e.arr_data[pos], s:field_str, a_off:e.fld_off[pos], a_len:e.fld_len[pos], f:e.arr_floats[pos]}
+    }
+    e=r.e
+  }
+  ret r
 }
 
 fn e_mul(var e:Eval)->Res {
@@ -870,7 +905,21 @@ fn e_stmt(var e:Eval)->Eval {
 
 fn interpret_mode(src_in:str,trace_mode:i32,break_word:str)->i64 {
   let src:str=script_expand(src_in)
-  var e:Eval=Eval{src:src, tokens:scan_text(src), pos:0, names:"|", vals:[], floats:[], strs:[], arr_data:[], arr_strs:[], arr_floats:[], fld_off:[], fld_len:[], arr_off:[], arr_len:[], done:0, done_val:0, done_f:0, done_off:0-1, done_len:0, ret_str:"", err_count:0, broke:0, cont:0, trace:trace_mode, break_word:break_word}
+  var e:Eval=Eval{src:src, tokens:scan_text(src), pos:0, names:"|", vals:[], floats:[], strs:[], arr_data:[], arr_strs:[], arr_floats:[], fld_off:[], fld_len:[], arr_off:[], arr_len:[], done:0, done_val:0, done_f:0, done_off:0-1, done_len:0, ret_str:"", err_count:0, broke:0, cont:0, trace:trace_mode, break_word:break_word, fn_names:"|", fn_at:[]}
+  // Cache function definition positions once: e_call used to scan
+  // every token on every call, which dominated call-heavy scripts
+  // with imported libraries.
+  var fat:i32=0
+  whl fat+1<len(e.tokens) {
+    if scan_token_is(src,e.tokens[fat],"fn") && scan_kind(e.tokens[fat+1])!=5 {
+      let fname:str=e_token_at(e,fat+1)
+      if !str.contains(e.fn_names,"|"+fname+"|") {
+        e.fn_names=e.fn_names+fname+"|"
+        e.fn_at=push(e.fn_at,fat)
+      }
+    }
+    fat=fat+1
+  }
   // find fn main body; last one wins so an imported library
   // self-test main does not shadow the entry file main
   var at:i32=0
@@ -892,25 +941,64 @@ fn interpret_mode(src_in:str,trace_mode:i32,break_word:str)->i64 {
 }
 
 fn interpret(src_in:str)->i64 { ret interpret_mode(src_in,0,"") }
+fn e_dir_of(path:str)->str {
+  var last:i32=0-1
+  for i in 0..len(path) { if path[i]==47 { last=i } }
+  if last<0 { ret "" }
+  ret str.slice(path,0,last+1)
+}
+fn e_strip_main(src:str)->str {
+  let tokens:array=scan_text(src)
+  var i:i32=0
+  whl i+1<len(tokens) {
+    if scan_token_is(src,tokens[i],"fn") && scan_token_is(src,tokens[i+1],"main") {
+      var scan:i32=i+2
+      var depth:i32=0
+      var started:bol=false
+      whl scan<len(tokens) {
+        if scan_token_is(src,tokens[scan],"{") { depth=depth+1; started=true }
+        if scan_token_is(src,tokens[scan],"}") {
+          depth=depth-1
+          if started && depth==0 {
+            let tok:i64=tokens[i]
+            let ttok:i64=tokens[scan]
+            ret str.slice(src,0,scan_start(tok))+str.slice(src,scan_start(ttok)+1,len(src))
+          }
+        }
+        scan=scan+1
+      }
+      ret src
+    }
+    i=i+1
+  }
+  ret src
+}
+// Recursive module loading mirroring the native loader: imports
+// first, library self-test main stripped, each file once. This is
+// what makes a script body plus use imports run the script, not
+// the library main.
+fn e_load_module(path:str,seen:str,is_root:bol)->str {
+  if str.contains(seen,"|"+path+"|") { ret "" }
+  if !fs.exists(path) { ret "" }
+  let src:str=fs.read(path)
+  let toks:array=scan_text(src)
+  var combined:str=""
+  var i:i32=0
+  whl i+1<len(toks) {
+    if scan_token_is(src,toks[i],"use") && scan_kind(toks[i+1])==5 {
+      let tok:i64=toks[i+1]
+      let rel:str=str.slice(src,scan_start(tok)+1,scan_start(tok)+scan_length(tok)-1)
+      combined=combined+e_load_module(e_dir_of(path)+rel,seen+"|"+path+"|",false)
+    }
+    i=i+1
+  }
+  if is_root { ret combined+src }
+  ret combined+e_strip_main(src)+"\n"
+}
 fn interpret_file_seen(path:str,seen:str)->i64 { ret interpret_file_mode(path,seen,0,"") }
 fn interpret_file_mode(path:str,seen:str,trace_mode:i32,break_word:str)->i64 {
   if !fs.exists(path) { out("TK interpreter error: file not found",path); ret 0-1 }
-  let src:str=fs.read(path)
-  var combined:str=""
-  var dir:str=""
-  for i in 0..len(path) { if path[i]==47 { dir=str.slice(path,0,i+1) } }
-  let toks:array=scan_text(src)
-  for i in 0..len(toks)-1 {
-    if scan_token_is(src,toks[i],"use") {
-      let tok:i32=toks[i+1]
-      let rel:str=str.slice(src,scan_start(tok)+1,scan_start(tok)+scan_length(tok)-1)
-      let full:str=dir+rel
-      if fs.exists(full) && !str.contains(seen,"|"+full+"|") {
-        combined=combined+fs.read(full)+"\n"
-      }
-    }
-  }
-  ret interpret_mode(combined+src,trace_mode,break_word)
+  ret interpret_mode(e_load_module(path,"|",true),trace_mode,break_word)
 }
 fn interpret_file(path:str)->i64 { ret interpret_file_seen(path,"|"+path+"|") }
 // Debugger stage 1: statement trace plus an optional break word.

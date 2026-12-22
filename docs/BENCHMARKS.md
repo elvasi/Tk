@@ -103,3 +103,22 @@ pass; tk-interp differential 32 match 0 diff; ARM64, socket and
 fuzz tests pass. Honest limits: division by a non-power-of-two
 constant still uses `idiv`, and long byte sequences (runtime
 routines, emitted once) still use array literals.
+
+## Speed pass 3: interpreter function cache (2026-12-22 night)
+
+Profile: `tk interp` on a call-heavy script importing three stdlib
+modules (collections, json, text) and calling a user function
+20,000 times took about 4.7-11.5s wall on this VM. The interpreter
+scanned every token to find the function definition on every call.
+
+Fix: `interpret_mode` now caches function definition positions
+once (`fn_names`/`fn_at` in the Eval state); `e_call` looks the
+name up in that cache. Same program, same output
+(1799947493), interleaved runs: old 6.734s / 4.654s, new
+0.339s / 0.332s wall — roughly 17x on this workload. Native
+self-compile and `tk check` were re-measured interleaved against
+the previous compiler on the current source: check about the same
+(0.359s vs 0.354s median), self-compile slightly slower with the
+larger compiler (1.626s vs 1.738s median). Honest limit: the
+interpreter still re-scans for struct field definitions and
+variable names; those are the next profile targets.

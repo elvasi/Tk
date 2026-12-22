@@ -3,7 +3,7 @@
 <p align="center"><img src="assets/logo.svg" alt="Tk logo" width="220"></p>
 
 <p align="center">
-  <img alt="Tk: 96.0% of code lines" src="https://img.shields.io/badge/Tk-96.0%25_of_code_lines-2f6fed">
+  <img alt="Tk: 96.1% of code lines" src="https://img.shields.io/badge/Tk-96.1%25_of_code_lines-2f6fed">
   <img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-green">
   <img alt="Status: development checkpoint" src="https://img.shields.io/badge/status-development-orange">
 </p>
@@ -35,11 +35,11 @@ Rust: production memory safety and performance; Tk is a 15k-line research langua
 
 Counted from the repository, excluding build output and the local docs archive:
 
-- **15,373 Tk lines** in 162 `.tk` files — **96.0%** of Tk+C lines
+- **15,782 Tk lines** in 165 `.tk` files — **96.1%** of Tk+C lines
 - **646 C lines** (`src/tk.c`) — bootstrap/reference only
-- Compiler: **9,305 Tk lines** in 29 files
-- Tests: 55 files · Examples: 38 · Docs: 30 files · Stdlib: 13 modules
-- Suites: `make test` **70 PASS**, `make test-native` **76 PASS**, `tk suite` **71 PASS** (all 24 invalid test files rejected by `tk check`)
+- Compiler: **9,543 Tk lines** in 29 files
+- Tests: 55 files · Examples: 40 · Docs: 30 files · Stdlib: 14 modules
+- Suites: `make test` **70 PASS**, `make test-native` **76 PASS**, `tk suite` **74 PASS** (all 24 invalid test files rejected by `tk check`)
 - Bootstrap: Tk driver recompiles itself **byte-identically**
 - Benchmark (loop 0..100M): Tk native 0.184s, Python 12.218s, about **66x**; fib(32): Tk 0.040s, C -O2 0.009s, Python 0.504s
 
@@ -53,7 +53,7 @@ Colour scale: 🟢 ready · 🟩 almost · 🟡 working · 🟧 stage · 🟠 sk
 - Driver commands in Tk: `build`, `run`, `check`, `tokens`, `ast`, `keywords`, `keyword`, `repl`, `pkg [init|check|build|publish|list|search|install]`, `doctor`, `fmt`, `test`, `suite`, `interp`, `debug`, `--help`, `--version`
 - Targets from the same Tk-written compiler: **Linux ELF**, **Windows PE32+ x64**, macOS Mach-O 64 (stage 1), ARM64 Linux ELF (stage 5, `.arm`), ARM64 PIE (`.apie`), ARM64 Mach-O (stage 1, `.amach`)
 - Windows verified on a real laptop: `hello.exe` prints and exits 0; `--version`, `keywords`, `tokens`, `ast` work; a debug driver compiled a user program on Windows and it ran
-- Language: functions/recursion, structs, enums, match, modules via `use`, arrays with capacity doubling, strings, file I/O (text and bytes), `argc`/`argv`/`env`/`input`, option/result with unwrap traps, generics stage 1, script mode (top-level code, inferred locals, `+=`/`-=`/`*=`/`/=`/`%=`), maps stage 1, native f64 stage 1 (one-line printing), REPL stage 1, package manifest + `pkg build` stage 1, standard library in Tk: math, json, collections, random, time, canvas, framebuffer, http, tensor, bitops (examples verified native and interpreter)
+- Language: functions/recursion, structs, enums, match, modules via `use`, arrays with capacity doubling, strings, file I/O (text and bytes), `argc`/`argv`/`env`/`input`, option/result with unwrap traps, generics stage 1, script mode (top-level code, inferred locals, `+=`/`-=`/`*=`/`/=`/`%=`, library imports via `use`, see `examples/script_import.tk`), maps stage 1, native f64 stage 1 (one-line printing), REPL stage 1, package manifest + `pkg build` stage 1, standard library in Tk: math, json, collections, random, time, text, canvas, framebuffer, http, tensor, bitops (examples verified native and interpreter)
 - Runtime traps: array bounds, division by zero, integer overflow, string index, unwrap on none/err
 - Tk builds Tk with no C: `tools/build_no_c.sh` uses a shipped Tk binary to compile the driver, byte-identical
 - Arena allocator stage 1 on Linux (256 MB bump arena, `arena_reset()` rewinds it; invalidates live allocations)
@@ -83,8 +83,6 @@ Colour scale: 🟢 ready · 🟩 almost · 🟡 working · 🟧 stage · 🟠 sk
 
 🔵 Known bugs / quirks:
 
-- Direct `len(list_unique(values))` is wrong in native code; assign first, then `len(xs)`
-- Script body plus `use` imports does not compile yet; library programs use `fn main`
 - Reserved variable names include `stack`, `queue`, `target`, `total`, `error`, `data`
 
 🔴 Not yet / unverified:
@@ -147,7 +145,7 @@ tk pkg
 
 ## Examples
 
-38 examples in `examples/`, including script mode, native f64, JSON,
+40 examples in `examples/`, including script mode with library imports (`examples/script_import.tk`, `examples/text.tk`), native f64, JSON,
 collections, seeded random, time/date and math library examples, the
 ARM64 stage 5 subset (`examples/arm64.tk`, `examples/arm64_structs.tk`),
 terminal games (`examples/game_guess.tk`, `examples/canvas_game.tk`),
@@ -157,8 +155,8 @@ a terminal canvas (`examples/canvas.tk`), an HTTP request handler
 (`examples/http_server.tk`), a real Linux socket HTTP server
 (`examples/http_socket_server.tk`; `make socket-test` curls it) and
 integer plus f64 tensor matrix multiplication (`examples/tensor.tk`,
-`examples/tensor_f64.tk`), backed by 13 library modules in `stdlib/` (math, json,
-collections, random, time, canvas, framebuffer, http, tensor,
+`examples/tensor_f64.tk`), backed by 14 library modules in `stdlib/` (math, json,
+collections, random, time, text, canvas, framebuffer, http, tensor,
 bitops, bytecell, u128, utf8_stream). Honest limits: no
 window/colour graphics, sockets are Linux-native only with no TLS
 yet, and no GPU tensors yet; those are future stages.

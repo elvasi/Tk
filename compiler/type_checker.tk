@@ -78,6 +78,7 @@ fn tc_family(type_name:str)->str {
   if type_name=="bol" || type_name=="bool" { ret "bol" }
   if type_name=="str" || type_name=="string" { ret "str" }
   if type_name=="v0d" || type_name=="void" { ret "v0d" }
+  if type_name=="array_str" || type_name=="array_f64" { ret "array" }
   ret type_name
 }
 
@@ -909,8 +910,13 @@ fn tc_check(var p:Parser,imported:str)->i32 {
       }
     }
     if op=="if" || op=="whl" || op=="while" {
-      var cond:str=tc_literal_family(p,t+1)
-      if cond=="" && tc_token_text(p,t+2)=="{" { cond=tc_expr_family(p,t+1,var_types) }
+      // Only judge a single-token condition: if 7/2!=3 starts with
+      // an int literal but the condition as a whole is bol.
+      var cond:str=""
+      if tc_token_text(p,t+2)=="{" {
+        cond=tc_literal_family(p,t+1)
+        if cond=="" { cond=tc_expr_family(p,t+1,var_types) }
+      }
       if cond!="" && cond!="bol" {
         out("TK type error: condition is",cond,"not bol")
         errors=errors+1
@@ -988,6 +994,8 @@ fn main()->i32 {
   let bad_expr:str="fn main()->i32 { let x:i32=1+\"a\"; ret x }"
   if tc_report("sample bad expression (expected error)",bad_expr)==0 { failures=failures+1 }
   let bad_cond:str="fn main()->i32 { if 1 { ret 1 } ret 0 }"
+  let good_cond_expr:str="fn main()->i32 { if 7/2!=3 || 7%3!=1 { ret 1 } ret 0 }"
+  if tc_report("sample good cond expr",good_cond_expr)!=0 { failures=failures+1 }
   if tc_report("sample bad condition (expected error)",bad_cond)==0 { failures=failures+1 }
   if tc_report("compiler/parser.tk",fs.read("compiler/parser.tk"))!=0 { failures=failures+1 }
   if tc_report("compiler/file_scanner.tk",fs.read("compiler/file_scanner.tk"))!=0 { failures=failures+1 }

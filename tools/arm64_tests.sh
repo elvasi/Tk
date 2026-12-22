@@ -140,6 +140,20 @@ else
   echo "FAIL arm64_macho build"; fail=1
 fi
 
+# Script body plus use import: library self-test main is stripped.
+printf '%s\n' 'fn dbl(n:i32)->i32 { ret n*2 }' 'fn main()->i32 { out(0); ret 0 }' > "$TMP/lib.tk"
+printf '%s\n' 'use "lib.tk"' 'x=dbl(20)' 'if x==40' ' out(x+2)' 'els' ' out(0)' > "$TMP/prog.tk"
+if "$TK" build "$TMP/prog.tk" "$TMP/prog.arm" >/dev/null 2>&1; then
+  arm_import_out="$(python3 tools/arm64_emulate.py "$TMP/prog.arm" 2>&1)"; arm_import_code=$?
+  if [ "$arm_import_out" = "42" ] && [ "$arm_import_code" = 0 ]; then
+    echo "PASS script_import"
+  else
+    echo "FAIL script_import out=[$arm_import_out]($arm_import_code)"; fail=1
+  fi
+else
+  echo "FAIL script_import build"; fail=1
+fi
+
 reject string_param 'fn hi(s:str)->i32 { ret 1 }
 out(hi("x"))'
 reject wrong_argc 'fn dbl(n:i32)->i32 { ret n*2 }

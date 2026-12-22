@@ -1,0 +1,16 @@
+// Script mode plus library imports: no fn main wrapper, bare
+// assignment, indentation blocks and elif, with stdlib modules.
+// Run it:  tk run examples/script_import.tk
+use "../stdlib/json.tk"
+use "../stdlib/collections.tk"
+
+values=[5, 2, 8, 2, 1]
+out(len(list_unique(values)))
+out(list_sort(values)[0])
+doc=json_object1("ready", json_bool_text(true))
+if json_get_bool(doc, "ready")
+ out(doc)
+elif len(values)==0
+ out("empty")
+els
+ out("not ready")

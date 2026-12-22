@@ -29,6 +29,12 @@ fn sm_line_word(word:str)->bol {
 fn sm_segment_end(src:str,toks:array,i:i32)->i32 {
   let n:i32=len(toks)
   let word:str=sm_text(src,toks,i)
+  if word=="use" {
+    // A use declaration is exactly use "path"; do not let it
+    // swallow the script body when preprocessed text is one line.
+    if i+2<n { ret i+2 }
+    ret n
+  }
   if sm_line_word(word) {
     var j:i32=i+1
     whl j<n {
@@ -217,6 +223,8 @@ fn sm_needs_preprocess(src:str,toks:array)->bol {
   let n:i32=len(toks)
   var declared:str="|"
   var fn_names:str="|"
+  var top_declared:str="|"
+  var brace_depth:i32=0
   var i:i32=0
   whl i<n {
     let w:str=sm_text(src,toks,i)
@@ -251,10 +259,18 @@ fn sm_needs_preprocess(src:str,toks:array)->bol {
     } els if (w=="let" || w=="var" || w=="for") && scan_kind(toks[i+1])==1 {
       let dname:str=sm_text(src,toks,i+1)
       if !sm_declared(declared,dname) { declared=declared+dname+"|" }
+      if brace_depth==0 && !sm_declared(top_declared,dname) { top_declared=top_declared+dname+"|" }
       i=i+1
-    } els if scan_kind(toks[i])==1 && sm_text(src,toks,i+1)=="=" && !sm_declared(declared,w) && sm_bare_start(src,toks,i) && w!="true" && w!="false" {
+    } els if scan_kind(toks[i])==1 && sm_text(src,toks,i+1)=="=" && (!sm_declared(declared,w) || (brace_depth==0 && !sm_declared(top_declared,w) && !sm_declared(fn_names,w))) && sm_bare_start(src,toks,i) && w!="true" && w!="false" {
       ret true
     } els {
+      if w=="{" { brace_depth=brace_depth+1 }
+      if w=="}" {
+        brace_depth=brace_depth-1
+        // Leaving a function: its parameters/locals stop counting
+        // as declared, so a script variable may reuse the name.
+        if brace_depth==0 { declared=fn_names+top_declared }
+      }
       i=i+1
     }
   }
@@ -266,6 +282,8 @@ fn sm_preprocess(src:str)->str {
   let n:i32=len(toks)
   var declared:str="|"
   var fn_names:str="|"
+  var top_declared:str="|"
+  var brace_depth:i32=0
   var out_text:str=""
   var changed:bol=false
   var ind_stack:array=[]
@@ -275,6 +293,7 @@ fn sm_preprocess(src:str)->str {
   whl i<n {
     let w:str=sm_text(src,toks,i)
     let ind:i32=sm_indent(src,toks,i)
+    if ind>=0 && len(out_text)>0 { out_text=out_text+"\n" }
     if ind>=0 {
       var closing:bol=true
       whl closing && sp>0 && ind_stack[sp-1]>=ind {
@@ -283,6 +302,7 @@ fn sm_preprocess(src:str)->str {
         } els {
           out_text=out_text+"} "
           sp=sp-1
+          if kind_stack[sp]==3 { declared=fn_names+top_declared }
         }
       }
     }
@@ -362,7 +382,8 @@ fn sm_preprocess(src:str)->str {
           }
           if k<n && (kw=="ret" || kw=="return") && rtype=="v0d" {
             let rv:str=sm_text(src,toks,k+1)
-            if rv=="true" || rv=="false" { rtype="bol" }
+            if rv=="[" { rtype="array" }
+            els if rv=="true" || rv=="false" { rtype="bol" }
             els if str.starts(rv,"\"") { rtype="str" }
             els if scan_kind(toks[k+1])==2 && str.contains(rv,".") { rtype="f64" }
             els { rtype="i64" }
@@ -380,10 +401,10 @@ fn sm_preprocess(src:str)->str {
         out_text=out_text+"{ "
         if sp<len(ind_stack) {
           ind_stack[sp]=ind
-          kind_stack[sp]=2
+          kind_stack[sp]=3
         } els {
           ind_stack=push(ind_stack,ind)
-          kind_stack=push(kind_stack,2)
+          kind_stack=push(kind_stack,3)
         }
         sp=sp+1
         changed=true
@@ -391,14 +412,21 @@ fn sm_preprocess(src:str)->str {
     } els if (w=="let" || w=="var" || w=="for") && scan_kind(toks[i+1])==1 {
       let dname:str=sm_text(src,toks,i+1)
       if !sm_declared(declared,dname) { declared=declared+dname+"|" }
+      if brace_depth==0 && sp==0 && !sm_declared(top_declared,dname) { top_declared=top_declared+dname+"|" }
       out_text=out_text+w+" "
       i=i+1
-    } els if scan_kind(toks[i])==1 && sm_text(src,toks,i+1)=="=" && !sm_declared(declared,w) && sm_bare_start(src,toks,i) && w!="true" && w!="false" {
+    } els if scan_kind(toks[i])==1 && sm_text(src,toks,i+1)=="=" && (!sm_declared(declared,w) || (brace_depth==0 && sp==0 && !sm_declared(top_declared,w) && !sm_declared(fn_names,w))) && sm_bare_start(src,toks,i) && w!="true" && w!="false" {
       out_text=out_text+"var "+w+" "
-      declared=declared+w+"|"
+      if !sm_declared(declared,w) { declared=declared+w+"|" }
+      if brace_depth==0 && sp==0 && !sm_declared(top_declared,w) { top_declared=top_declared+w+"|" }
       changed=true
       i=i+1
     } els {
+      if w=="{" { brace_depth=brace_depth+1 }
+      if w=="}" {
+        brace_depth=brace_depth-1
+        if brace_depth==0 { declared=fn_names+top_declared }
+      }
       out_text=out_text+w+" "
       i=i+1
     }
@@ -491,13 +519,26 @@ fn main()->i32 {
   if !str.contains(script_expand(elif_src),"els if") { failures=failures+1 }
   let indent_src:str="for i in 1..4\n if i==2\n  out(i)\n elif i==3\n  out(33)\n els\n  out(0)\n"
   let indent_out:str=script_expand(indent_src)
-  if !str.contains(indent_out,"for i in 1 .. 4 { if i == 2 { out ( i ) } els if i == 3 { out ( 33 ) } els { out ( 0 ) } }") { failures=failures+1 }
+  if !str.contains(indent_out,"for i in 1 .. 4 {") { failures=failures+1 }
+  if !str.contains(indent_out,"els if i == 3 {") { failures=failures+1 }
+  if !str.contains(indent_out,"els {") { failures=failures+1 }
   let whl_fn:str="fn count(n)\n c=0\n whl n>0\n  n=n-1\n  c=c+1\n ret c\nout(count(5))\n"
   if !str.contains(script_expand(whl_fn),"fn main()->i32") { failures=failures+1 }
   let rec_fn:str="fn fib(n)\n if n<2\n  ret n\n ret fib(n-1)+fib(n-2)\nout(fib(10))\n"
   let rec_out:str=script_expand(rec_fn)
   if !str.contains(rec_out,"fn main()->i32") { failures=failures+1 }
   if !str.contains(rec_out,"out ( fib ( 10 ) )") { failures=failures+1 }
+  let use_script:str="use \"../stdlib/json.tk\"\ndoc=json_object1(\"ready\", json_bool_text(true))\nout(doc)\n"
+  let use_out:str=script_expand(use_script)
+  if !str.contains(use_out,"use \"../stdlib/json.tk\"") { failures=failures+1 }
+  if !str.contains(use_out,"fn main()->i32") { failures=failures+1 }
+  if !str.contains(use_out,"var doc = json_object1") { failures=failures+1 }
+  let use_indent:str="use \"../stdlib/math.tk\"\nx=i64_abs(0-3)\nif x==3\n out(x)\nels\n out(0)\n"
+  let use_indent_out:str=script_expand(use_indent)
+  if !str.contains(use_indent_out,"fn main()->i32") { failures=failures+1 }
+  if !str.contains(use_indent_out,"out ( x )") { failures=failures+1 }
+  let reuse:str="fn total_of(values:array)->i64 { ret len(values) }\nvalues=[1,2,3]\nout(total_of(values))\n"
+  if !str.contains(script_expand(reuse),"var values = [") { failures=failures+1 }
   if failures!=0 {
     out("Tk script mode: FAIL",failures)
     ret 1

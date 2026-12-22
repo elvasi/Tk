@@ -1,0 +1,134 @@
+// Text stage 1: ASCII string helpers for scripting.
+// Unicode case folding and grapheme handling are later stages;
+// byte-wise ASCII is exact for the common scripting cases.
+
+fn text_upper(value:str)->str {
+  var out_text:str=""
+  for i in 0..len(value) {
+    var code:i32=value[i]
+    if code>=97 && code<=122 { code=code-32 }
+    if code>=65 && code<=90 {
+      out_text=out_text+str.slice("ABCDEFGHIJKLMNOPQRSTUVWXYZ", code-65, code-64)
+    } els {
+      out_text=out_text+str.slice(value,i,i+1)
+    }
+  }
+  ret out_text
+}
+
+fn text_lower(value:str)->str {
+  var out_text:str=""
+  for i in 0..len(value) {
+    var code:i32=value[i]
+    if code>=65 && code<=90 { code=code+32 }
+    if code>=97 && code<=122 {
+      out_text=out_text+str.slice("abcdefghijklmnopqrstuvwxyz", code-97, code-96)
+    } els {
+      out_text=out_text+str.slice(value,i,i+1)
+    }
+  }
+  ret out_text
+}
+
+fn text_trim(value:str)->str {
+  var start:i32=0
+  var stop:i32=len(value)
+  whl start<stop && (value[start]==32 || value[start]==9 || value[start]==10 || value[start]==13) {
+    start=start+1
+  }
+  whl stop>start && (value[stop-1]==32 || value[stop-1]==9 || value[stop-1]==10 || value[stop-1]==13) {
+    stop=stop-1
+  }
+  ret str.slice(value,start,stop)
+}
+
+fn text_repeat(value:str, times:i64)->str {
+  var out_text:str=""
+  var i:i64=0
+  whl i<times {
+    out_text=out_text+value
+    i=i+1
+  }
+  ret out_text
+}
+
+fn text_pad_left(value:str, width:i64, pad:str)->str {
+  var out_text:str=value
+  whl len(out_text)<width && len(pad)>0 {
+    out_text=pad+out_text
+  }
+  ret out_text
+}
+
+fn text_pad_right(value:str, width:i64, pad:str)->str {
+  var out_text:str=value
+  whl len(out_text)<width && len(pad)>0 {
+    out_text=out_text+pad
+  }
+  ret out_text
+}
+
+fn text_count(value:str, needle:str)->i64 {
+  if len(needle)==0 { ret 0 }
+  var hits:i64=0
+  var pos:i32=0
+  whl pos<len(value) {
+    let found:i32=str.find(str.slice(value,pos,len(value)),needle)
+    if found<0 { ret hits }
+    hits=hits+1
+    pos=pos+found+len(needle)
+  }
+  ret hits
+}
+
+fn text_replace(value:str, from:str, to:str)->str {
+  if len(from)==0 { ret value }
+  var out_text:str=""
+  var pos:i32=0
+  whl pos<len(value) {
+    let found:i32=str.find(str.slice(value,pos,len(value)),from)
+    if found<0 {
+      out_text=out_text+str.slice(value,pos,len(value))
+      ret out_text
+    }
+    out_text=out_text+str.slice(value,pos,pos+found)+to
+    pos=pos+found+len(from)
+  }
+  ret out_text
+}
+
+// Split on a separator string. Empty fields are kept, so
+// text_split("a,,b", ",") has length 3 with an empty middle.
+fn text_split(value:str, separator:str)->array_str {
+  var parts:array=[]
+  if len(separator)==0 {
+    parts=push(parts,value)
+    ret parts
+  }
+  var pos:i32=0
+  whl pos<=len(value) {
+    let found:i32=str.find(str.slice(value,pos,len(value)),separator)
+    if found<0 {
+      parts=push(parts,str.slice(value,pos,len(value)))
+      ret parts
+    }
+    parts=push(parts,str.slice(value,pos,pos+found))
+    pos=pos+found+len(separator)
+  }
+  ret parts
+}
+
+fn main()->i32 {
+  if text_upper("Tk-9")!="TK-9" { out("FAIL text_upper"); ret 1 }
+  if text_lower("Tk-9")!="tk-9" { out("FAIL text_lower"); ret 1 }
+  if text_trim("  hi\t")!="hi" { out("FAIL text_trim"); ret 1 }
+  if text_repeat("ab",3)!="ababab" { out("FAIL text_repeat"); ret 1 }
+  if text_pad_left("7",3,"0")!="007" { out("FAIL text_pad_left"); ret 1 }
+  if text_pad_right("7",3,".")!="7.." { out("FAIL text_pad_right"); ret 1 }
+  if text_count("tk tk tk","tk")!=3 { out("FAIL text_count"); ret 1 }
+  if text_replace("a-b-a","a","x")!="x-b-x" { out("FAIL text_replace"); ret 1 }
+  let parts:array=text_split("a,,b",",")
+  if len(parts)!=3 || parts[0]!="a" || parts[2]!="b" { out("FAIL text_split"); ret 1 }
+  out("Tk text stdlib: PASS")
+  ret 0
+}

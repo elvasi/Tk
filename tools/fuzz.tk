@@ -20,13 +20,14 @@ fn gen(seed:i64)->str {
   let b:i64=(s/65536)%30+1
   s=(s*48271)%2147483647
   let c:i64=(s/65536)%12+1
-  let kind:i64=seed%6
+  let kind:i64=seed%7
   if kind==0 { ret "x="+itos(a)+"\ny="+itos(b)+"\nfor i in 0.."+itos(c%7+1)+"\n x+=i\nret (x*2+y)%200\n" }
   if kind==1 { ret "xs=["+itos(a)+","+itos(b)+","+itos(c)+"]\nxs[1]+="+itos(a)+"\nret (xs[0]+xs[1]+xs[2])%200\n" }
   if kind==2 { ret "msg=\"tk\"\nret len(msg)*10+msg[0]%50\n" }
   if kind==3 { ret "fn f(n)\n if n<2\n  ret n+"+itos(a%20)+"\n ret f(n-1)+"+itos(b%5)+"\nret f("+itos(c%9+2)+")%200\n" }
   if kind==4 { ret "total=0\nfor i in 1..="+itos(c)+"\n if i%"+itos(b%4+2)+"==0\n  total+=i\nret total%200\n" }
-  ret "xs=["+itos(a)+","+itos(b)+","+itos(c)+","+itos(a+b)+"]\ntotal=0\nfor i in 0..len(xs)\n total+=xs[i]\nret total%200\n"
+  if kind==5 { ret "xs=["+itos(a)+","+itos(b)+","+itos(c)+","+itos(a+b)+"]\ntotal=0\nfor i in 0..len(xs)\n total+=xs[i]\nret total%200\n" }
+  ret "fn words()\n ret ["+itos(a)+","+itos(b)+","+itos(c)+"]\nret (len(words())*10+words()[1])%200\n"
 }
 fn main()->i32 {
   var count:i64=60

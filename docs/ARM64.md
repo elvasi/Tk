@@ -34,7 +34,10 @@ no struct/enum parameters, returns, whole-value use or nested
 match. `examples/arm64_structs.tk` and the existing
 `examples/structs_enums_match.tk` both build and emulate.
 
-Anything else (modules, floats, wrong argument count, unsupported
+Modules load through `a64_load_module` (recursive, library
+self-test main stripped), so a script body plus `use` imports
+works when the imported code is inside the subset. Anything else
+(floats, wrong argument count, unsupported
 struct/enum shapes) is rejected with a compile failure instead of
 being silently dropped.
 

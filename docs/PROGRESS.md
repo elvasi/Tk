@@ -14,14 +14,14 @@ Legend: 🟢 full ready · 🟡 almost done · 🟠 skeleton / little progress �
 | Arrays / strings / file I/O | 🟡 | works; capacity push, binary-safe bytes |
 | Type checker (Tk) | 🟡 | stage 6; literal/variable expression typing plus loop-control, immutability, call arity/type, struct/enum/match, unknown-type and module checks; all 24 invalid test files rejected; no full inference |
 | Interpreter (Tk) | 🟡 | stage 3; structs/enums/match/modules/opt-res/generics/fs-str builtins; float arrays and map array-fields match native; 28/28 non-socket examples match native |
-| Independence | 🟡 | 14,523 Tk lines (95.7% of Tk+C); tk suite/fuzz/count in Tk; C = first build + reference only; Python emulator/BPE, shell bootstrap, JS editor remain |
+| Independence | 🟡 | 15,782 Tk lines (96.1% of Tk+C); tk suite/fuzz/count in Tk; C = first build + reference only; Python emulator/BPE, shell bootstrap, JS editor remain |
 | Bootstrap test Tk compiles Tk | 🟢 | stage1 == stage2 byte-identical, make bootstrap |
 | Generics | 🟠 | fn name<T> erased stage 1; no generic structs/monomorphisation |
 | opt/res | 🟠 | some/none/ok/err + unwrap; no generic payload typing |
 | Windows / Mac / phone | 🟠 | PE verified on laptop (clean build pending); Mach-O stage 1 unverified; ARM64 ELF stage 5 with functions/recursion/arrays/strings/structs/enums, emulator-differential verified, not run on ARM yet; Android PIE (.apie) stage 2, app packaging pending; ARM64 Mach-O (.amach) stage 1 unsigned; consoles design only (docs/CONSOLES.md) |
 | Benchmark proof | 🟠 | first numbers in docs/BENCHMARKS.md; 538 tokens vs Python 654, Go 906, Rust 864 on 9 realistic programs, tiktoken cl100k, bench/tokens/ (Go/Rust counted only) |
 | Games / web / AI | 🟠 | terminal guess + canvas bounce game, HTML generator, perceptron; libraries: terminal canvas, HTTP parse/route/response served over Linux net.* sockets (curl-tested) and Windows Winsock stage 1 (ws2_32 PE imports objdump-verified, not run on Windows yet); RGB framebuffer + PPM export, integer + f64 tensor matmul/transpose; native+interp verified, in tk suite; no window backend, TLS, or GPU tensors yet |
-| Script mode | 🟢 | top-level code, inferred locals, compound assignment; examples/script.tk |
+| Script mode | 🟢 | top-level code, inferred locals, compound assignment, library imports via use; examples/script.tk, examples/script_import.tk, examples/text.tk |
 | Packages, REPL, tools | 🟡 | pkg check/build + local registry stage 1 (publish/list/search/install), REPL variables/clear, debugger trace stage 1 (`tk debug file.tk [break-word]`); no network registry or stepping yet |
 | ARM64 target | 🟠 | stage 5: .arm ELF + .apie PIE + .amach Mach-O stage 1, integer functions/calls/recursion, vars/expressions, if/whl/for/for-in, static arrays + known strings in main with bounds traps, integer structs + enums/match lowered to plain variables, out int/string, unsupported rejected; emulator + 60-program fuzz differential PASS, no ARM/Apple hardware yet |
 | Consoles | 🔴 | Xbox/PlayStation/Nintendo design only (docs/CONSOLES.md); dev kits, SDKs, signing and certification are external gates |
@@ -33,5 +33,5 @@ Legend: 🟢 full ready · 🟡 almost done · 🟠 skeleton / little progress �
 | Old docs on GitHub | 🔵 | changelogs removed; dead model files next |
 | Windows build crash | 🔵 | runs verified; clean build crashes, page-by-page probing fix awaiting laptop test |
 
-Suites: make test 70 PASS, make test-native 76 PASS, tk suite 64 PASS, Tk fuzz 60 PASS, socket test PASS.
+Suites: make test 70 PASS, make test-native 76 PASS, tk suite 74 PASS, Tk fuzz 70 PASS, socket test PASS.
 
