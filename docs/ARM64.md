@@ -1,23 +1,31 @@
-# ARM64 target — stage 3
+# ARM64 target — stage 4
 
 `tk build hello.tk hello.arm` writes a real ARM64 (AArch64) Linux ELF
 executable, hand-encoded in Tk (`compiler/arm64_writer.tk`): no
 assembler, no linker, no C.
 
-Stage 3 subset: script mode or `fn main`, plus integer functions
+Stage 4 subset: script mode or `fn main`, plus integer functions
 with up to 8 parameters, calls, mutual recursion and self-recursion
 (locals live in stack frames, so recursion cannot clobber caller
 variables); integer/boolean variables, expressions (`+ - * / %`,
-comparisons, `&& || !`, parentheses, `len` of a string), assignment
-and compound assignment, `if`/`els`/`elif`, `whl`/`while`, `for`
-ranges with `step`, `brk`/`cnt`, `out(integer)`, `out("literal")`,
-`out(string name)` in main, `ret` value/exit code. Division/modulo
-by zero prints the same runtime error as native and exits 1.
-Overflow is not trapped on ARM64 yet.
+comparisons, `&& || !`, parentheses, `len`), assignment and
+compound assignment (including `xs[i] += expr`), `if`/`els`/`elif`,
+`whl`/`while`, `for` ranges with `step`, `brk`/`cnt`,
+`out(integer)`, `out("literal")`, `out(string name)` in main,
+`ret` value/exit code. Division/modulo by zero prints the same
+runtime error as native and exits 1. Overflow is not trapped on
+ARM64 yet.
 
-Anything else (modules, structs, enums, match, arrays, floats,
-string parameters/locals, wrong argument count) is rejected with a
-compile failure instead of being silently dropped.
+Stage 4 adds, in main only: static integer arrays (literal,
+index load/store, `len`, `for x in xs`, bounds trap with the native
+error message) and known strings (index byte, `len`, `==`/`!=`,
+concatenation of literals and names). Array data is 8-byte aligned
+after the string blob. Dynamic `push`, string/array parameters and
+locals, and runtime-built strings are not supported yet.
+
+Anything else (modules, structs, enums, match, floats, wrong
+argument count) is rejected with a compile failure instead of being
+silently dropped.
 
 Android PIE stage: `tk build hello.tk hello.apie` writes a
 position-independent `ET_DYN` ARM64 ELF (load base 0, PT_LOAD +
@@ -25,13 +33,27 @@ PT_DYNAMIC, no relocations needed because all emitted code is
 PC-relative). See [ANDROID.md](ANDROID.md) for what is still
 missing before this is an Android app.
 
+ARM64 Mach-O stage 1: `tk build hello.tk hello.amach` writes a
+Mach-O 64 ARM64 executable (MH_MAGIC_64, CPU_TYPE_ARM64, one
+__TEXT segment, LC_MAIN) using macOS ARM64 syscalls (`x16` number,
+`svc #0x80`: write 4, exit 1). `file` reports "Mach-O 64-bit
+arm64 executable". Honest limit: no code signature and no
+dyld/libSystem load commands yet, so modern macOS/iOS will refuse
+to run it unsigned; iOS also needs an app bundle and signing.
+Verified by header parse and the instruction emulator, not on
+Apple hardware. Consoles: see [CONSOLES.md](CONSOLES.md).
+
 Verification: `file` reports ELF 64-bit ARM aarch64, e_machine 183;
 `tools/arm64_tests.sh` differential-tests native output against
 `tools/arm64_emulate.py`, a small emulator for exactly the emitted
 instruction subset (hello, loops/if, expressions, comparisons,
 nested break/continue, step, string variables, division by zero,
 fn main, function calls, fib recursion, function locals, mutual
-recursion, Android PIE, plus rejection cases).
+recursion, Android PIE, ARM64 Mach-O, arrays, for-in, string
+stage 4, bounds traps, plus rejection cases).
+`tools/fuzz_differential.py` generates 60 deterministic script
+programs and checks native, interpreter, ARM64 ELF and ARM64
+Mach-O outputs agree.
 
 Honest limit: not run on ARM hardware or qemu (neither available on
 the development machine). The emulator is a semantics check, not a

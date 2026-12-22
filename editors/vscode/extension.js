@@ -31,6 +31,41 @@ const COMPLETIONS = [
   ['v0d', 'TypeParameter', 'void'],
 ];
 
+// Hover stage 1: static docs for keywords/builtins/types, same
+// source list as autocomplete. No language server yet, so user
+// symbols from the current file have no hover.
+const HOVER_DOCS = {
+  out: 'out(value, ...) — print each value on its own line',
+  len: 'len(x) — length of a string or array',
+  push: 'push(array, value) — append, returns the array',
+  fn: 'fn name(params) — function; script mode infers types',
+  whl: 'whl cond — while loop (compact spelling)',
+  els: 'els — else branch (compact spelling)',
+  elif: 'elif cond — else-if branch',
+  ret: 'ret value — return from function / exit code in main',
+  brk: 'brk — break out of a loop',
+  cnt: 'cnt — continue with the next loop iteration',
+  stc: 'stc Name { field:type } — struct declaration',
+  enm: 'enm Name { Variant } — enum declaration',
+  mtc: 'mtc value { Variant => { } } — match',
+  use: 'use "module.tk" — import a module',
+  arena_reset: 'arena_reset() — rewind the arena allocator; invalidates live allocations',
+};
+function hoverText(word) {
+  if (HOVER_DOCS[word]) return '**' + word + '**\n\n' + HOVER_DOCS[word];
+  const entry = COMPLETIONS.find(([label]) => label === word);
+  if (!entry) return null;
+  return '**' + word + '** — ' + entry[2];
+}
+function provideHover(document, position) {
+  if (!document || typeof document.getWordRangeAtPosition !== 'function') return null;
+  const range = document.getWordRangeAtPosition(position);
+  if (!range) return null;
+  const text = hoverText(document.getText(range));
+  if (!text) return null;
+  return new vscode.Hover(new vscode.MarkdownString(text), range);
+}
+
 function completionItems() {
   return COMPLETIONS.map(([label, kind, detail]) => {
     const item = new vscode.CompletionItem(label, vscode.CompletionItemKind[kind]);
@@ -121,9 +156,12 @@ function activate(context) {
   context.subscriptions.push(vscode.languages.registerCompletionItemProvider('tk', {
     provideCompletionItems: () => completionItems(),
   }));
+  context.subscriptions.push(vscode.languages.registerHoverProvider('tk', {
+    provideHover,
+  }));
   context.subscriptions.push(vscode.workspace.onDidOpenTextDocument(checkDocument));
   context.subscriptions.push(vscode.workspace.onDidSaveTextDocument(checkDocument));
   vscode.workspace.textDocuments.forEach(checkDocument);
 }
 function deactivate() { if (diagnostics) diagnostics.dispose(); }
-module.exports = { activate, deactivate, parseCheckOutput, shellQuote, completionItems, COMPLETIONS };
+module.exports = { activate, deactivate, parseCheckOutput, shellQuote, completionItems, COMPLETIONS, hoverText, provideHover, HOVER_DOCS };

@@ -51,7 +51,7 @@ fn main()->i32 {
     out("version 0.9.163")
     if fs.exists("tk.pkg") { out("tk.pkg found") } els { out("tk.pkg missing (tk pkg init creates one)") }
     if fs.exists("examples/hello.tk") { out("examples/hello.tk found") } els { out("examples not in this folder") }
-    out("targets: .tke Linux ELF, .exe Windows PE, .mac Mach-O stage 1, .arm ARM64 ELF stage 3, .apie ARM64 PIE stage 2")
+    out("targets: .tke Linux ELF, .exe Windows PE, .mac Mach-O stage 1, .arm ARM64 ELF stage 4, .apie ARM64 PIE stage 2, .amach ARM64 Mach-O stage 1")
     out("doctor ok")
     ret 0
   }
@@ -207,17 +207,19 @@ fn main()->i32 {
   var mac:bol=false
   var arm:bol=false
   var apie:bol=false
+  var armac:bol=false
   if len(output)>=4 && str.slice(output,len(output)-4,len(output))==".exe" { windows=true }
   if len(output)>=4 && str.slice(output,len(output)-4,len(output))==".mac" { mac=true }
   if len(output)>=4 && str.slice(output,len(output)-4,len(output))==".arm" { arm=true }
   if len(output)>=5 && str.slice(output,len(output)-5,len(output))==".apie" { arm=true; apie=true }
+  if len(output)>=6 && str.slice(output,len(output)-6,len(output))==".amach" { armac=true }
   var code:array=[]
-  if windows { code=native_codegen_file_win(input) } els if mac { code=native_codegen_file_mac(input) } els if arm { code=arm64_codegen_file(input) } els { code=native_codegen_file(input) }
+  if windows { code=native_codegen_file_win(input) } els if mac { code=native_codegen_file_mac(input) } els if armac { code=arm64_codegen_file_mac(input) } els if arm { code=arm64_codegen_file(input) } els { code=native_codegen_file(input) }
   if len(code)==0 {
     out("Tk driver: compile failed")
     ret 1
   }
-  if windows { fs.write_bytes(output,pe_executable(code)) } els if mac { fs.write_bytes(output,macho_executable(code)); fs.make_executable(output) } els if apie { fs.write_bytes(output,arm64_pie_elf(code)); fs.make_executable(output) } els if arm { fs.write_bytes(output,arm64_elf(code)); fs.make_executable(output) } els { fs.write_bytes(output,elf_executable(code)); fs.make_executable(output) }
+  if windows { fs.write_bytes(output,pe_executable(code)) } els if mac { fs.write_bytes(output,macho_executable(code)); fs.make_executable(output) } els if armac { fs.write_bytes(output,arm64_macho(code)); fs.make_executable(output) } els if apie { fs.write_bytes(output,arm64_pie_elf(code)); fs.make_executable(output) } els if arm { fs.write_bytes(output,arm64_elf(code)); fs.make_executable(output) } els { fs.write_bytes(output,elf_executable(code)); fs.make_executable(output) }
   out("Tk driver: wrote "+output)
   out(len(code))
   ret 0

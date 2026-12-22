@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tiny AArch64 emulator for Tk's ARM64 stage 3 subset.
+"""Tiny AArch64 emulator for Tk's ARM64 stage 4 subset.
 
 This is a verification aid, not a claim of running on ARM hardware:
 it decodes only the instructions compiler/arm64_writer.tk emits,
@@ -22,14 +22,35 @@ def sx(value, bits):
 
 class Emu:
     def __init__(self, data):
-        if data[:4] != b"\x7fELF" or data[18:20] != struct.pack("<H", 183):
-            raise ValueError("not an AArch64 ELF")
-        self.entry = struct.unpack_from("<Q", data, 24)[0]
-        phoff = struct.unpack_from("<Q", data, 32)[0]
-        p_offset, p_vaddr, _, p_filesz = struct.unpack_from("<QQQQ", data, phoff + 8)
-        self.base = p_vaddr
         self.mem = bytearray(1 << 20)
-        self.mem[:p_filesz] = data[p_offset:p_offset + p_filesz]
+        if data[:4] == struct.pack("<I", 0xFEEDFACF):
+            # ARM64 Mach-O stage 1: __TEXT segment + LC_MAIN.
+            if struct.unpack_from("<I", data, 4)[0] != 0x0100000C:
+                raise ValueError("not an ARM64 Mach-O")
+            ncmds = struct.unpack_from("<I", data, 16)[0]
+            off = 32
+            self.base = None
+            entryoff = None
+            for _ in range(ncmds):
+                cmd, cmdsize = struct.unpack_from("<II", data, off)
+                if cmd == 0x19:  # LC_SEGMENT_64
+                    vmaddr, _, fileoff, filesz = struct.unpack_from("<QQQQ", data, off + 24)
+                    self.base = vmaddr
+                    self.mem[:filesz] = data[fileoff:fileoff + filesz]
+                elif cmd == 0x80000028:  # LC_MAIN
+                    entryoff = struct.unpack_from("<Q", data, off + 8)[0]
+                off += cmdsize
+            if self.base is None or entryoff is None:
+                raise ValueError("Mach-O missing segment or LC_MAIN")
+            self.entry = self.base + entryoff
+        elif data[:4] == b"\x7fELF" and data[18:20] == struct.pack("<H", 183):
+            self.entry = struct.unpack_from("<Q", data, 24)[0]
+            phoff = struct.unpack_from("<Q", data, 32)[0]
+            p_offset, p_vaddr, _, p_filesz = struct.unpack_from("<QQQQ", data, phoff + 8)
+            self.base = p_vaddr
+            self.mem[:p_filesz] = data[p_offset:p_offset + p_filesz]
+        else:
+            raise ValueError("not an AArch64 ELF or Mach-O")
         self.regs = [0] * 31
         self.sp = self.base + len(self.mem) - 16
         self.pc = self.entry
@@ -65,6 +86,7 @@ class Emu:
             10: self.n == self.v, 11: self.n != self.v,
             12: not self.z and self.n == self.v,
             13: self.z or self.n != self.v,
+            2: self.c, 3: not self.c,
         }[cond]
 
     def set_flags_sub(self, a, b):
@@ -120,8 +142,11 @@ class Emu:
         elif word == 0xD65F03C0:
             self.pc = self.regs[30]
             name = "ret"
-        elif word == 0xD4000001:
-            num = self.regs[8]
+        elif word in (0xD4000001, 0xD4001001):
+            if word == 0xD4001001:  # macOS svc #0x80, number in x16
+                num = {4: 64, 1: 93}.get(self.regs[16], -1)
+            else:
+                num = self.regs[8]
             if num == 64:
                 self.out += self.read(self.regs[1], self.regs[2])
                 self.regs[0] = self.regs[2]
@@ -177,6 +202,17 @@ class Emu:
             addr = self.get(rn, sp_ok=True) + (((word >> 10) & 0xFFF) << 3)
             self.set(rd, struct.unpack("<Q", self.read(addr, 8))[0])
             name = f"ldr x{rd}, [x{rn}]"
+        elif word & 0xFFE0FC00 in (0xF8607800, 0xF8207800, 0x38607800):
+            addr = self.get(rn, sp_ok=True) + (self.get(rm) << (3 if word & 0xFF000000 else 0))
+            if word & 0xFFE0FC00 == 0xF8607800:
+                self.set(rd, struct.unpack("<Q", self.read(addr, 8))[0])
+                name = f"ldr x{rd}, [x{rn}, x{rm}, lsl 3]"
+            elif word & 0xFFE0FC00 == 0xF8207800:
+                self.write(addr, struct.pack("<Q", self.get(rd)))
+                name = f"str x{rd}, [x{rn}, x{rm}, lsl 3]"
+            else:
+                self.set(rd, self.read(addr, 1)[0])
+                name = f"ldrb w{rd}, [x{rn}, x{rm}]"
         elif word & 0xFFE00000 == 0x39000000:
             addr = self.get(rn, sp_ok=True) + ((word >> 10) & 0xFFF)
             self.write(addr, bytes([self.get(rd) & 0xFF]))

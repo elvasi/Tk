@@ -1,29 +1,33 @@
 #tk 0.1
 #mode app
 
-// ARM64 (AArch64) Linux ELF target, stage 3.
+// ARM64 (AArch64) target, stage 4.
 // `tk build hello.tk hello.arm` writes a real ARM64 ELF executable:
 // hand-encoded AArch64 instructions, no assembler, no linker, no C.
 // This is the bridge to phones, modern Macs and ARM consoles.
 //
-// Stage 3 subset: script mode or fn main, plus integer functions
+// Stage 4 subset: script mode or fn main, plus integer functions
 // with up to 8 parameters, calls and recursion (locals live in
 // stack frames, so recursion cannot clobber caller variables).
 // Integer/boolean variables (main: up to 10, in x19-x28),
 // expressions (+ - * / %, comparisons, && || !, parentheses, len
 // of a string), assignment and compound assignment, if/els/elif,
-// whl/while, for ranges (step included), brk/cnt, out(integer),
-// out("literal"), out(string name in main), ret code/value.
-// Division/modulo by zero exits 1. Overflow is not trapped on ARM64
-// yet. Anything else (modules, structs, enums, match, arrays,
-// floats, string parameters/locals) is rejected with a compile failure
+// whl/while, for ranges (step included) and for-in over a main
+// integer array, brk/cnt, out(integer), out("literal"),
+// out(string name in main), ret code/value. Stage 4 adds static
+// integer arrays in main (literal, index load/store, len, for-in,
+// bounds trap) and known strings in main (index byte, len, equality
+// and concatenation of literals/names). Division/modulo by zero and
+// array/string bounds exit 1. Overflow is not trapped on ARM64 yet.
+// Anything else (modules, structs, enums, match, floats, string or
+// array parameters/locals, dynamic push) is rejected with a compile failure
 // instead of being silently dropped. Not run on ARM hardware or an
 // emulator yet: file type, disassembly and a small instruction
 // emulator in tools/ are the verification so far.
 
 use "script_mode.tk"
 
-stc AGen { src:str, tokens:array, pos:i32, code:array, names:str, str_names:str, str_labels:array, str_lens:array, blob:str, label_pos:array, fix_pos:array, fix_label:array, fix_kind:array, break_labels:array, cont_labels:array, break_sp:array, err_id:i32, print_label:i32, trap_label:i32, trap_str:i32, fn_names:str, fn_labels:array, fn_at:array, fn_params:array, in_fn:bol, local_names:str }
+stc AGen { src:str, tokens:array, pos:i32, code:array, names:str, str_names:str, str_labels:array, str_lens:array, blob:str, label_pos:array, fix_pos:array, fix_label:array, fix_kind:array, break_labels:array, cont_labels:array, break_sp:array, err_id:i32, print_label:i32, trap_label:i32, trap_str:i32, fn_names:str, fn_labels:array, fn_at:array, fn_params:array, in_fn:bol, local_names:str, arr_names:str, arr_lens:array, arr_labels:array, bounds_label:i32, bounds_str:i32, is_mac:bol, tmp_str:str, sbounds_label:i32, sbounds_str:i32 }
 
 fn a64_word(var code:array,var w:i64)->array {
   for i in 0..4 { code=push(code,w%256); w=w/256 }
@@ -122,9 +126,29 @@ fn a64_cset(var g:AGen,rd:i64,cond:i64)->AGen {
   if cond%2==1 { inv=cond-1 }
   ret a64_emit(g,2594113504+inv*4096+rd)
 }
-fn a64_exit_x0(var g:AGen)->AGen {
-  g=a64_movz(g,8,93)
+fn a64_syscall(var g:AGen,linux_num:i64,mac_num:i64)->AGen {
+  if g.is_mac {
+    g=a64_movz(g,16,mac_num)
+    ret a64_emit(g,3556773889)
+  }
+  g=a64_movz(g,8,linux_num)
   ret a64_emit(g,3556769793)
+}
+fn a64_exit_x0(var g:AGen)->AGen {
+  ret a64_syscall(g,93,1)
+}
+// adr x9, label (fix kind 4)
+fn a64_adr_x9(var g:AGen,lab:i32)->AGen {
+  ret a64_branch(g,268435465,lab,4)
+}
+// Trap to bounds handler if unsigned reg >= size (catches negatives).
+fn a64_bounds_check(var g:AGen,reg:i64,size:i64)->AGen {
+  g=a64_emit(g,4043309056+size*1024+reg*32+31)
+  ret a64_branch(g,1409286146,g.bounds_label,2)
+}
+fn a64_sbounds_check(var g:AGen,reg:i64,size:i64)->AGen {
+  g=a64_emit(g,4043309056+size*1024+reg*32+31)
+  ret a64_branch(g,1409286146,g.sbounds_label,2)
 }
 
 fn a64_text(var g:AGen)->str {
@@ -172,6 +196,7 @@ fn a64_declare(var g:AGen,name:str)->AGen {
   }
   if a64_index(g.names,name)>=0 { ret g }
   if a64_index(g.str_names,name)>=0 { g.err_id=1; ret g }
+  if a64_index(g.arr_names,name)>=0 { g.err_id=1; ret g }
   var count:i32=0
   for i in 0..len(g.names) { if g.names[i]==124 { count=count+1 } }
   if count-1>=10 { g.err_id=1; ret g }
@@ -243,10 +268,52 @@ fn a64_write_string(var g:AGen,idx:i32)->AGen {
   g=a64_branch(g,268435457,g.str_labels[idx],3)
   g=a64_movz(g,2,g.str_lens[idx])
   g=a64_movz(g,0,1)
-  g=a64_movz(g,8,64)
-  ret a64_emit(g,3556769793)
+  ret a64_syscall(g,64,4)
 }
 
+fn a64_kind_at(var g:AGen,off:i32)->i32 {
+  if g.pos+off>=len(g.tokens) || g.pos+off<0 { ret 0 }
+  ret scan_kind(g.tokens[g.pos+off])
+}
+// Is a known-string expression (literal/name joined by +) ahead?
+// for_out requires a , or ) terminator; assignment allows a new
+// statement to follow. Dynamic strings are not supported on ARM64.
+fn a64_string_ahead(var g:AGen,for_out:bol)->bol {
+  if g.in_fn { ret false }
+  var off:i32=0
+  whl true {
+    if a64_kind_at(g,off)==5 { off=off+1 }
+    els if a64_kind_at(g,off)==1 && a64_index(g.str_names,a64_peek(g,off))>=0 { off=off+1 }
+    els { ret false }
+    if a64_peek(g,off)=="+" { off=off+1 } els { brk }
+  }
+  let term:str=a64_peek(g,off)
+  if for_out { ret term=="," || term==")" }
+  if term=="+" || term=="-" || term=="*" || term=="/" || term=="%" || term=="==" || term=="!=" || term=="<" || term==">" || term=="<=" || term==">=" || term=="&&" || term=="||" || term=="." || term=="," || term==")" || term=="]" { ret false }
+  ret true
+}
+// Consume a known-string expression; result in g.tmp_str.
+fn a64_parse_known_string(var g:AGen)->AGen {
+  g.tmp_str=""
+  var done:bol=false
+  whl !done {
+    if a64_kind(g)==5 {
+      g.tmp_str=g.tmp_str+a64_unescape(a64_text(g))
+      g.pos=g.pos+1
+    } els {
+      let idx:i32=a64_index(g.str_names,a64_text(g))
+      // stored text carries a trailing newline for out(); strip it
+      var stored:str=""
+      var blob_off:i32=0
+      for si in 0..idx { blob_off=blob_off+g.str_lens[si] }
+      stored=str.slice(g.blob,blob_off,blob_off+g.str_lens[idx]-1)
+      g.tmp_str=g.tmp_str+stored
+      g.pos=g.pos+1
+    }
+    if a64_text(g)=="+" { g.pos=g.pos+1 } els { done=true }
+  }
+  ret g
+}
 fn a64_primary(var g:AGen)->AGen {
   let word:str=a64_text(g)
   if a64_kind(g)==2 {
@@ -272,11 +339,31 @@ fn a64_primary(var g:AGen)->AGen {
     } els {
       let idx:i32=a64_index(g.str_names,a64_text(g))
       if idx>=0 { size=g.str_lens[idx]-1 }
+      let aidx:i32=a64_index(g.arr_names,a64_text(g))
+      if aidx>=0 { size=g.arr_lens[aidx] }
       g.pos=g.pos+1
     }
     g=a64_expect(g,")")
     if size<0 { g.err_id=1; ret g }
     ret a64_mov_imm(g,0,size)
+  }
+  if a64_kind(g)==1 && a64_peek(g,1)=="[" {
+    let aidx2:i32=a64_index(g.arr_names,word)
+    let sidx2:i32=a64_index(g.str_names,word)
+    if g.in_fn || (aidx2<0 && sidx2<0) { g.err_id=1; g.pos=g.pos+1; ret g }
+    g.pos=g.pos+2
+    g=a64_expr(g)
+    g=a64_expect(g,"]")
+    if aidx2>=0 {
+      g=a64_bounds_check(g,0,g.arr_lens[aidx2])
+      g=a64_mov_reg(g,1,0)
+      g=a64_adr_x9(g,g.arr_labels[aidx2])
+      ret a64_emit(g,4167071744+1*65536+9*32+0)
+    }
+    g=a64_sbounds_check(g,0,g.str_lens[sidx2]-1)
+    g=a64_mov_reg(g,1,0)
+    g=a64_adr_x9(g,g.str_labels[sidx2])
+    ret a64_emit(g,945846272+1*65536+9*32+0)
   }
   if a64_kind(g)==1 && a64_peek(g,1)=="(" {
     let fidx:i32=a64_index(g.fn_names,word)
@@ -330,6 +417,21 @@ fn a64_unary(var g:AGen)->AGen {
 // Binary level: ops is a |op|op| blob, next level by number.
 fn a64_binary(var g:AGen,level:i32)->AGen {
   if level>=5 { ret a64_unary(g) }
+  if level==2 && g.in_fn==false && (a64_peek(g,1)=="==" || a64_peek(g,1)=="!=") {
+    let left_known:bol=a64_kind(g)==5 || a64_index(g.str_names,a64_text(g))>=0
+    let right_known:bol=a64_kind_at(g,2)==5 || a64_index(g.str_names,a64_peek(g,2))>=0
+    if left_known && right_known {
+      g=a64_parse_known_string(g)
+      let left_text:str=g.tmp_str
+      let eq_op:str=a64_text(g)
+      g.pos=g.pos+1
+      g=a64_parse_known_string(g)
+      var eq_val:i64=0
+      if left_text==g.tmp_str { eq_val=1 }
+      if eq_op=="!=" { eq_val=1-eq_val }
+      ret a64_mov_imm(g,0,eq_val)
+    }
+  }
   g=a64_binary(g,level+1)
   whl g.err_id==0 {
     let op:str=a64_text(g)
@@ -391,11 +493,53 @@ fn a64_block(var g:AGen)->AGen {
 }
 fn a64_assign_rhs(var g:AGen,name:str)->AGen {
   // pos is just after "="
-  if a64_kind(g)==5 {
-    if g.in_fn { g.err_id=1; g.pos=g.pos+1; ret g }
-    let text:str=a64_unescape(a64_text(g))
-    g.pos=g.pos+1
-    ret a64_add_string(g,name,text)
+  if a64_text(g)=="[" {
+    if g.in_fn { g.err_id=1; ret g }
+    if a64_index(g.names,name)>=0 || a64_index(g.str_names,name)>=0 { g.err_id=1; ret g }
+    let start_pos:i32=g.pos
+    var commas:i32=0
+    var depth:i32=0
+    var scan:i32=g.pos
+    whl scan<len(g.tokens) {
+      g.pos=scan
+      let w:str=a64_text(g)
+      if w=="[" || w=="(" { depth=depth+1 }
+      if w=="]" || w==")" {
+        depth=depth-1
+        if depth==0 { brk }
+      }
+      if depth==1 && w=="," { commas=commas+1 }
+      scan=scan+1
+    }
+    var elems:i32=commas+1
+    if scan==start_pos+1 { elems=0 }
+    let lab:i32=len(g.label_pos)
+    g=a64_new_label(g)
+    let existing:i32=a64_index(g.arr_names,name)
+    var aidx:i32=existing
+    if existing>=0 {
+      g.arr_lens[existing]=elems
+      g.arr_labels[existing]=lab
+    } els {
+      aidx=len(g.arr_lens)
+      g.arr_names=g.arr_names+name+"|"
+      g.arr_lens=push(g.arr_lens,elems)
+      g.arr_labels=push(g.arr_labels,lab)
+    }
+    g.pos=start_pos+1
+    for ei in 0..elems {
+      if ei>0 { g=a64_expect(g,",") }
+      if a64_kind(g)==5 { g.err_id=1; ret g }
+      g=a64_expr(g)
+      g=a64_adr_x9(g,lab)
+      g=a64_emit(g,4177526784+ei*1024+9*32+0)
+    }
+    ret a64_expect(g,"]")
+  }
+  if a64_string_ahead(g,false) {
+    if a64_index(g.names,name)>=0 || a64_index(g.arr_names,name)>=0 { g.err_id=1; ret g }
+    g=a64_parse_known_string(g)
+    ret a64_add_string(g,name,g.tmp_str)
   }
   g=a64_declare(g,name)
   g=a64_expr(g)
@@ -408,15 +552,10 @@ fn a64_out(var g:AGen)->AGen {
   whl g.err_id==0 && a64_text(g)!=")" {
     if !first { g=a64_expect(g,",") }
     first=false
-    if a64_kind(g)==5 {
-      let text:str=a64_unescape(a64_text(g))
-      g.pos=g.pos+1
-      g=a64_add_string(g,"",text)
+    if a64_string_ahead(g,true) {
+      g=a64_parse_known_string(g)
+      g=a64_add_string(g,"",g.tmp_str)
       g=a64_write_string(g,len(g.str_labels)-1)
-    } els if a64_kind(g)==1 && g.in_fn==false && a64_index(g.str_names,a64_text(g))>=0 && (a64_peek(g,1)=="," || a64_peek(g,1)==")") {
-      let idx:i32=a64_index(g.str_names,a64_text(g))
-      g.pos=g.pos+1
-      g=a64_write_string(g,idx)
     } els {
       g=a64_expr(g)
       g=a64_branch(g,2483027968,g.print_label,1)
@@ -474,6 +613,45 @@ fn a64_stmt(var g:AGen)->AGen {
     let name:str=a64_text(g)
     g.pos=g.pos+1
     g=a64_expect(g,"in")
+    if g.in_fn==false && a64_index(g.arr_names,a64_text(g))>=0 && a64_peek(g,1)!=".." && a64_peek(g,1)!="..=" {
+      let arr_idx:i32=a64_index(g.arr_names,a64_text(g))
+      g.pos=g.pos+1
+      g=a64_declare(g,name)
+      if g.err_id!=0 { ret g }
+      g=a64_mov_imm(g,0,0)
+      g=a64_push_x0(g)
+      let fstart:i32=len(g.label_pos)
+      g=a64_new_label(g)
+      let fcont:i32=len(g.label_pos)
+      g=a64_new_label(g)
+      let fend:i32=len(g.label_pos)
+      g=a64_new_label(g)
+      let fbreak:i32=len(g.label_pos)
+      g=a64_new_label(g)
+      g=a64_set_label(g,fstart)
+      g=a64_emit(g,4181721088+31*32+0)
+      g=a64_emit(g,4043309056+g.arr_lens[arr_idx]*1024+0*32+31)
+      g=a64_branch(g,1409286146,fend,2)
+      g=a64_mov_reg(g,1,0)
+      g=a64_adr_x9(g,g.arr_labels[arr_idx])
+      g=a64_emit(g,4167071744+1*65536+9*32+0)
+      g=a64_store_var(g,name)
+      g.break_labels=push(g.break_labels,fbreak)
+      g.cont_labels=push(g.cont_labels,fcont)
+      g.break_sp=push(g.break_sp,16)
+      g=a64_block(g)
+      g.break_labels=a64_drop_last(g.break_labels)
+      g.cont_labels=a64_drop_last(g.cont_labels)
+      g.break_sp=a64_drop_last(g.break_sp)
+      g=a64_set_label(g,fcont)
+      g=a64_emit(g,4181721088+31*32+0)
+      g=a64_add_imm(g,0,0,1)
+      g=a64_emit(g,4177526784+31*32+0)
+      g=a64_branch(g,335544320,fstart,1)
+      g=a64_set_label(g,fend)
+      g=a64_add_imm(g,31,31,16)
+      ret a64_set_label(g,fbreak)
+    }
     g=a64_declare(g,name)
     g=a64_expr(g)
     g=a64_store_var(g,name)
@@ -582,6 +760,37 @@ fn a64_stmt(var g:AGen)->AGen {
     g=a64_mov_imm(g,0,0)
     ret a64_store_var(g,name)
   }
+  if a64_kind(g)==1 && a64_peek(g,1)=="[" {
+    let aname:str=word
+    let aidx3:i32=a64_index(g.arr_names,aname)
+    if g.in_fn || aidx3<0 { g.err_id=1; g.pos=g.pos+1; ret g }
+    g.pos=g.pos+2
+    g=a64_expr(g)
+    g=a64_expect(g,"]")
+    let assign_op:str=a64_text(g)
+    if assign_op!="=" && assign_op!="+=" && assign_op!="-=" && assign_op!="*=" { g.err_id=1; ret g }
+    g.pos=g.pos+1
+    g=a64_push_x0(g)
+    if assign_op!="=" {
+      g=a64_emit(g,4181721088+31*32+1)
+      g=a64_bounds_check(g,1,g.arr_lens[aidx3])
+      g=a64_adr_x9(g,g.arr_labels[aidx3])
+      g=a64_emit(g,4167071744+1*65536+9*32+0)
+      g=a64_push_x0(g)
+    }
+    g=a64_expr(g)
+    if assign_op!="=" {
+      g=a64_mov_reg(g,2,0)
+      g=a64_pop_x1(g)
+      if assign_op=="+=" { g=a64_emit(g,2332033024+2*65536+1*32+0) }
+      if assign_op=="-=" { g=a64_emit(g,3405774848+2*65536+1*32+0) }
+      if assign_op=="*=" { g=a64_emit(g,2600500224+2*65536+1*32+0) }
+    }
+    g=a64_pop_x1(g)
+    g=a64_bounds_check(g,1,g.arr_lens[aidx3])
+    g=a64_adr_x9(g,g.arr_labels[aidx3])
+    ret a64_emit(g,4162877440+1*65536+9*32+0)
+  }
   if a64_kind(g)==1 && a64_peek(g,1)=="=" {
     let name:str=word
     g.pos=g.pos+2
@@ -651,8 +860,7 @@ fn a64_print_routine(var g:AGen)->AGen {
   g=a64_add_imm(g,2,31,48)
   g=a64_emit(g,3405774848+9*65536+2*32+2)
   g=a64_movz(g,0,1)
-  g=a64_movz(g,8,64)
-  g=a64_emit(g,3556769793)
+  g=a64_syscall(g,64,4)
   g=a64_add_imm(g,31,31,48)
   ret a64_emit(g,3596551104)
 }
@@ -678,6 +886,11 @@ fn a64_patch(var g:AGen)->array {
       var v:i64=offset
       if v<0 { v=v+2097152 }
       wval=268435457+(v%4)*536870912+(v/4)*32
+    }
+    if g.fix_kind[f]==4 {
+      var v4:i64=offset
+      if v4<0 { v4=v4+2097152 }
+      wval=268435465+(v4%4)*536870912+(v4/4)*32
     }
     for i in 0..4 {
       bytes[at+i]=wval%256
@@ -817,11 +1030,13 @@ fn a64_emit_fn(var g:AGen,fidx:i32)->AGen {
   ret a64_fn_epilogue(g)
 }
 
-// Compile the stage 3 subset to AArch64 code bytes, [] if unsupported.
-fn arm64_codegen(src_in:str)->array {
+// Compile the stage 4 subset to AArch64 code bytes, [] if unsupported.
+fn arm64_codegen_mode(src_in:str,is_mac:bol)->array {
   let src:str=script_expand(src_in)
-  var g:AGen=AGen{src:src, tokens:scan_text(src), pos:0, code:[], names:"|", str_names:"|", str_labels:[], str_lens:[], blob:"", label_pos:[0-1,0-1], fix_pos:[], fix_label:[], fix_kind:[], break_labels:[], cont_labels:[], break_sp:[], err_id:0, print_label:0, trap_label:1, trap_str:0, fn_names:"|", fn_labels:[], fn_at:[], fn_params:[], in_fn:false, local_names:"|"}
+  var g:AGen=AGen{src:src, tokens:scan_text(src), pos:0, code:[], names:"|", str_names:"|", str_labels:[], str_lens:[], blob:"", label_pos:[0-1,0-1,0-1,0-1], fix_pos:[], fix_label:[], fix_kind:[], break_labels:[], cont_labels:[], break_sp:[], err_id:0, print_label:0, trap_label:1, trap_str:0, fn_names:"|", fn_labels:[], fn_at:[], fn_params:[], in_fn:false, local_names:"|", arr_names:"|", arr_lens:[], arr_labels:[], bounds_label:2, bounds_str:1, is_mac:is_mac, tmp_str:"", sbounds_label:3, sbounds_str:2}
   g=a64_add_string(g,"","Tk runtime error: division by zero")
+  g=a64_add_string(g,"","Tk runtime error: array index out of bounds")
+  g=a64_add_string(g,"","Tk runtime error: string index out of bounds")
   // Collect function definitions; reject other declarations.
   var scan:i32=0
   var main_at:i32=0-1
@@ -893,12 +1108,31 @@ fn arm64_codegen(src_in:str)->array {
   g=a64_write_string(g,g.trap_str)
   g=a64_mov_imm(g,0,1)
   g=a64_exit_x0(g)
+  g=a64_set_label(g,g.bounds_label)
+  g=a64_write_string(g,g.bounds_str)
+  g=a64_mov_imm(g,0,1)
+  g=a64_exit_x0(g)
+  g=a64_set_label(g,g.sbounds_label)
+  g=a64_write_string(g,g.sbounds_str)
+  g=a64_mov_imm(g,0,1)
+  g=a64_exit_x0(g)
   var blob_off:i32=0
   for s in 0..len(g.str_labels) {
     g.label_pos[g.str_labels[s]]=len(g.code)+blob_off
     blob_off=blob_off+g.str_lens[s]
   }
+  var arr_off:i32=len(g.blob)
+  whl arr_off%8!=0 { arr_off=arr_off+1 }
+  for a in 0..len(g.arr_labels) {
+    g.label_pos[g.arr_labels[a]]=len(g.code)+arr_off
+    arr_off=arr_off+g.arr_lens[a]*8
+  }
   for t in 0..len(g.blob) { g.code=push(g.code,g.blob[t]) }
+  var pad:i32=len(g.blob)
+  whl pad%8!=0 { g.code=push(g.code,0); pad=pad+1 }
+  for a2 in 0..len(g.arr_lens) {
+    for slot in 0..g.arr_lens[a2]*8 { g.code=push(g.code,0) }
+  }
   ret a64_patch(g)
 }
 
@@ -986,8 +1220,58 @@ fn arm64_pie_elf(code:array)->array {
   ret b
 }
 
+fn arm64_codegen(src_in:str)->array { ret arm64_codegen_mode(src_in,false) }
+fn arm64_codegen_mac(src_in:str)->array { ret arm64_codegen_mode(src_in,true) }
 fn arm64_codegen_file(path:str)->array {
   ret arm64_codegen(fs.read(path))
+}
+fn arm64_codegen_file_mac(path:str)->array {
+  ret arm64_codegen_mac(fs.read(path))
+}
+
+// ARM64 Mach-O 64 executable, stage 1 (.amach): MH_MAGIC_64,
+// CPU_TYPE_ARM64, one __TEXT segment (R/W/X, file = segment) and
+// LC_MAIN entry. Code uses macOS ARM64 syscalls (x16 number,
+// svc #0x80: write 4, exit 1). No code signature, no dyld/libSystem
+// load commands yet, so modern macOS/iOS will refuse to run it
+// unsigned; this is the loadable shape and codegen proof, verified
+// by header parse and the instruction emulator, not on Apple hardware.
+fn arm64_macho(code:array)->array {
+  let header_size:i64=128
+  let total:i64=header_size+len(code)
+  var vmsize:i64=total
+  whl vmsize%4096!=0 { vmsize=vmsize+1 }
+  var b:array=[]
+  b=a64_put(b,4277009103,4)
+  b=a64_put(b,16777228,4)
+  b=a64_put(b,0,4)
+  b=a64_put(b,2,4)
+  b=a64_put(b,2,4)
+  b=a64_put(b,96,4)
+  b=a64_put(b,2097285,4)
+  b=a64_put(b,0,4)
+  // LC_SEGMENT_64 __TEXT
+  b=a64_put(b,25,4)
+  b=a64_put(b,72,4)
+  let segname:str="__TEXT"
+  for i in 0..16 {
+    if i<len(segname) { b=push(b,segname[i]) } els { b=push(b,0) }
+  }
+  b=a64_put(b,4294967296,8)
+  b=a64_put(b,vmsize,8)
+  b=a64_put(b,0,8)
+  b=a64_put(b,total,8)
+  b=a64_put(b,7,4)
+  b=a64_put(b,5,4)
+  b=a64_put(b,0,4)
+  b=a64_put(b,0,4)
+  // LC_MAIN
+  b=a64_put(b,2147483688,4)
+  b=a64_put(b,24,4)
+  b=a64_put(b,header_size,8)
+  b=a64_put(b,0,8)
+  for i in 0..len(code) { b=push(b,code[i]) }
+  ret b
 }
 
 fn main()->i32 {
@@ -1005,6 +1289,14 @@ fn main()->i32 {
   if len(fib_code)==0 { failures=failures+1 }
   let rejected_str_fn:array=arm64_codegen("fn hi(s:str)->i32 { ret 1 }\nout(hi(\"x\"))\n")
   if len(rejected_str_fn)!=0 { failures=failures+1 }
+  let arr_code:array=arm64_codegen("xs=[10,20,30]\nxs[1]=99\nfor x in xs\n out(x)\nout(len(xs))\n")
+  if len(arr_code)==0 { failures=failures+1 }
+  let str_code:array=arm64_codegen("msg=\"hi\"\nout(msg+\"!\", msg[0], msg==\"hi\")\n")
+  if len(str_code)==0 { failures=failures+1 }
+  let mac_code:array=arm64_codegen_mac("out(\"Hello, Tk!\")\n")
+  if len(mac_code)==0 { failures=failures+1 }
+  let macho:array=arm64_macho(mac_code)
+  if macho[0]!=207 || macho[1]!=250 || macho[2]!=237 || macho[3]!=254 { failures=failures+1 }
   if failures!=0 {
     out("Tk ARM64: FAIL",failures)
     ret 1

@@ -36,8 +36,8 @@ uses the real tk driver for diagnostics.
 
 Covers activate/commands, run/build terminal quoting (spaces and
 apostrophes in paths), check diagnostics on good/bad files,
-open/save handlers, missing-driver warning, autocomplete
+open/save handlers, missing-driver warning, autocomplete, hover docs
 provider, deactivate.
 Verified on Linux 2026-12-22. Not yet tested inside the real
-VS Code GUI or on Windows; autocomplete is a static list, not a
+VS Code GUI or on Windows; autocomplete and hover are static lists, not a
 language server yet, not on the Marketplace.

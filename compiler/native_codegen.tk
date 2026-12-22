@@ -631,6 +631,9 @@ fn ng_stmt(var g:NGen)->NGen {
     if ng_is(g,":") { typed=true; g=ng_adv(g); declared=ng_text(g); g=ng_adv(g) }
     g=ng_accept(g,"=")
     let rhs:str=ng_text(g)
+    var after_rhs:str=""
+    if g.pos+1<len(g.tokens) { let rtok:i32=g.tokens[g.pos+1]; after_rhs=str.slice(g.src,scan_start(rtok),scan_start(rtok)+scan_length(rtok)) }
+    var simple_rhs:bol=after_rhs==";" || after_rhs=="}" || after_rhs==")" || after_rhs=="," || g.pos+1>=len(g.tokens)
     var rhs_str_elem:bol=false
     if rhs=="[" && g.pos+1<len(g.tokens) && scan_kind(g.tokens[g.pos+1])==5 { rhs_str_elem=true }
     if typed {
@@ -645,17 +648,17 @@ fn ng_stmt(var g:NGen)->NGen {
       if rhs=="[" {
         g.arr_names=g.arr_names+name+"|"
         if rhs_str_elem { g.var_types=g.var_types+name+":array_str|" } els { g.var_types=g.var_types+name+":array|" }
-      } els if g.expr_str || str.contains(g.str_names,"|"+rhs+"|") {
+      } els if g.expr_str {
         g.str_names=g.str_names+name+"|"
         g.var_types=g.var_types+name+":str|"
-      } els if str.contains(g.arr_names,"|"+rhs+"|") {
+      } els if simple_rhs && str.contains(g.arr_names,"|"+rhs+"|") {
         g.arr_names=g.arr_names+name+"|"
         g.var_types=g.var_types+name+":"+ng_var_type(g,rhs)+"|"
       } els if g.expr_float {
         g.var_types=g.var_types+name+":f64|"
       } els if rhs=="true" || rhs=="false" {
         g.var_types=g.var_types+name+":bol|"
-      } els if len(ng_var_type(g,rhs))>0 {
+      } els if simple_rhs && len(ng_var_type(g,rhs))>0 {
         g.var_types=g.var_types+name+":"+ng_var_type(g,rhs)+"|"
         if ng_var_type(g,rhs)=="str" { g.str_names=g.str_names+name+"|" }
       } els {
@@ -720,11 +723,12 @@ fn ng_stmt(var g:NGen)->NGen {
     var more:bol=true
     whl more {
       var is_str:bol=false
-      if g.pos<len(g.tokens) && scan_kind(g.tokens[g.pos])==5 { is_str=true }
+      var after:str=""
+      if g.pos+1<len(g.tokens) { let atok:i32=g.tokens[g.pos+1]; after=str.slice(g.src,scan_start(atok),scan_start(atok)+scan_length(atok)) }
+      var cmp_after:bol=after=="==" || after=="!=" || after=="<" || after==">" || after=="<=" || after==">=" || after=="&&" || after=="||"
+      if g.pos<len(g.tokens) && scan_kind(g.tokens[g.pos])==5 && !cmp_after { is_str=true }
       if str.contains(g.str_names,"|"+ng_text(g)+"|") {
-        var after:str=""
-        if g.pos+1<len(g.tokens) { let atok:i32=g.tokens[g.pos+1]; after=str.slice(g.src,scan_start(atok),scan_start(atok)+scan_length(atok)) }
-        if after!="[" && after!="(" { is_str=true }
+        if after!="[" && after!="(" && !cmp_after { is_str=true }
       }
       g=ng_expr(g)
       if is_str || g.expr_str { g=ng_jump(g,[232],0-2) } els if g.expr_float { g=ng_jump(g,[232],0-41) } els { g=ng_jump(g,[232],0) }
@@ -1154,7 +1158,9 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
   let str_eq_pos:i32=len(g.code)
   g=ng_bytes(g,[85, 72, 137, 229, 72, 49, 210, 68, 138, 4, 16, 68, 56, 4, 17, 117, 20, 65, 128, 248, 0, 116, 5, 72, 255, 194, 235, 235, 72, 199, 192, 1, 0, 0, 0, 201, 195, 72, 49, 192, 201, 195])
   let str_index_pos:i32=len(g.code)
-  // rax=base rcx=index; fast path byte!=0, slow path verifies length
+  // rax=base rcx=index; fast path byte!=0, slow path verifies length.
+  // Exact far-out-of-bounds checking needs length-prefixed strings:
+  // a nonzero byte past the NUL is returned (known limitation).
   g=ng_bytes(g,[72,131,249,0,124,27,72,15,182,4,8,132,192,117,17,80,81])
   g=ng_jump(g,[232],0-3)
   g=ng_bytes(g,[72,137,194,89,88,72,57,209,115,1,195])

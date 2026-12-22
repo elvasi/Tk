@@ -1,5 +1,5 @@
 #!/bin/sh
-# ARM64 stage 3 differential tests: native x86 output vs the small
+# ARM64 stage 4 differential tests: native x86 output vs the small
 # AArch64 emulator in tools/arm64_emulate.py. This is not a run on
 # ARM hardware or qemu; it verifies the emitted instructions decode
 # and execute with the same semantics as the native build.
@@ -123,14 +123,44 @@ else
   echo "FAIL android_pie build"; fail=1
 fi
 
+# ARM64 Mach-O stage 1: header + emulator (macOS syscalls).
+printf '%s\n' 'xs=[40,2]
+out(xs[0]+xs[1])
+out("Hello, Tk!")' > "$TMP/prog.tk"
+if "$TK" build "$TMP/prog.tk" "$TMP/prog.amach" >/dev/null 2>&1; then
+  amach_out="$(python3 tools/arm64_emulate.py "$TMP/prog.amach" 2>&1)"; amach_code=$?
+  amach_type="$(python3 -c "import struct,sys; d=open(sys.argv[1],'rb').read(); print(hex(struct.unpack_from('<I',d,0)[0]), hex(struct.unpack_from('<I',d,4)[0]))" "$TMP/prog.amach")"
+  if [ "$amach_out" = "42
+Hello, Tk!" ] && [ "$amach_code" = 0 ] && [ "$amach_type" = "0xfeedfacf 0x100000c" ]; then
+    echo "PASS arm64_macho"
+  else
+    echo "FAIL arm64_macho out=[$amach_out]($amach_code) type=[$amach_type]"; fail=1
+  fi
+else
+  echo "FAIL arm64_macho build"; fail=1
+fi
+
 reject struct 'stc P { x:i32 }
 out(1)'
 reject string_param 'fn hi(s:str)->i32 { ret 1 }
 out(hi("x"))'
 reject wrong_argc 'fn dbl(n:i32)->i32 { ret n*2 }
 out(dbl(1,2))'
-reject array 'xs=[1,2,3]
-out(xs[0])'
+check array 'xs=[10,20,30]
+out(xs[1], len(xs))
+xs[1]=99
+for x in xs
+ out(x)'
+check array_expr_index 'xs=[5,6,7]
+i=1
+out(xs[i+1], xs[0]+xs[2])'
+check string_stage4 'msg="hi"
+out(msg+"!", msg[0], len(msg))
+out(msg=="hi", msg!="yo")'
+check bounds_trap 'xs=[1,2]
+out(xs[5])'
+check string_negative_trap 'msg="hi"
+out(msg[0-1])'
 reject float 'out(1.5)'
 reject match 'mtc 1 {
   1 => { out(1) }

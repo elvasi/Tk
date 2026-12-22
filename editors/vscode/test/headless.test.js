@@ -24,17 +24,27 @@ class Range { constructor(a,b,c,d){ this.start={line:a,character:b}; this.end={l
 class Diagnostic { constructor(range,message,severity){ this.range=range; this.message=message; this.severity=severity; } }
 class CompletionItem { constructor(label,kind){ this.label=label; this.kind=kind; } }
 class SnippetString { constructor(value){ this.value=value; } }
+class MarkdownString { constructor(value){ this.value=value; } }
+class Hover { constructor(contents,range){ this.contents=contents; this.range=range; } }
 function makeDoc(file) {
   const lines = fs.readFileSync(file,'utf8').split('\n');
   return { languageId:'tk', isUntitled:false, fileName:file, uri:'file://'+file,
     lineCount: lines.length,
-    lineAt: (j)=>({ text: lines[j], range: new Range(j,0,j,lines[j].length) }) };
+    lineAt: (j)=>({ text: lines[j], range: new Range(j,0,j,lines[j].length) }),
+    getWordRangeAtPosition: (pos)=>{
+      const line = lines[pos.line] || '';
+      let a = pos.character, b = pos.character;
+      while (a > 0 && /[A-Za-z0-9_]/.test(line[a-1])) a--;
+      while (b < line.length && /[A-Za-z0-9_]/.test(line[b])) b++;
+      return a === b ? null : new Range(pos.line, a, pos.line, b);
+    },
+    getText: (range)=>lines[range.start.line].slice(range.start.character, range.end.character) };
 }
 const badDoc = makeDoc(badFile), goodDoc = makeDoc(goodFile);
 state.docs = [goodDoc];
 const vscodeMock = {
   Range, Diagnostic, DiagnosticSeverity:{ Error:0, Warning:1 },
-  CompletionItem, SnippetString,
+  CompletionItem, SnippetString, MarkdownString, Hover,
   CompletionItemKind:{ Keyword:14, Function:3, TypeParameter:25 },
   window: {
     get activeTextEditor(){ return state.active; },
@@ -50,7 +60,8 @@ const vscodeMock = {
   languages: { createDiagnosticCollection:()=>({
     set:(uri,d)=>state.diagnostics.set(uri,d),
     dispose:()=>{ state.disposed=true; },
-  }), registerCompletionItemProvider:(lang,provider)=>{ state.completion={lang,provider}; return {dispose(){}}; } },
+  }), registerCompletionItemProvider:(lang,provider)=>{ state.completion={lang,provider}; return {dispose(){}}; },
+    registerHoverProvider:(lang,provider)=>{ state.hover={lang,provider}; return {dispose(){}}; } },
   commands: { registerCommand:(id,fn)=>{ state.commands[id]=fn; return {dispose(){}}; } },
 };
 const origLoad = Module._load;
@@ -131,6 +142,16 @@ async function waitDiag(uri, pred){
   assert.strictEqual(outItem.insertText.value, 'out($1)');
   assert.ok(items.every(i=>i.detail && i.detail.length>0));
   console.log('PASS autocomplete provider:', items.length, 'items');
+
+  // hover: provider registered, docs for builtins/keywords, null elsewhere
+  assert.strictEqual(state.hover.lang, 'tk');
+  const hoverDoc = makeDoc(goodFile); // out(1)
+  const hov = state.hover.provider.provideHover(hoverDoc, {line:0, character:1});
+  assert.ok(hov && hov.contents.value.includes('print each value'), JSON.stringify(hov));
+  assert.strictEqual(state.hover.provider.provideHover(hoverDoc, {line:0, character:4}), null);
+  assert.ok(ext.hoverText('whl').includes('while loop'));
+  assert.strictEqual(ext.hoverText('nosuchword'), null);
+  console.log('PASS hover provider');
 
   ext.deactivate();
   assert.ok(state.disposed);

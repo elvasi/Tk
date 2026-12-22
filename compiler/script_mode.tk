@@ -84,8 +84,41 @@ fn sm_stmt_start(src:str,toks:array,at:i32)->bol {
   let w:str=sm_text(src,toks,at)
   ret w=="let" || w=="var" || w=="if" || w=="whl" || w=="while" || w=="for" || w=="ret" || w=="return" || w=="brk" || w=="cnt" || w=="mtc" || w=="match"
 }
-// Append tokens [start,end) to acc, expanding compound assignment
-// on plain identifiers: c += expr  becomes  c = c + (expr) ;
+// Left-hand side text for compound assignment ending just before
+// token i: plain name, xs[index], or p.field. "" if unsupported.
+fn sm_lhs(src:str,toks:array,i:i32)->str {
+  if i<=0 { ret "" }
+  let prev:str=sm_text(src,toks,i-1)
+  if prev=="]" {
+    var depth:i32=0
+    var j:i32=i-1
+    whl j>=0 {
+      let w:str=sm_text(src,toks,j)
+      if w=="]" { depth=depth+1 }
+      if w=="[" {
+        depth=depth-1
+        if depth==0 {
+          if j==0 || scan_kind(toks[j-1])!=1 { ret "" }
+          var lhs:str=""
+          for k in j-1..i { lhs=lhs+sm_text(src,toks,k)+" " }
+          ret lhs
+        }
+      }
+      j=j-1
+    }
+    ret ""
+  }
+  if scan_kind(toks[i-1])==1 {
+    if i>=3 && sm_text(src,toks,i-2)=="." && scan_kind(toks[i-3])==1 {
+      ret sm_text(src,toks,i-3)+" . "+prev+" "
+    }
+    ret prev+" "
+  }
+  ret ""
+}
+// Append tokens [start,end) to acc, expanding compound assignment:
+// c += expr becomes c = c + (expr) ; xs[i] += expr and p.x += expr
+// expand the same way with the full left-hand side repeated.
 fn sm_append(src:str,toks:array,start:i32,end:i32,acc:str)->str {
   var out_text:str=acc
   var pending:bol=false
@@ -108,10 +141,10 @@ fn sm_append(src:str,toks:array,start:i32,end:i32,acc:str)->str {
         pending=false
       }
     }
-    if sm_compound(w) && i>start && scan_kind(toks[i-1])==1 {
-      let name:str=sm_text(src,toks,i-1)
+    if sm_compound(w) && i>start && len(sm_lhs(src,toks,i))>0 {
+      let name:str=sm_lhs(src,toks,i)
       let op:str=str.slice(w,0,1)
-      out_text=out_text+"= "+name+" "+op+" ( "
+      out_text=out_text+"= "+name+op+" ( "
       pending=true
       base_paren=paren
       base_bracket=bracket
