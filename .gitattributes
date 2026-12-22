@@ -1,19 +1,22 @@
+# Tk is the language of this repository. GitHub Linguist does not know
+# .tk yet; see docs/LINGUIST.md. No mapping to another language.
 *.tk linguist-detectable=true
 *.tkv linguist-detectable=true
 *.tks linguist-detectable=true
-docs/archive/** linguist-documentation=true
+
+# Generated C headers and archived docs are not hand-written source.
 src/keywords.h linguist-generated=true
 src/compact_aliases.h linguist-generated=true
+docs/archive/** linguist-documentation=true
 
-
+# Support tooling, editor glue, benchmarks and the C bootstrap are
+# vendored for language statistics: they are not the project language.
 src/tk.c linguist-vendored=true
 Makefile linguist-vendored=true
-tools/*.sh linguist-vendored=true
+tools/** linguist-vendored=true
+bench/** linguist-vendored=true
+benchmarks/** linguist-vendored=true
+editors/** linguist-vendored=true
 *.ps1 linguist-vendored=true
 *.py linguist-vendored=true
-*.tk linguist-language=Tk
-editors/vscode/extension.js linguist-vendored=true
-bench/tokens/programs/** linguist-vendored=true
-editors/vscode/**/*.js linguist-vendored=true
-tools/*.sh linguist-vendored=true
-tools/*.py linguist-vendored=true
+*.sh linguist-vendored=true
