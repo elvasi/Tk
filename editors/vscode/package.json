@@ -4,19 +4,53 @@
   "description": "Syntax highlighting for Tk (.tk) files",
   "version": "0.1.0",
   "publisher": "elvasi",
-  "engines": { "vscode": "^1.80.0" },
-  "categories": ["Programming Languages"],
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
   "contributes": {
-    "languages": [{
-      "id": "tk",
-      "aliases": ["Tk", "tk"],
-      "extensions": [".tk", ".tke"],
-      "configuration": "./language-configuration.json"
-    }],
-    "grammars": [{
-      "language": "tk",
-      "scopeName": "source.tk",
-      "path": "./syntaxes/tk.tmLanguage.json"
-    }]
-  }
+    "languages": [
+      {
+        "id": "tk",
+        "aliases": [
+          "Tk",
+          "tk"
+        ],
+        "extensions": [
+          ".tk",
+          ".tke"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "tk",
+        "scopeName": "source.tk",
+        "path": "./syntaxes/tk.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "tk",
+        "path": "./snippets/tk.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "tkforge.run",
+        "title": "TkForge: Run current .tk file"
+      },
+      {
+        "command": "tkforge.build",
+        "title": "TkForge: Build current .tk file to .tke"
+      }
+    ]
+  },
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:tk"
+  ]
 }

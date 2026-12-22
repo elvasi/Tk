@@ -1,0 +1,17 @@
+{
+  "Tk main": {
+    "prefix": "main",
+    "body": ["fn main()->i32 {", "  out(\"$1\")", "  ret 0", "}"],
+    "description": "Tk main function"
+  },
+  "Tk for loop": {
+    "prefix": "for",
+    "body": ["for i in 0..$1 {", "  out(i)", "}"],
+    "description": "Tk for range loop"
+  },
+  "Tk function": {
+    "prefix": "fn",
+    "body": ["fn $1($2)->i32 {", "  ret $3", "}"],
+    "description": "Tk function"
+  }
+}
