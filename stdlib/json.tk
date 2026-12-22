@@ -1,0 +1,148 @@
+// JSON stage 1: build JSON text and read flat fields back.
+// Nested objects/arrays as values, floats and unicode escapes are
+// later stages. Strings are escaped for quote, backslash and the
+// common control characters.
+
+fn json_escape(text:str)->str {
+  var out_text:str=""
+  var i:i32=0
+  whl i<len(text) {
+    let code:i32=text[i]
+    if code==34 { out_text=out_text+"\\\"" }
+    els if code==92 { out_text=out_text+"\\\\" }
+    els if code==10 { out_text=out_text+"\\n" }
+    els if code==13 { out_text=out_text+"\\r" }
+    els if code==9 { out_text=out_text+"\\t" }
+    els { out_text=out_text+str.slice(text, i, i+1) }
+    i=i+1
+  }
+  ret out_text
+}
+
+fn json_string(text:str)->str {
+  ret "\""+json_escape(text)+"\""
+}
+
+fn json_int_text(value:i64)->str {
+  if value==0 { ret "0" }
+  var digits:str=""
+  var rest:i64=value
+  var negative:bol=false
+  if rest<0 { negative=true; rest=0-rest }
+  whl rest>0 {
+    let digit:i64=rest%10
+    digits=str.slice("0123456789", digit, digit+1)+digits
+    rest=rest/10
+  }
+  if negative { ret "-"+digits }
+  ret digits
+}
+
+fn json_bool_text(value:bol)->str {
+  if value { ret "true" }
+  ret "false"
+}
+
+// One "key":value pair; value must already be JSON text.
+fn json_pair(key:str, value_json:str)->str {
+  ret json_string(key)+":"+value_json
+}
+
+fn json_object1(key:str, value_json:str)->str {
+  ret "{"+json_pair(key, value_json)+"}"
+}
+
+fn json_object2(k1:str, v1:str, k2:str, v2:str)->str {
+  ret "{"+json_pair(k1, v1)+","+json_pair(k2, v2)+"}"
+}
+
+fn json_object3(k1:str, v1:str, k2:str, v2:str, k3:str, v3:str)->str {
+  ret "{"+json_pair(k1, v1)+","+json_pair(k2, v2)+","+json_pair(k3, v3)+"}"
+}
+
+fn json_array_ints(values:array)->str {
+  var text:str="["
+  var i:i32=0
+  whl i<len(values) {
+    if i>0 { text=text+"," }
+    let value:i64=values[i]
+    text=text+json_int_text(value)
+    i=i+1
+  }
+  ret text+"]"
+}
+
+fn json_array_strings(values:array)->str {
+  var text:str="["
+  var i:i32=0
+  whl i<len(values) {
+    if i>0 { text=text+"," }
+    let value:str=values[i]
+    text=text+json_string(value)
+    i=i+1
+  }
+  ret text+"]"
+}
+
+// Position just after "key": in a flat object, or -1 when absent.
+fn json_value_pos(text:str, key:str)->i32 {
+  let needle:str=json_string(key)+":"
+  let found:i32=str.find(text, needle)
+  if found<0 { ret 0-1 }
+  ret found+len(needle)
+}
+
+fn json_has(text:str, key:str)->bol {
+  ret json_value_pos(text, key)>=0
+}
+
+// Reads an integer field; returns fallback when absent or not a number.
+fn json_get_int(text:str, key:str, fallback:i64)->i64 {
+  var pos:i32=json_value_pos(text, key)
+  if pos<0 { ret fallback }
+  whl pos<len(text) && text[pos]==32 { pos=pos+1 }
+  var negative:bol=false
+  if pos<len(text) && text[pos]==45 { negative=true; pos=pos+1 }
+  var value:i64=0
+  var digits:i32=0
+  whl pos<len(text) && text[pos]>=48 && text[pos]<=57 {
+    value=value*10+(text[pos]-48)
+    digits=digits+1
+    pos=pos+1
+  }
+  if digits==0 { ret fallback }
+  if negative { ret 0-value }
+  ret value
+}
+
+// Reads a string field (simple escapes); empty when absent.
+fn json_get_string(text:str, key:str)->str {
+  var pos:i32=json_value_pos(text, key)
+  if pos<0 { ret "" }
+  whl pos<len(text) && text[pos]==32 { pos=pos+1 }
+  if pos>=len(text) || text[pos]!=34 { ret "" }
+  pos=pos+1
+  var out_text:str=""
+  whl pos<len(text) && text[pos]!=34 {
+    if text[pos]==92 && pos+1<len(text) {
+      let esc:i32=text[pos+1]
+      if esc==110 { out_text=out_text+"\n" }
+      els if esc==116 { out_text=out_text+"\t" }
+      els if esc==114 { out_text=out_text+"\r" }
+      els { out_text=out_text+str.slice(text, pos+1, pos+2) }
+      pos=pos+2
+    } els {
+      out_text=out_text+str.slice(text, pos, pos+1)
+      pos=pos+1
+    }
+  }
+  ret out_text
+}
+
+fn json_get_bool(text:str, key:str)->bol {
+  var pos:i32=json_value_pos(text, key)
+  if pos<0 { ret false }
+  whl pos<len(text) && text[pos]==32 { pos=pos+1 }
+  if pos+4<=len(text) && str.slice(text, pos, pos+4)=="true" { ret true }
+  ret false
+}

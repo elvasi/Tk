@@ -1,37 +1,60 @@
 # Tk standard library
 
-The standard library is being built in Tk source (`.tk`). Keep each module
+The standard library is written in Tk source (`.tk`). Keep each module
 small, deterministic and independently testable. Public functions use one
 canonical name; do not add aliases that perform the same operation.
 
-## Current source modules
+Import a module with a relative `use` path from a typed program:
 
-- `math.tk`: signed 64-bit integer helpers.
+```tk
+use "../stdlib/json.tk"
+```
 
-## Current limitation
+Library programs use `fn main` today; a script body combined with
+`use` imports does not compile yet.
 
-The bootstrap compiler currently skips `use` declarations and cannot resolve
-separate modules. Until module loading and linking are implemented, tests
-include the relevant source functions directly. This duplication is a
-temporary test arrangement, not the intended module architecture.
+## Modules
 
-- `bitops.tk`: portable unsigned 32-bit bit operations implemented entirely in
-  Tk arithmetic. It provides bitwise combinations, shifts, bit tests and
-  mutation, population count, bit-field extraction/replacement, rotations, bit scans,
-  parity and bit reversal. It also exposes signed 64-bit AND/OR/XOR/NOT, bit tests, population count and set/clear/toggle via two 32-bit limbs. This is a
-  correctness-oriented fallback; native operator lowering is not implemented.
-
-
+- `math.tk`: signed 64-bit integer helpers (abs/min/max/clamp, gcd,
+  lcm, pow, factorial, fib, prime, sqrt, digit helpers, average)
+  plus f64 abs/min/max/clamp. `examples/stdlib_math.tk`.
+- `json.tk`: JSON stage 1 — build objects/arrays with escaping,
+  read flat int/string/bool fields back. Nested values, floats and
+  unicode escapes are later stages. `examples/json.tk`.
+- `collections.tk`: collections stage 1 — list sum/min/max/sort/
+  reverse/unique/join, stack, queue, sorted integer set. Functions
+  return new arrays. `examples/collections.tk`.
+- `random.tk`: random stage 1 — deterministic seeded generator
+  (LCG, modulus 2^31), range values and shuffle. Same seed, same
+  sequence everywhere. Not cryptographic. `examples/random.tk`.
+- `time.tk`: time/date stage 1 — Gregorian calendar maths, weekday,
+  day-of-year, days between dates, date/clock formatting. No clock
+  builtin yet; callers supply values. `examples/time.tk`.
 - `canvas.tk`: terminal canvas (graphics stage 1): frame, filled
   rectangle, line, palette rendering; `examples/canvas_game.tk`
   bounces a ball and collects stars. No window or colour yet.
+- `framebuffer.tk`: graphics stage 2: RGB888 pixel buffer, rect/line,
+  checksum, binary PPM (P6) export (`examples/framebuffer.tk` writes
+  `build/frame.ppm`). No window yet; a platform backend will blit it.
 - `http.tk`: HTTP stages 1-2: request-line parsing, routing, exact
   response generation, served over Linux/Windows `net.*` socket builtins
   (`examples/http_socket_server.tk`, `make socket-test`). No TLS yet.
 - `tensor.tk`: tensor stages 1-2: dense integer and f64 matrices,
   add, scale, matmul, transpose (`examples/tensor_f64.tk`). Float
   arrays (`array_f64`) work native and in the interpreter. No GPU yet.
+- `bitops.tk`: portable unsigned 32-bit bit operations in Tk
+  arithmetic, plus signed 64-bit operations via two 32-bit limbs.
+  Correctness-oriented fallback; native operator lowering is not
+  implemented.
+- `bytecell.tk`, `u128.tk`, `utf8_stream.tk`: byte cell, 128-bit
+  integer and UTF-8 stream helpers with self-tests in `tk suite`.
 
-- `framebuffer.tk`: graphics stage 2: RGB888 pixel buffer, rect/line,
-  checksum, binary PPM (P6) export (`examples/framebuffer.tk` writes
-  `build/frame.ppm`). No window yet; a platform backend will blit it.
+## Known quirks
+
+- Assign a function result before `len(...)`:
+  `var xs:array=list_unique(values)` then `len(xs)`. Direct
+  `len(list_unique(values))` is wrong in native code today.
+- Reserved names include `stack`, `queue`, `target`, `total`,
+  `error` and `data`; rename variables that collide.
+- An imported library `fn main` self-test does not shadow the entry
+  file main in the interpreter (last main wins).

@@ -1,0 +1,20 @@
+// Random stage 1: seeded, deterministic sequence.
+// Run it:  tk run examples/random.tk
+use "../stdlib/random.tk"
+
+fn main()->i32 {
+  var rng:Rng=rng_new(42)
+  var i:i32=0
+  whl i<5 {
+    rng=rng_next(rng)
+    out(rng_range(rng, 1, 6))
+    i=i+1
+  }
+  let shuffled:array=rng_shuffle([1, 2, 3, 4, 5], 7)
+  out(shuffled[0])
+  out(shuffled[1])
+  out(shuffled[2])
+  out(shuffled[3])
+  out(shuffled[4])
+  ret 0
+}

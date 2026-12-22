@@ -1,0 +1,128 @@
+// Time and date stage 1: calendar maths in pure Tk.
+// Dates are proleptic Gregorian. There is no clock builtin yet, so
+// these helpers convert and format values the caller supplies
+// (for example a Unix timestamp read from argv or a file).
+
+fn time_is_leap(year:i64)->bol {
+  if year%400==0 { ret true }
+  if year%100==0 { ret false }
+  ret year%4==0
+}
+
+fn time_days_in_month(year:i64, month:i64)->i64 {
+  if month==2 {
+    if time_is_leap(year) { ret 29 }
+    ret 28
+  }
+  if month==4 || month==6 || month==9 || month==11 { ret 30 }
+  if month>=1 && month<=12 { ret 31 }
+  ret 0
+}
+
+fn time_days_in_year(year:i64)->i64 {
+  if time_is_leap(year) { ret 366 }
+  ret 365
+}
+
+fn time_valid_date(year:i64, month:i64, day:i64)->bol {
+  if month<1 || month>12 { ret false }
+  ret day>=1 && day<=time_days_in_month(year, month)
+}
+
+// Days since 1970-01-01 (Howard Hinnant civil algorithm, integer
+// only). Negative before the epoch.
+fn time_days_from_civil(year_in:i64, month:i64, day:i64)->i64 {
+  var year:i64=year_in
+  if month<=2 { year=year-1 }
+  var era:i64=year/400
+  if year<0 && year%400!=0 { era=era-1 }
+  let yoe:i64=year-era*400
+  var mp:i64=month-3
+  if month<=2 { mp=month+9 }
+  let doy:i64=(153*mp+2)/5+day-1
+  let doe:i64=yoe*365+yoe/4-yoe/100+doy
+  ret era*146097+doe-719468
+}
+
+// Weekday for a date: Sunday=0 .. Saturday=6.
+// 1970-01-01 was a Thursday (4).
+fn time_weekday(year:i64, month:i64, day:i64)->i64 {
+  var days:i64=time_days_from_civil(year, month, day)+4
+  days=days%7
+  if days<0 { days=days+7 }
+  ret days
+}
+
+fn time_day_of_year(year:i64, month:i64, day:i64)->i64 {
+  ret time_days_from_civil(year, month, day)-time_days_from_civil(year, 1, 1)+1
+}
+
+// Whole days between two dates (second minus first).
+fn time_days_between(y1:i64, m1:i64, d1:i64, y2:i64, m2:i64, d2:i64)->i64 {
+  ret time_days_from_civil(y2, m2, d2)-time_days_from_civil(y1, m1, d1)
+}
+
+fn time_pad2(value:i64)->str {
+  let digits:str="0123456789"
+  var rest:i64=value
+  if rest<0 { rest=0 }
+  if rest>99 { rest=99 }
+  ret str.slice(digits, rest/10, rest/10+1)+str.slice(digits, rest%10, rest%10+1)
+}
+
+fn time_int_text(value:i64)->str {
+  if value==0 { ret "0" }
+  var digits:str=""
+  var rest:i64=value
+  var negative:bol=false
+  if rest<0 { negative=true; rest=0-rest }
+  whl rest>0 {
+    let digit:i64=rest%10
+    digits=str.slice("0123456789", digit, digit+1)+digits
+    rest=rest/10
+  }
+  if negative { ret "-"+digits }
+  ret digits
+}
+
+// "2026-12-22" style date text.
+fn time_format_date(year:i64, month:i64, day:i64)->str {
+  ret time_int_text(year)+"-"+time_pad2(month)+"-"+time_pad2(day)
+}
+
+// Seconds since midnight to "hh:mm:ss"; wraps outside one day.
+fn time_format_clock(seconds_in:i64)->str {
+  var seconds:i64=seconds_in%86400
+  if seconds<0 { seconds=seconds+86400 }
+  let hours:i64=seconds/3600
+  let minutes:i64=(seconds%3600)/60
+  let secs:i64=seconds%60
+  ret time_pad2(hours)+":"+time_pad2(minutes)+":"+time_pad2(secs)
+}
+
+fn time_month_name(month:i64)->str {
+  if month==1 { ret "January" }
+  if month==2 { ret "February" }
+  if month==3 { ret "March" }
+  if month==4 { ret "April" }
+  if month==5 { ret "May" }
+  if month==6 { ret "June" }
+  if month==7 { ret "July" }
+  if month==8 { ret "August" }
+  if month==9 { ret "September" }
+  if month==10 { ret "October" }
+  if month==11 { ret "November" }
+  if month==12 { ret "December" }
+  ret ""
+}
+
+fn time_weekday_name(weekday:i64)->str {
+  if weekday==0 { ret "Sunday" }
+  if weekday==1 { ret "Monday" }
+  if weekday==2 { ret "Tuesday" }
+  if weekday==3 { ret "Wednesday" }
+  if weekday==4 { ret "Thursday" }
+  if weekday==5 { ret "Friday" }
+  if weekday==6 { ret "Saturday" }
+  ret ""
+}

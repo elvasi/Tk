@@ -3,7 +3,7 @@
 <p align="center"><img src="assets/logo.svg" alt="Tk logo" width="220"></p>
 
 <p align="center">
-  <img alt="Tk: 95.7% of code lines" src="https://img.shields.io/badge/Tk-95.7%25_of_code_lines-2f6fed">
+  <img alt="Tk: 96.0% of code lines" src="https://img.shields.io/badge/Tk-96.0%25_of_code_lines-2f6fed">
   <img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-green">
   <img alt="Status: development checkpoint" src="https://img.shields.io/badge/status-development-orange">
 </p>
@@ -28,33 +28,40 @@ chmod +x tk-linux
 
 Python: huge ecosystem today; Tk is native, compiles hello in 0.003s and self-compiles in about 0.9s, ~66x faster on our loop benchmark, and 538 vs 654 tokens on 9 realistic programs under tiktoken cl100k (see bench/tokens/).
 Go: mature, simple, great tooling; Tk is smaller and AI-compact by design, far less complete.
-Rust: production memory safety and performance; Tk is a 10k-line research language, easier to read whole, not a replacement today.
+Rust: production memory safety and performance; Tk is a 15k-line research language, easier to read whole, not a replacement today.
 
 
 ## Real numbers
 
 Counted from the repository, excluding build output and the local docs archive:
 
-- **14,523 Tk lines** in 152 `.tk` files — **95.7%** of Tk+C lines
+- **15,373 Tk lines** in 162 `.tk` files — **96.0%** of Tk+C lines
 - **646 C lines** (`src/tk.c`) — bootstrap/reference only
-- Compiler: **9,109 Tk lines** in 29 files
-- Tests: 55 files · Examples: 31 · Docs: 28 files
-- Suites: `make test` **70 PASS**, `make test-native` **76 PASS**, `tk suite` **64 PASS** (all 24 invalid test files rejected by `tk check`)
+- Compiler: **9,305 Tk lines** in 29 files
+- Tests: 55 files · Examples: 38 · Docs: 30 files · Stdlib: 13 modules
+- Suites: `make test` **70 PASS**, `make test-native` **76 PASS**, `tk suite` **71 PASS** (all 24 invalid test files rejected by `tk check`)
 - Bootstrap: Tk driver recompiles itself **byte-identically**
 - Benchmark (loop 0..100M): Tk native 0.184s, Python 12.218s, about **66x**; fib(32): Tk 0.040s, C -O2 0.009s, Python 0.504s
 
 ## Status — honest version
 
+Colour scale: 🟢 ready · 🟩 almost · 🟡 working · 🟧 stage · 🟠 skeleton · 🔴 lots of work · 🟣 blocked/manual · 🔵 known bugs · ⚪ not started · ⚫ unknown hardware. Tutorials: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) · [docs/SCRIPTING.md](docs/SCRIPTING.md)
+
 🟢 Working and verified:
 
 - Scanner, parser, retained AST, type checker stage 6 (rejects break/continue outside loops, immutable assignment, duplicate parameters/fields/variants, bad call arity and literal argument types, void-as-value, float remainder, array equality, incomplete/unknown struct fields, unknown enum variants, non-exhaustive match, unknown types, missing/cyclic modules), native codegen — all written in Tk
-- Driver commands in Tk: `build`, `run`, `check`, `tokens`, `ast`, `keywords`, `keyword`, `repl`, `pkg [check|build]`, `--help`, `--version`
+- Driver commands in Tk: `build`, `run`, `check`, `tokens`, `ast`, `keywords`, `keyword`, `repl`, `pkg [init|check|build|publish|list|search|install]`, `doctor`, `fmt`, `test`, `suite`, `interp`, `debug`, `--help`, `--version`
 - Targets from the same Tk-written compiler: **Linux ELF**, **Windows PE32+ x64**, macOS Mach-O 64 (stage 1), ARM64 Linux ELF (stage 5, `.arm`), ARM64 PIE (`.apie`), ARM64 Mach-O (stage 1, `.amach`)
 - Windows verified on a real laptop: `hello.exe` prints and exits 0; `--version`, `keywords`, `tokens`, `ast` work; a debug driver compiled a user program on Windows and it ran
-- Language: functions/recursion, structs, enums, match, modules via `use`, arrays with capacity doubling, strings, file I/O (text and bytes), `argc`/`argv`/`env`/`input`, option/result with unwrap traps, generics stage 1, script mode (top-level code, inferred locals, `+=`/`-=`/`*=`/`/=`/`%=`), maps stage 1, native f64 stage 1 (one-line printing), REPL stage 1, package manifest + `pkg build` stage 1
+- Language: functions/recursion, structs, enums, match, modules via `use`, arrays with capacity doubling, strings, file I/O (text and bytes), `argc`/`argv`/`env`/`input`, option/result with unwrap traps, generics stage 1, script mode (top-level code, inferred locals, `+=`/`-=`/`*=`/`/=`/`%=`), maps stage 1, native f64 stage 1 (one-line printing), REPL stage 1, package manifest + `pkg build` stage 1, standard library in Tk: math, json, collections, random, time, canvas, framebuffer, http, tensor, bitops (examples verified native and interpreter)
 - Runtime traps: array bounds, division by zero, integer overflow, string index, unwrap on none/err
 - Tk builds Tk with no C: `tools/build_no_c.sh` uses a shipped Tk binary to compile the driver, byte-identical
 - Arena allocator stage 1 on Linux (256 MB bump arena, `arena_reset()` rewinds it; invalidates live allocations)
+
+🟩 Almost:
+
+- Standard library stage 1 modules (json/collections/random/time/math) tested native + interpreter; nested JSON, clock builtin, crypto random and faster sort are later stages
+- TkForge 0.6.0: highlighting, autocomplete, hover, outline, go-to-definition, diagnostics, Run/Build/Check/Debug/Format; real Linux screenshot verified, Windows GUI untested
 
 🟡 Almost / in progress:
 
@@ -67,6 +74,18 @@ Counted from the repository, excluding build output and the local docs archive:
 - Tk interpreter stage 3: structs, enums, match, modules, opt/res, generics, fs/str builtins; `tk interp file.tk`; float values, float arrays and map array-fields match native
 - Generics: type parameters erased, no generic structs
 - Packages: manifest validation, `pkg build`, local registry stage 1 (`pkg publish/list/search/install`, flat `tk-registry.txt`); no network registry or dependency resolution
+
+🟣 Blocked / manual:
+
+- GitHub Release unpublished (binaries prepared; publishing is a manual step)
+- CI workflow push rejected by GitHub permissions; workflow file ready locally
+- GitHub Languages bar cannot show Tk until Linguist adds it after wider public usage; grammar and samples are ready
+
+🔵 Known bugs / quirks:
+
+- Direct `len(list_unique(values))` is wrong in native code; assign first, then `len(xs)`
+- Script body plus `use` imports does not compile yet; library programs use `fn main`
+- Reserved variable names include `stack`, `queue`, `target`, `total`, `error`, `data`
 
 🔴 Not yet / unverified:
 
@@ -128,7 +147,8 @@ tk pkg
 
 ## Examples
 
-32 examples in `examples/`, including script mode, native f64, the
+38 examples in `examples/`, including script mode, native f64, JSON,
+collections, seeded random, time/date and math library examples, the
 ARM64 stage 5 subset (`examples/arm64.tk`, `examples/arm64_structs.tk`),
 terminal games (`examples/game_guess.tk`, `examples/canvas_game.tk`),
 a website generator that writes HTML (`examples/website.tk`), a tiny
@@ -137,8 +157,9 @@ a terminal canvas (`examples/canvas.tk`), an HTTP request handler
 (`examples/http_server.tk`), a real Linux socket HTTP server
 (`examples/http_socket_server.tk`; `make socket-test` curls it) and
 integer plus f64 tensor matrix multiplication (`examples/tensor.tk`,
-`examples/tensor_f64.tk`), backed by libraries in `stdlib/canvas.tk`,
-`stdlib/http.tk` and `stdlib/tensor.tk`. Honest limits: no
+`examples/tensor_f64.tk`), backed by 13 library modules in `stdlib/` (math, json,
+collections, random, time, canvas, framebuffer, http, tensor,
+bitops, bytecell, u128, utf8_stream). Honest limits: no
 window/colour graphics, sockets are Linux-native only with no TLS
 yet, and no GPU tensors yet; those are future stages.
 

@@ -1,0 +1,17 @@
+// Math library: integer helpers plus f64 clamp.
+// Run it:  tk run examples/stdlib_math.tk
+use "../stdlib/math.tk"
+
+fn main()->i32 {
+  out(i64_pow(2, 10))
+  out(i64_gcd(54, 24))
+  out(i64_lcm(4, 6))
+  out(i64_factorial(5))
+  out(i64_fib(10))
+  out(i64_sqrt(144))
+  out(i64_is_prime(97))
+  out(i64_average([10, 20, 60]))
+  let clamped:f64=f64_clamp(12.5, 0.0, 10.0)
+  out(clamped)
+  ret 0
+}

@@ -1,0 +1,191 @@
+// Collections stage 1: integer/string lists, stack, queue and set
+// helpers on plain arrays. Functions return new arrays instead of
+// hiding mutation, so native and interpreter behaviour match.
+
+fn list_sum(values:array)->i64 {
+  var sum:i64=0
+  var i:i32=0
+  whl i<len(values) {
+    let value:i64=values[i]
+    sum=sum+value
+    i=i+1
+  }
+  ret sum
+}
+
+fn list_min(values:array)->i64 {
+  if len(values)==0 { ret 0 }
+  var best:i64=values[0]
+  var i:i32=1
+  whl i<len(values) {
+    let value:i64=values[i]
+    if value<best { best=value }
+    i=i+1
+  }
+  ret best
+}
+
+fn list_max(values:array)->i64 {
+  if len(values)==0 { ret 0 }
+  var best:i64=values[0]
+  var i:i32=1
+  whl i<len(values) {
+    let value:i64=values[i]
+    if value>best { best=value }
+    i=i+1
+  }
+  ret best
+}
+
+fn list_contains(values:array, wanted:i64)->bol {
+  ret list_index(values, wanted)>=0
+}
+
+fn list_index(values:array, wanted:i64)->i32 {
+  var i:i32=0
+  whl i<len(values) {
+    let value:i64=values[i]
+    if value==wanted { ret i }
+    i=i+1
+  }
+  ret 0-1
+}
+
+fn list_count(values:array, wanted:i64)->i32 {
+  var hits:i32=0
+  var i:i32=0
+  whl i<len(values) {
+    let value:i64=values[i]
+    if value==wanted { hits=hits+1 }
+    i=i+1
+  }
+  ret hits
+}
+
+fn list_reverse(values:array)->array {
+  var out_values:array=[]
+  var i:i32=len(values)-1
+  whl i>=0 {
+    let value:i64=values[i]
+    out_values=push(out_values, value)
+    i=i-1
+  }
+  ret out_values
+}
+
+// Selection sort, ascending. Fine for small lists; a faster sort
+// is a later stage.
+fn list_sort(values:array)->array {
+  var out_values:array=[]
+  var i:i32=0
+  whl i<len(values) {
+    let value:i64=values[i]
+    out_values=push(out_values, value)
+    i=i+1
+  }
+  var a:i32=0
+  whl a<len(out_values) {
+    var best:i32=a
+    var b:i32=a+1
+    whl b<len(out_values) {
+      let cand:i64=out_values[b]
+      let held:i64=out_values[best]
+      if cand<held { best=b }
+      b=b+1
+    }
+    let tmp:i64=out_values[a]
+    let chosen:i64=out_values[best]
+    out_values[a]=chosen
+    out_values[best]=tmp
+    a=a+1
+  }
+  ret out_values
+}
+
+fn list_unique(values:array)->array {
+  var out_values:array=[]
+  var i:i32=0
+  whl i<len(values) {
+    let value:i64=values[i]
+    if list_contains(out_values, value)==false { out_values=push(out_values, value) }
+    i=i+1
+  }
+  ret out_values
+}
+
+fn list_join(values:array, separator:str)->str {
+  var text:str=""
+  var i:i32=0
+  whl i<len(values) {
+    if i>0 { text=text+separator }
+    let value:str=values[i]
+    text=text+value
+    i=i+1
+  }
+  ret text
+}
+
+fn list_contains_text(values:array, wanted:str)->bol {
+  var i:i32=0
+  whl i<len(values) {
+    let value:str=values[i]
+    if value==wanted { ret true }
+    i=i+1
+  }
+  ret false
+}
+
+// Stack: push/pop at the end. Pop returns a shorter array; read the
+// top first with stack_top.
+fn stack_push(values:array, value:i64)->array {
+  ret push(values, value)
+}
+
+fn stack_top(values:array)->i64 {
+  if len(values)==0 { ret 0 }
+  let value:i64=values[len(values)-1]
+  ret value
+}
+
+fn stack_pop(values:array)->array {
+  var out_values:array=[]
+  var i:i32=0
+  whl i<len(values)-1 {
+    let value:i64=values[i]
+    out_values=push(out_values, value)
+    i=i+1
+  }
+  ret out_values
+}
+
+// Queue: push at the end, take from the front.
+fn queue_push(values:array, value:i64)->array {
+  ret push(values, value)
+}
+
+fn queue_front(values:array)->i64 {
+  if len(values)==0 { ret 0 }
+  let value:i64=values[0]
+  ret value
+}
+
+fn queue_pop(values:array)->array {
+  var out_values:array=[]
+  var i:i32=1
+  whl i<len(values) {
+    let value:i64=values[i]
+    out_values=push(out_values, value)
+    i=i+1
+  }
+  ret out_values
+}
+
+// Set of integers kept sorted and duplicate-free.
+fn set_add(values:array, value:i64)->array {
+  if list_contains(values, value) { ret values }
+  ret list_sort(push(values, value))
+}
+
+fn set_has(values:array, value:i64)->bol {
+  ret list_contains(values, value)
+}

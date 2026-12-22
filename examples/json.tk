@@ -1,0 +1,18 @@
+// JSON stage 1: build an object, read fields back.
+// Run it:  tk run examples/json.tk
+use "../stdlib/json.tk"
+
+fn main()->i32 {
+  let scores:array=[10, 20, 30]
+  let doc:str=json_object3("name", json_string("elvasi"), "age", json_int_text(22), "scores", json_array_ints(scores))
+  out(doc)
+  out(json_get_string(doc, "name"))
+  out(json_get_int(doc, "age", 0))
+  out(json_has(doc, "scores"))
+  out(json_has(doc, "missing"))
+  let flags:str=json_object1("ready", json_bool_text(true))
+  out(flags)
+  out(json_get_bool(flags, "ready"))
+  out(json_escape("a\"b"))
+  ret 0
+}

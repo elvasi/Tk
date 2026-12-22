@@ -871,10 +871,11 @@ fn e_stmt(var e:Eval)->Eval {
 fn interpret_mode(src_in:str,trace_mode:i32,break_word:str)->i64 {
   let src:str=script_expand(src_in)
   var e:Eval=Eval{src:src, tokens:scan_text(src), pos:0, names:"|", vals:[], floats:[], strs:[], arr_data:[], arr_strs:[], arr_floats:[], fld_off:[], fld_len:[], arr_off:[], arr_len:[], done:0, done_val:0, done_f:0, done_off:0-1, done_len:0, ret_str:"", err_count:0, broke:0, cont:0, trace:trace_mode, break_word:break_word}
-  // find fn main body
+  // find fn main body; last one wins so an imported library
+  // self-test main does not shadow the entry file main
   var at:i32=0
   var found:i32=0-1
-  whl at+1<len(e.tokens) && found<0 {
+  whl at+1<len(e.tokens) {
     let tok:i32=e.tokens[at]
     let word:str=str.slice(src,scan_start(tok),scan_start(tok)+scan_length(tok))
     let tok2:i32=e.tokens[at+1]

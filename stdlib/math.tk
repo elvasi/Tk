@@ -110,9 +110,111 @@ fn i64_is_square(value:i64)->bool {
     return root*root==value
 }
 
+// Integer power for a non-negative exponent; 0 for negative.
+// Overflow traps in native code instead of wrapping silently.
+fn i64_pow(base:i64, exponent:i64)->i64 {
+  if exponent<0 { ret 0 }
+  var result:i64=1
+  var i:i64=0
+  whl i<exponent {
+    result=result*base
+    i=i+1
+  }
+  ret result
+}
+
+fn i64_lcm(a:i64, b:i64)->i64 {
+  if a==0 || b==0 { ret 0 }
+  let g:i64=i64_gcd(a, b)
+  ret i64_abs(a/g*b)
+}
+
+// Factorial; exact up to 20!, native overflow trap beyond that.
+fn i64_factorial(value:i64)->i64 {
+  if value<0 { ret 0 }
+  var result:i64=1
+  var i:i64=2
+  whl i<=value {
+    result=result*i
+    i=i+1
+  }
+  ret result
+}
+
+fn i64_fib(value:i64)->i64 {
+  if value<0 { ret 0 }
+  var a:i64=0
+  var b:i64=1
+  var i:i64=0
+  whl i<value {
+    let next:i64=a+b
+    a=b
+    b=next
+    i=i+1
+  }
+  ret a
+}
+
+fn i64_digit_sum(value:i64)->i64 {
+  var rest:i64=i64_abs(value)
+  var sum:i64=0
+  whl rest>0 {
+    sum=sum+rest%10
+    rest=rest/10
+  }
+  ret sum
+}
+
+fn i64_reverse_digits(value:i64)->i64 {
+  var rest:i64=i64_abs(value)
+  var reversed:i64=0
+  whl rest>0 {
+    reversed=reversed*10+rest%10
+    rest=rest/10
+  }
+  if value<0 { ret 0-reversed }
+  ret reversed
+}
+
+// Average of an integer array, rounded toward zero; 0 when empty.
+fn i64_average(values:array)->i64 {
+  if len(values)==0 { ret 0 }
+  var sum:i64=0
+  var i:i32=0
+  whl i<len(values) {
+    let value:i64=values[i]
+    sum=sum+value
+    i=i+1
+  }
+  ret sum/len(values)
+}
+
+fn f64_abs(value:f64)->f64 {
+  if value<0.0 { ret 0.0-value }
+  ret value
+}
+
+fn f64_min(a:f64, b:f64)->f64 {
+  if a<b { ret a }
+  ret b
+}
+
+fn f64_max(a:f64, b:f64)->f64 {
+  if a>b { ret a }
+  ret b
+}
+
+fn f64_clamp(value:f64, low:f64, high:f64)->f64 {
+  if value<low { ret low }
+  if value>high { ret high }
+  ret value
+}
+
 fn main()->i32 {
     if i64_abs(0-5)!=5 || i64_min(3,7)!=3 || i64_max(3,7)!=7 { out("Tk math: FAIL"); return 1 }
     if i64_clamp(99,0,10)!=10 || !i64_is_even(42) { out("Tk math: FAIL"); return 1 }
+    if i64_pow(2,10)!=1024 || i64_lcm(4,6)!=12 || i64_factorial(5)!=120 { out("Tk math: FAIL"); return 1 }
+    if i64_fib(10)!=55 || i64_digit_sum(1234)!=10 || i64_reverse_digits(1203)!=3021 { out("Tk math: FAIL"); return 1 }
     out("Tk math: PASS")
     return 0
 }

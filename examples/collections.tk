@@ -1,0 +1,37 @@
+// Collections stage 1: lists, stack, queue, set.
+// Run it:  tk run examples/collections.tk
+use "../stdlib/collections.tk"
+
+fn main()->i32 {
+  let values:array=[5, 2, 8, 2, 1]
+  out(list_sum(values))
+  out(list_min(values))
+  out(list_max(values))
+  let sorted:array=list_sort(values)
+  out(sorted[0])
+  out(sorted[4])
+  var uniq:array=list_unique(values)
+  out(len(uniq))
+  out(list_count(values, 2))
+  let words:array=["tk", "is", "fast"]
+  out(list_join(words, " "))
+  var pile:array=[]
+  pile=stack_push(pile, 10)
+  pile=stack_push(pile, 20)
+  out(stack_top(pile))
+  pile=stack_pop(pile)
+  out(stack_top(pile))
+  var line_q:array=[]
+  line_q=queue_push(line_q, 7)
+  line_q=queue_push(line_q, 9)
+  out(queue_front(line_q))
+  line_q=queue_pop(line_q)
+  out(queue_front(line_q))
+  var seen:array=[]
+  seen=set_add(seen, 3)
+  seen=set_add(seen, 1)
+  seen=set_add(seen, 3)
+  out(len(seen))
+  out(set_has(seen, 1))
+  ret 0
+}

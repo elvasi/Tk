@@ -1,0 +1,62 @@
+// Random stage 1: deterministic seeded generator (linear
+// congruential, modulus 2^31). Same seed gives the same sequence on
+// every platform, which makes tests reproducible. This is not
+// cryptographic randomness; never use it for secrets.
+
+stc Rng { state:i64 }
+
+fn rng_new(seed:i64)->Rng {
+  var state:i64=seed%2147483648
+  if state<0 { state=state+2147483648 }
+  if state==0 { state=1 }
+  ret Rng{state:state}
+}
+
+// Advances the generator; read the value with rng_value, or use
+// rng_next_value when only the number matters. Tk structs are
+// values, so callers keep the returned Rng.
+fn rng_next(var rng:Rng)->Rng {
+  rng.state=(rng.state*1103515245+12345)%2147483648
+  ret rng
+}
+
+fn rng_value(rng:Rng)->i64 {
+  ret rng.state
+}
+
+// Value in [0, bound). Returns 0 for a non-positive bound. The
+// caller must advance with rng_next first for a fresh value.
+fn rng_below(rng:Rng, bound:i64)->i64 {
+  if bound<=0 { ret 0 }
+  ret rng.state%bound
+}
+
+// Value in [low, high] inclusive.
+fn rng_range(rng:Rng, low:i64, high:i64)->i64 {
+  if high<low { ret low }
+  ret low+rng_below(rng, high-low+1)
+}
+
+// Shuffles integer values using successive generator states.
+// Returns the shuffled array; the seed fixes the result.
+fn rng_shuffle(values:array, seed:i64)->array {
+  var out_values:array=[]
+  var i:i32=0
+  whl i<len(values) {
+    let value:i64=values[i]
+    out_values=push(out_values, value)
+    i=i+1
+  }
+  var rng:Rng=rng_new(seed)
+  var a:i32=len(out_values)-1
+  whl a>0 {
+    rng=rng_next(rng)
+    let pick:i64=rng_below(rng, a+1)
+    let tmp:i64=out_values[a]
+    let chosen:i64=out_values[pick]
+    out_values[a]=chosen
+    out_values[pick]=tmp
+    a=a-1
+  }
+  ret out_values
+}
