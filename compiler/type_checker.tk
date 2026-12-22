@@ -112,6 +112,16 @@ fn tc_check(var p:Parser,imported:str)->i32 {
         out("TK type error: duplicate function",fname)
         errors=errors+1
       }
+      if tc_fn_return_family(p,i)!="v0d" {
+        var has_ret:bol=false
+        for j in 0..len(p.ast) {
+          if tc_kind(p,j)==9 && tc_ancestor_node(p,j,1)==i { has_ret=true }
+        }
+        if !has_ret {
+          out("TK type error: missing return in",fname)
+          errors=errors+1
+        }
+      }
     }
     if kind==9 && !tc_has_ancestor(p,i,1) {
       out("TK type error: return outside function")
@@ -276,6 +286,8 @@ fn main()->i32 {
     out("Tk-written type checker: FAIL",failures)
     ret 1
   }
+  let missing:str="fn f()->i32 { let x:i32=1 } fn main()->i32 { ret 0 }"
+  if tc_report("sample missing return (expected error)",missing)==0 { failures=failures+1 }
   out("Tk-written type checker: PASS")
   ret 0
 }
