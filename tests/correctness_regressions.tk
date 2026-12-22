@@ -1,4 +1,7 @@
-// Priority 3 correctness regressions: for-step, arrays, short-circuit.
+// Priority 3 correctness regressions: for-step, arrays, short-circuit,
+// division/mod signs, structs, enums, float printing values.
+stc Point { x:i64, y:i64 }
+enm Shape { Circle(i64), Square }
 fn main()->i32 {
   var total:i64=0
   for i in 0..=10 step 2 { total=total+i }
@@ -19,6 +22,20 @@ fn main()->i32 {
   if arena_reset()!=1 { out("FAIL arena reset"); ret 1 }
   var ys:array=[40,2]
   if ys[0]+ys[1]!=42 { out("FAIL arena reuse"); ret 1 }
+  if 7/2!=3 || (0-7)/2!=0-3 || 7%3!=1 || (0-7)%3!=0-1 { out("FAIL div mod signs"); ret 1 }
+  if 9223372036854775807-1+1!=9223372036854775807 { out("FAIL i64 max"); ret 1 }
+  var p:Point=Point{x:3, y:4}
+  p.x=p.x+1
+  if p.x!=4 || p.y!=4 { out("FAIL struct"); ret 1 }
+  var radius:i64=0
+  mtc Shape.Circle(5) {
+    Circle(r) => { radius=r }
+    Square => { radius=0-1 }
+  }
+  if radius!=5 { out("FAIL enum match"); ret 1 }
+  let fa:f64=1.5
+  let fb:f64=2.25
+  if fa+fb!=3.75 || fb-fa!=0.75 || fa*2.0!=3.0 { out("FAIL float arithmetic"); ret 1 }
   out("correctness regressions: PASS")
   ret 0
 }

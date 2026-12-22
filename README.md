@@ -3,7 +3,7 @@
 <p align="center"><img src="assets/logo.svg" alt="Tk logo" width="220"></p>
 
 <p align="center">
-  <img alt="Tk: 93.4% of code lines" src="https://img.shields.io/badge/Tk-93.4%25_of_code_lines-2f6fed">
+  <img alt="Tk: 94.0% of code lines" src="https://img.shields.io/badge/Tk-94.0%25_of_code_lines-2f6fed">
   <img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-green">
   <img alt="Status: development checkpoint" src="https://img.shields.io/badge/status-development-orange">
 </p>
@@ -26,18 +26,18 @@ chmod +x tk-linux
 
 ## Why not Python / Go / Rust?
 
-Python: huge ecosystem today; Tk is native, compiles hello in 0.003s and self-compiles in 1.5s, ~66x faster on our loop benchmark, but token claim unproven (see bench/tokens/).
+Python: huge ecosystem today; Tk is native, compiles hello in 0.003s and self-compiles in about 0.9s, ~66x faster on our loop benchmark, but token claim unproven (see bench/tokens/).
 Go: mature, simple, great tooling; Tk is smaller and AI-compact by design, far less complete.
-Rust: production memory safety and performance; Tk is a 9k-line research language, easier to read whole, not a replacement today.
+Rust: production memory safety and performance; Tk is a 10k-line research language, easier to read whole, not a replacement today.
 
 
 ## Real numbers
 
 Counted from the repository, excluding build output and the local docs archive:
 
-- **9,634 Tk lines** in 112 `.tk` files — **93.7%** of code lines
+- **10,037 Tk lines** in 112 `.tk` files — **94.0%** of code lines
 - **646 C lines** (`src/tk.c`) — bootstrap/reference only
-- Compiler: **5,471 Tk lines** in 27 files
+- Compiler: **5,857 Tk lines** in 27 files
 - Tests: 51 files · Examples: 17 · Docs: 24 files
 - Suites: `make test` **70 PASS**, `make test-native` **76 PASS**
 - Bootstrap: Tk driver recompiles itself **byte-identically**
@@ -64,7 +64,7 @@ Counted from the repository, excluding build output and the local docs archive:
 🟠 Skeleton / partial:
 
 - Type checker types literal/variable expressions; full inference still missing
-- Tk interpreter stage 3: structs, enums, match, modules, opt/res, generics, fs/str builtins; `tk interp file.tk`; float and map array-fields still differ from native
+- Tk interpreter stage 3: structs, enums, match, modules, opt/res, generics, fs/str builtins; `tk interp file.tk`; float values and map array-fields match native; 17/17 examples match native in differential
 - Generics: type parameters erased, no generic structs
 - Packages: manifest validation + `pkg build`; no registry or dependency resolution
 
@@ -72,7 +72,7 @@ Counted from the repository, excluding build output and the local docs archive:
 
 - macOS Mach-O has never been run on a Mac
 - Token-saving claim unproven
-- Own OS: stage 0 only, unnamed by elvasi's choice, last in the vision
+- Own OS: boot sector stage 1 written by Tk, disassembly verified, not emulator-booted, unnamed by elvasi's choice, last in the vision
 - Memory is not freed per object during a run; arena reset exists, scope-exit reclamation is future work
 - C bootstrap still used as reference interpreter/test runner; deleting it waits for published release binaries
 

@@ -12,8 +12,8 @@
 
 use "file_scanner.tk"
 
-stc Eval { src:str, tokens:array, pos:i32, names:str, vals:array, strs:array, arr_data:array, arr_off:array, arr_len:array, done:i32, done_val:i64, done_off:i64, done_len:i64, ret_str:str, err_count:i32, broke:i32, cont:i32 }
-stc Res { e:Eval, v:i64, s:str, a_off:i64, a_len:i64 }
+stc Eval { src:str, tokens:array, pos:i32, names:str, vals:array, floats:array, strs:array, arr_data:array, arr_strs:array, fld_off:array, fld_len:array, arr_off:array, arr_len:array, done:i32, done_val:i64, done_f:i64, done_off:i64, done_len:i64, ret_str:str, err_count:i32, broke:i32, cont:i32 }
+stc Res { e:Eval, v:i64, s:str, a_off:i64, a_len:i64, f:i64 }
 
 fn e_text(var e:Eval)->str {
   if e.pos>=len(e.tokens) { ret "" }
@@ -50,6 +50,7 @@ fn e_var_set(var e:Eval,name:str,value:i64)->Eval {
   if idx>=0 { e.vals[idx]=value; ret e }
   e.names=e.names+name+"|"
   e.vals=push(e.vals,value)
+  e.floats=push(e.floats,0)
   e.strs=push(e.strs,"")
   e.arr_off=push(e.arr_off,0-1)
   e.arr_len=push(e.arr_len,0)
@@ -75,7 +76,12 @@ fn e_var_set_arr(var e:Eval,name:str,off:i64,alen:i64)->Eval {
   ret e
 }
 fn e_alloc_arr(var e:Eval,items:array)->Eval {
-  for i in 0..len(items) { e.arr_data=push(e.arr_data,items[i]) }
+  for i in 0..len(items) {
+    e.arr_data=push(e.arr_data,items[i])
+    e.arr_strs=push(e.arr_strs,"")
+    e.fld_off=push(e.fld_off,0-1)
+    e.fld_len=push(e.fld_len,0)
+  }
   ret e
 }
 
@@ -110,6 +116,26 @@ fn e_parse_int(text:str)->i64 {
   ret value
 }
 
+fn cg_num(var n:i64)->str {
+  if n==0 { ret "0" }
+  var d:str=""
+  whl n>0 { d=str.slice("0123456789",n%10,n%10+1)+d; n=n/10 }
+  ret d
+}
+fn e_parse_milli(text:str)->i64 {
+  var whole:i64=0
+  var frac:i64=0
+  var digits:i32=0
+  var seen_dot:bol=false
+  for i in 0..len(text) {
+    let c:i32=text[i]
+    if c==46 { seen_dot=true } els if c>=48 && c<=57 {
+      if seen_dot { if digits<3 { frac=frac*10+(c-48); digits=digits+1 } } els { whole=whole*10+(c-48) }
+    }
+  }
+  whl digits<3 { frac=frac*10; digits=digits+1 }
+  ret whole*1000+frac
+}
 fn e_expr(var e:Eval)->Res;
 fn e_block(var e:Eval)->Eval;
 fn e_stmt(var e:Eval)->Eval;
@@ -136,6 +162,7 @@ fn e_call(var e:Eval,name:str)->Res {
   var arg_strs:array=[]
   var arg_offs:array=[]
   var arg_lens:array=[]
+  var arg_floats:array=[]
   e=e_adv(e)
   whl !e_is(e,")") && e.err_count==0 {
     let r:Res=e_expr(e)
@@ -144,67 +171,79 @@ fn e_call(var e:Eval,name:str)->Res {
     arg_strs=push(arg_strs,r.s)
     arg_offs=push(arg_offs,r.a_off)
     arg_lens=push(arg_lens,r.a_len)
+    arg_floats=push(arg_floats,r.f)
     e=e_accept(e,",")
   }
   e=e_accept(e,")")
   if name=="out" || name=="print" {
     for i in 0..len(args) {
-      let shown:str=arg_strs[i]; if len(shown)>0 { out(shown) } els { out(args[i]) }
+      let shown:str=arg_strs[i]
+      if len(shown)>0 { out(shown) } els if arg_floats[i]!=0 {
+        var mv:i64=args[i]
+        var sign:str=""
+        if mv<0 { sign="-"; mv=0-mv }
+        var frac:i64=mv%1000
+        var fs:str=""
+        if frac<10 { fs="00" } els if frac<100 { fs="0" }
+        out(sign+cg_num(mv/1000)+"."+fs+cg_num(frac))
+      } els { out(args[i]) }
     }
-    ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0}
+    ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0, f:0}
   }
   if name=="len" {
-    if len(arg_offs)>0 && arg_offs[0]>=0 { ret Res{e:e, v:arg_lens[0], s:"", a_off:0-1, a_len:0} }
+    if len(arg_offs)>0 && arg_offs[0]>=0 { ret Res{e:e, v:arg_lens[0], s:"", a_off:0-1, a_len:0, f:0} }
     let measured:str=arg_strs[0]
-    ret Res{e:e, v:len(measured), s:"", a_off:0-1, a_len:0}
+    ret Res{e:e, v:len(measured), s:"", a_off:0-1, a_len:0, f:0}
   }
-  if name=="arena_reset" { ret Res{e:e, v:1, s:"", a_off:0-1, a_len:0} }
+  if name=="arena_reset" { ret Res{e:e, v:1, s:"", a_off:0-1, a_len:0, f:0} }
   if name=="push" {
     var items:array=[]
+    var item_strs:array=[]
     if len(arg_offs)>0 && arg_offs[0]>=0 {
-      for i in 0..arg_lens[0] { items=push(items,e.arr_data[arg_offs[0]+i]) }
+      for i in 0..arg_lens[0] { items=push(items,e.arr_data[arg_offs[0]+i]); item_strs=push(item_strs,e.arr_strs[arg_offs[0]+i]) }
     }
-    if len(args)>1 { items=push(items,args[1]) }
+    if len(args)>1 { items=push(items,args[1]); item_strs=push(item_strs,arg_strs[1]) }
     let off:i64=len(e.arr_data)
     e=e_alloc_arr(e,items)
-    ret Res{e:e, v:0, s:"", a_off:off, a_len:len(items)}
+    for i in 0..len(item_strs) { e.arr_strs[off+i]=item_strs[i] }
+    ret Res{e:e, v:0, s:"", a_off:off, a_len:len(items), f:0}
   }
-  if name=="argc" { ret Res{e:e, v:1, s:"", a_off:0-1, a_len:0} }
-  if name=="argv" { ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0} }
-  if name=="env" { let en:str=arg_strs[0]; ret Res{e:e, v:0, s:env(en), a_off:0-1, a_len:0} }
+  if name=="argc" { ret Res{e:e, v:1, s:"", a_off:0-1, a_len:0, f:0} }
+  if name=="argv" { ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0, f:0} }
+  if name=="env" { let en:str=arg_strs[0]; ret Res{e:e, v:0, s:env(en), a_off:0-1, a_len:0, f:0} }
   if name=="some" || name=="ok" {
     let off:i64=len(e.arr_data)
     e=e_alloc_arr(e,[1,args[0]])
-    ret Res{e:e, v:args[0], s:name, a_off:off, a_len:2}
+    ret Res{e:e, v:args[0], s:name, a_off:off, a_len:2, f:0}
   }
   if name=="err" {
     let off:i64=len(e.arr_data)
     e=e_alloc_arr(e,[0,args[0]])
-    ret Res{e:e, v:args[0], s:name, a_off:off, a_len:2}
+    ret Res{e:e, v:args[0], s:name, a_off:off, a_len:2, f:0}
   }
   if name=="is_some" || name=="is_ok" {
     var yes:i64=0
     if len(arg_strs)>0 { let av:str=arg_strs[0]; if av=="some" || av=="ok" { yes=1 } }
-    ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0}
+    ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:0}
   }
   if name=="is_none" || name=="is_err" {
     var yes:i64=0
     if len(arg_strs)>0 { let av:str=arg_strs[0]; if av=="none" || av=="err" { yes=1 } }
-    ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0}
+    ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:0}
   }
   if name=="unwrap" || name=="unwrap_err" {
     var value:i64=0
     if len(arg_offs)>0 && arg_offs[0]>=0 && arg_lens[0]>=2 { value=e.arr_data[arg_offs[0]+1] } els if len(args)>0 { value=args[0] }
-    ret Res{e:e, v:value, s:"", a_off:0-1, a_len:0}
+    ret Res{e:e, v:value, s:"", a_off:0-1, a_len:0, f:0}
   }
-  if name=="fs.exists" { let fp:str=arg_strs[0]; var yes:i64=0; if fs.exists(fp) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0} }
-  if name=="fs.read" { let fp:str=arg_strs[0]; ret Res{e:e, v:0, s:fs.read(fp), a_off:0-1, a_len:0} }
-  if name=="fs.write" { let fp:str=arg_strs[0]; let fc:str=arg_strs[1]; var yes:i64=0; if fs.write(fp,fc) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0} }
-  if name=="str.contains" { let a1:str=arg_strs[0]; let a2:str=arg_strs[1]; var yes:i64=0; if str.contains(a1,a2) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0} }
-  if name=="str.find" { let a1:str=arg_strs[0]; let a2:str=arg_strs[1]; ret Res{e:e, v:str.find(a1,a2), s:"", a_off:0-1, a_len:0} }
-  if name=="str.slice" { let a1:str=arg_strs[0]; ret Res{e:e, v:0, s:str.slice(a1,args[1],args[2]), a_off:0-1, a_len:0} }
-  if name=="str.starts" { let a1:str=arg_strs[0]; let a2:str=arg_strs[1]; var yes:i64=0; if str.starts(a1,a2) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0} }
-  if name=="str.ends" { let a1:str=arg_strs[0]; let a2:str=arg_strs[1]; var yes:i64=0; if str.ends(a1,a2) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0} }
+  if name=="fs.exists" { let fp:str=arg_strs[0]; var yes:i64=0; if fs.exists(fp) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:0} }
+  if name=="fs.read" { let fp:str=arg_strs[0]; ret Res{e:e, v:0, s:fs.read(fp), a_off:0-1, a_len:0, f:0} }
+  if name=="fs.write" { let fp:str=arg_strs[0]; let fc:str=arg_strs[1]; var yes:i64=0; if fs.write(fp,fc) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:0} }
+  if name=="str.contains" { let a1:str=arg_strs[0]; let a2:str=arg_strs[1]; var yes:i64=0; if str.contains(a1,a2) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:0} }
+  if name=="str.find" { let a1:str=arg_strs[0]; let a2:str=arg_strs[1]; ret Res{e:e, v:str.find(a1,a2), s:"", a_off:0-1, a_len:0, f:0} }
+  if name=="str.slice" { let a1:str=arg_strs[0]; ret Res{e:e, v:0, s:str.slice(a1,args[1],args[2]), a_off:0-1, a_len:0, f:0} }
+  if name=="str.starts" { let a1:str=arg_strs[0]; let a2:str=arg_strs[1]; var yes:i64=0; if str.starts(a1,a2) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:0} }
+  if name=="str.ends" { let a1:str=arg_strs[0]; let a2:str=arg_strs[1]; var yes:i64=0; if str.ends(a1,a2) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:0} }
   // find fn definition
   var at:i32=0
   var found:i32=0-1
@@ -218,11 +257,12 @@ fn e_call(var e:Eval,name:str)->Res {
   }
   if found<0 {
     e=e_error(e,"unknown function")
-    ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0}
+    ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0, f:0}
   }
   let saved_pos:i32=e.pos
   let saved_names:str=e.names
   var saved_vals:array=e.vals
+  var saved_floats:array=e.floats
   var saved_strs:array=e.strs
   var saved_off:array=e.arr_off
   var saved_len:array=e.arr_len
@@ -230,6 +270,7 @@ fn e_call(var e:Eval,name:str)->Res {
   whl e.pos<len(e.tokens) && !e_is(e,"(") { e=e_adv(e) }
   e.names="|"
   e.vals=[]
+  e.floats=[]
   e.strs=[]
   e.arr_off=[]
   e.arr_len=[]
@@ -243,6 +284,7 @@ fn e_call(var e:Eval,name:str)->Res {
     var value:i64=0
     if argi<len(args) { value=args[argi] }
     e=e_var_set(e,pname,value)
+    if argi<len(arg_floats) { let pfidx:i32=e_var_index(e,pname); if pfidx>=0 { e.floats[pfidx]=arg_floats[argi] } }
     if argi<len(arg_offs) && arg_offs[argi]>=0 { e=e_var_set_arr(e,pname,arg_offs[argi],arg_lens[argi]) }
     if argi<len(arg_strs) { let av:str=arg_strs[argi]; if len(av)>0 { e=e_var_set_str(e,pname,av) } }
     argi=argi+1
@@ -255,17 +297,19 @@ fn e_call(var e:Eval,name:str)->Res {
   e.done_len=0
   e=e_block(e)
   let result:i64=e.done_val
+  let result_f:i64=e.done_f
   let result_off:i64=e.done_off
   let result_len:i64=e.done_len
   let result_str:str=e.ret_str
   e.pos=saved_pos
   e.names=saved_names
   e.vals=saved_vals
+  e.floats=saved_floats
   e.strs=saved_strs
   e.arr_off=saved_off
   e.arr_len=saved_len
   e.done=0
-  ret Res{e:e, v:result, s:result_str, a_off:result_off, a_len:result_len}
+  ret Res{e:e, v:result, s:result_str, a_off:result_off, a_len:result_len, f:result_f}
 }
 
 fn e_primary(var e:Eval)->Res {
@@ -274,43 +318,49 @@ fn e_primary(var e:Eval)->Res {
     e=e_adv(e)
     let r:Res=e_expr(e)
     e=e_accept(r.e,")")
-    ret Res{e:e, v:r.v, s:"", a_off:0-1, a_len:0}
+    ret Res{e:e, v:r.v, s:r.s, a_off:r.a_off, a_len:r.a_len, f:r.f}
   }
   if text=="-" {
     e=e_adv(e)
     let r:Res=e_primary(e)
-    ret Res{e:r.e, v:0-r.v, s:"", a_off:0-1, a_len:0}
+    ret Res{e:r.e, v:0-r.v, s:"", a_off:0-1, a_len:0, f:r.f}
   }
   if text=="!" {
     e=e_adv(e)
     let r:Res=e_primary(e)
-    if r.v==0 { ret Res{e:r.e, v:1, s:"", a_off:0-1, a_len:0} }
-    ret Res{e:r.e, v:0, s:"", a_off:0-1, a_len:0}
+    if r.v==0 { ret Res{e:r.e, v:1, s:"", a_off:0-1, a_len:0, f:0} }
+    ret Res{e:r.e, v:0, s:"", a_off:0-1, a_len:0, f:0}
   }
   if text=="[" {
     e=e_adv(e)
     var items:array=[]
+    var item_strs:array=[]
     whl !e_is(e,"]") && e.err_count==0 {
       let r:Res=e_expr(e)
       e=r.e
       items=push(items,r.v)
+      item_strs=push(item_strs,r.s)
       e=e_accept(e,",")
     }
     e=e_accept(e,"]")
     let off:i64=len(e.arr_data)
     e=e_alloc_arr(e,items)
-    ret Res{e:e, v:0, s:"", a_off:off, a_len:len(items)}
+    for i in 0..len(item_strs) { e.arr_strs[off+i]=item_strs[i] }
+    ret Res{e:e, v:0, s:"", a_off:off, a_len:len(items), f:0}
   }
-  if text=="true" { ret Res{e:e_adv(e), v:1, s:"", a_off:0-1, a_len:0} }
-  if text=="false" { ret Res{e:e_adv(e), v:0, s:"", a_off:0-1, a_len:0} }
+  if text=="true" { ret Res{e:e_adv(e), v:1, s:"", a_off:0-1, a_len:0, f:0} }
+  if text=="false" { ret Res{e:e_adv(e), v:0, s:"", a_off:0-1, a_len:0, f:0} }
   if text=="none" {
     e=e_adv(e)
     let off:i64=len(e.arr_data)
     e=e_alloc_arr(e,[0,0])
-    ret Res{e:e, v:0, s:"none", a_off:off, a_len:2}
+    ret Res{e:e, v:0, s:"none", a_off:off, a_len:2, f:0}
   }
   let kind:i32=scan_kind(e.tokens[e.pos])
-  if kind==2 { ret Res{e:e_adv(e), v:e_parse_int(text), s:"", a_off:0-1, a_len:0} }
+  if kind==2 {
+    if str.contains(text,".") { ret Res{e:e_adv(e), v:e_parse_milli(text), s:"", a_off:0-1, a_len:0, f:1} }
+    ret Res{e:e_adv(e), v:e_parse_int(text), s:"", a_off:0-1, a_len:0, f:0}
+  }
   if kind==5 {
     var raw:str=str.slice(text,1,len(text)-1)
     var lit:str=""
@@ -328,24 +378,31 @@ fn e_primary(var e:Eval)->Res {
         li=li+1
       }
     }
-    ret Res{e:e_adv(e), v:0, s:lit, a_off:0-1, a_len:0}
+    ret Res{e:e_adv(e), v:0, s:lit, a_off:0-1, a_len:0, f:0}
   }
   e=e_adv(e)
   if e_is(e,"{") && len(text)>0 && text[0]>=65 && text[0]<=90 {
     e=e_adv(e)
     var items:array=[]
+    var item_strs:array=[]
+    var item_offs:array=[]
+    var item_lens:array=[]
     whl !e_is(e,"}") && e.err_count==0 {
       e=e_adv(e)
       e=e_accept(e,":")
       let r:Res=e_expr(e)
       e=r.e
       items=push(items,r.v)
+      item_strs=push(item_strs,r.s)
+      item_offs=push(item_offs,r.a_off)
+      item_lens=push(item_lens,r.a_len)
       e=e_accept(e,",")
     }
     e=e_accept(e,"}")
     let off:i64=len(e.arr_data)
     e=e_alloc_arr(e,items)
-    ret Res{e:e, v:0, s:text, a_off:off, a_len:len(items)}
+    for i in 0..len(items) { e.arr_strs[off+i]=item_strs[i]; e.fld_off[off+i]=item_offs[i]; e.fld_len[off+i]=item_lens[i] }
+    ret Res{e:e, v:0, s:text, a_off:off, a_len:len(items), f:0}
   }
   if e_is(e,".") && (text=="fs" || text=="str") {
     e=e_adv(e)
@@ -366,7 +423,7 @@ fn e_primary(var e:Eval)->Res {
     }
     let off:i64=len(e.arr_data)
     e=e_alloc_arr(e,[0,payload])
-    ret Res{e:e, v:payload, s:variant, a_off:off, a_len:2}
+    ret Res{e:e, v:payload, s:variant, a_off:off, a_len:2, f:0}
   }
   if e_is(e,".") {
     e=e_adv(e)
@@ -375,10 +432,25 @@ fn e_primary(var e:Eval)->Res {
     let idx:i32=e_var_index(e,text)
     if idx>=0 && e.arr_off[idx]>=0 {
       let fidx:i32=e_field_index(e,e_var_get_str(e,text),field)
-      if fidx>=0 && fidx<e.arr_len[idx] { ret Res{e:e, v:e.arr_data[e.arr_off[idx]+fidx], s:"", a_off:0-1, a_len:0} }
+      if fidx>=0 && fidx<e.arr_len[idx] {
+        let pos:i64=e.arr_off[idx]+fidx
+        if e_is(e,"[") {
+          e=e_adv(e)
+          let ir:Res=e_expr(e)
+          e=e_accept(ir.e,"]")
+          if e.fld_off[pos]>=0 && ir.v>=0 && ir.v<e.fld_len[pos] {
+            let elem_str:str=e.arr_strs[e.fld_off[pos]+ir.v]
+            ret Res{e:e, v:e.arr_data[e.fld_off[pos]+ir.v], s:elem_str, a_off:0-1, a_len:0, f:0}
+          }
+          e=e_error(e,"field array index out of bounds")
+          ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0, f:0}
+        }
+        let field_str:str=e.arr_strs[pos]
+        ret Res{e:e, v:e.arr_data[pos], s:field_str, a_off:e.fld_off[pos], a_len:e.fld_len[pos], f:0}
+      }
     }
     e=e_error(e,"unknown struct field")
-    ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0}
+    ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0, f:0}
   }
   if e_is(e,"(") { ret e_call(e,text) }
   if e_is(e,"[") {
@@ -387,19 +459,22 @@ fn e_primary(var e:Eval)->Res {
     e=e_accept(r.e,"]")
     let idx:i32=e_var_index(e,text)
     if idx>=0 && e.arr_off[idx]>=0 {
-      if r.v<0 || r.v>=e.arr_len[idx] { e=e_error(e,"array index out of bounds"); ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0} }
-      ret Res{e:e, v:e.arr_data[e.arr_off[idx]+r.v], s:"", a_off:0-1, a_len:0}
+      if r.v<0 || r.v>=e.arr_len[idx] { e=e_error(e,"array index out of bounds"); ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0, f:0} }
+      let idx_str:str=e.arr_strs[e.arr_off[idx]+r.v]
+      ret Res{e:e, v:e.arr_data[e.arr_off[idx]+r.v], s:idx_str, a_off:e.fld_off[e.arr_off[idx]+r.v], a_len:e.fld_len[e.arr_off[idx]+r.v], f:0}
     }
     let sval:str=e_var_get_str(e,text)
-    if r.v>=0 && r.v<len(sval) { ret Res{e:e, v:sval[r.v], s:"", a_off:0-1, a_len:0} }
+    if r.v>=0 && r.v<len(sval) { ret Res{e:e, v:sval[r.v], s:"", a_off:0-1, a_len:0, f:0} }
     e=e_error(e,"index of non-array")
-    ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0}
+    ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0, f:0}
   }
   let vidx:i32=e_var_index(e,text)
   if vidx>=0 && e.arr_off[vidx]>=0 {
-    ret Res{e:e, v:e.vals[vidx], s:e_var_get_str(e,text), a_off:e.arr_off[vidx], a_len:e.arr_len[vidx]}
+    ret Res{e:e, v:e.vals[vidx], s:e_var_get_str(e,text), a_off:e.arr_off[vidx], a_len:e.arr_len[vidx], f:0}
   }
-  ret Res{e:e, v:e_var_get(e,text), s:e_var_get_str(e,text), a_off:0-1, a_len:0}
+  var vf:i64=0
+  if vidx>=0 && vidx<len(e.floats) { vf=e.floats[vidx] }
+  ret Res{e:e, v:e_var_get(e,text), s:e_var_get_str(e,text), a_off:0-1, a_len:0, f:vf}
 }
 
 fn e_mul(var e:Eval)->Res {
@@ -410,9 +485,9 @@ fn e_mul(var e:Eval)->Res {
     e=e_adv(e)
     let rhs:Res=e_primary(e)
     e=rhs.e
-    if op=="*" { r=Res{e:e, v:r.v*rhs.v, s:"", a_off:0-1, a_len:0} }
-    if op=="/" { r=Res{e:e, v:r.v/rhs.v, s:"", a_off:0-1, a_len:0} }
-    if op=="%" { r=Res{e:e, v:r.v%rhs.v, s:"", a_off:0-1, a_len:0} }
+    if op=="*" { if r.f!=0 || rhs.f!=0 { var lv:i64=r.v; var rv:i64=rhs.v; if r.f==0 { lv=lv*1000 } if rhs.f==0 { rv=rv*1000 } r=Res{e:e, v:lv*rv/1000, s:"", a_off:0-1, a_len:0, f:1} } els { r=Res{e:e, v:r.v*rhs.v, s:"", a_off:0-1, a_len:0, f:0} } }
+    if op=="/" { if r.f!=0 || rhs.f!=0 { var lv:i64=r.v; var rv:i64=rhs.v; if r.f==0 { lv=lv*1000 } if rhs.f==0 { rv=rv*1000 } r=Res{e:e, v:lv*1000/rv, s:"", a_off:0-1, a_len:0, f:1} } els { r=Res{e:e, v:r.v/rhs.v, s:"", a_off:0-1, a_len:0, f:0} } }
+    if op=="%" { r=Res{e:e, v:r.v%rhs.v, s:"", a_off:0-1, a_len:0, f:0} }
   }
   ret r
 }
@@ -424,8 +499,8 @@ fn e_add(var e:Eval)->Res {
     e=e_adv(e)
     let rhs:Res=e_mul(e)
     e=rhs.e
-    if op=="+" && (len(r.s)>0 || len(rhs.s)>0) { r=Res{e:e, v:0, s:r.s+rhs.s, a_off:0-1, a_len:0} } els if op=="+" { r=Res{e:e, v:r.v+rhs.v, s:"", a_off:0-1, a_len:0} }
-    if op=="-" { r=Res{e:e, v:r.v-rhs.v, s:"", a_off:0-1, a_len:0} }
+    if op=="+" && (len(r.s)>0 || len(rhs.s)>0) { r=Res{e:e, v:0, s:r.s+rhs.s, a_off:0-1, a_len:0, f:0} } els if op=="+" { var lv:i64=r.v; var rv:i64=rhs.v; if r.f!=0 && rhs.f==0 { rv=rv*1000 } if r.f==0 && rhs.f!=0 { lv=lv*1000 } var ff:i64=0; if r.f!=0 || rhs.f!=0 { ff=1 } r=Res{e:e, v:lv+rv, s:"", a_off:0-1, a_len:0, f:ff} }
+    if op=="-" { var lv:i64=r.v; var rv:i64=rhs.v; if r.f!=0 && rhs.f==0 { rv=rv*1000 } if r.f==0 && rhs.f!=0 { lv=lv*1000 } var ff:i64=0; if r.f!=0 || rhs.f!=0 { ff=1 } r=Res{e:e, v:lv-rv, s:"", a_off:0-1, a_len:0, f:ff} }
   }
   ret r
 }
@@ -438,15 +513,26 @@ fn e_cmp(var e:Eval)->Res {
     let rhs:Res=e_add(e)
     e=rhs.e
     var v:i64=0
-    if op=="==" && r.v==rhs.v { v=1 }
-    if op=="!=" && r.v!=rhs.v { v=1 }
+    if op=="==" && (len(r.s)>0 || len(rhs.s)>0) { if r.s==rhs.s { v=1 } } els if op=="==" && r.v==rhs.v { v=1 }
+    if op=="!=" && (len(r.s)>0 || len(rhs.s)>0) { if r.s!=rhs.s { v=1 } } els if op=="!=" && r.v!=rhs.v { v=1 }
     if op=="<" && r.v<rhs.v { v=1 }
     if op==">" && r.v>rhs.v { v=1 }
     if op=="<=" && r.v<=rhs.v { v=1 }
     if op==">=" && r.v>=rhs.v { v=1 }
-    r=Res{e:e, v:v, s:"", a_off:0-1, a_len:0}
+    r=Res{e:e, v:v, s:"", a_off:0-1, a_len:0, f:0}
   }
   ret r
+}
+fn e_skip_expr(var e:Eval)->Eval {
+  var depth:i32=0
+  whl e.pos<len(e.tokens) {
+    let t:str=e_text(e)
+    if depth==0 && (t=="&&" || t=="||" || t=="{" || t=="}" || t==";" || t==")" || t=="]" || t==",") { ret e }
+    if t=="(" || t=="[" || t=="{" { depth=depth+1 }
+    if t==")" || t=="]" || t=="}" { depth=depth-1 }
+    e=e_adv(e)
+  }
+  ret e
 }
 fn e_expr(var e:Eval)->Res {
   var r:Res=e_cmp(e)
@@ -454,12 +540,18 @@ fn e_expr(var e:Eval)->Res {
   whl e_is(e,"&&") || e_is(e,"||") {
     let op:str=e_text(e)
     e=e_adv(e)
-    let rhs:Res=e_cmp(e)
-    e=rhs.e
-    var v:i64=0
-    if op=="&&" && r.v!=0 && rhs.v!=0 { v=1 }
-    if op=="||" && (r.v!=0 || rhs.v!=0) { v=1 }
-    r=Res{e:e, v:v, s:"", a_off:0-1, a_len:0}
+    if (op=="&&" && r.v==0) || (op=="||" && r.v!=0) {
+      e=e_skip_expr(e)
+      var v:i64=0
+      if op=="||" { v=1 }
+      r=Res{e:e, v:v, s:"", a_off:0-1, a_len:0, f:0}
+    } els {
+      let rhs:Res=e_cmp(e)
+      e=rhs.e
+      var v:i64=0
+      if rhs.v!=0 { v=1 }
+      r=Res{e:e, v:v, s:"", a_off:0-1, a_len:0, f:0}
+    }
   }
   ret r
 }
@@ -501,7 +593,10 @@ fn e_stmt(var e:Eval)->Eval {
       ret e2
     }
     if len(r.s)>0 { ret e_var_set_str(r.e,name,r.s) }
-    ret e_var_set(r.e,name,r.v)
+    var e3:Eval=e_var_set(r.e,name,r.v)
+    let fidx:i32=e_var_index(e3,name)
+    if fidx>=0 { e3.floats[fidx]=r.f }
+    ret e3
   }
   if text=="ret" || text=="return" {
     e=e_adv(e)
@@ -510,6 +605,7 @@ fn e_stmt(var e:Eval)->Eval {
     e=r.e
     e.done=1
     e.done_val=r.v
+    e.done_f=r.f
     e.done_off=r.a_off
     e.done_len=r.a_len
     e.ret_str=r.s
@@ -660,6 +756,7 @@ fn e_stmt(var e:Eval)->Eval {
       let idx:i32=e_var_index(e,name)
       if idx>=0 && e.arr_off[idx]>=0 && ir.v>=0 && ir.v<e.arr_len[idx] {
         e.arr_data[e.arr_off[idx]+ir.v]=r.v
+        e.arr_strs[e.arr_off[idx]+ir.v]=r.s
         ret e
       }
       ret e_error(e,"array element assignment out of bounds")
@@ -671,13 +768,37 @@ fn e_stmt(var e:Eval)->Eval {
     e=e_adv(e)
     let field:str=e_text(e)
     e=e_adv(e)
+    var has_index:bol=false
+    var index_val:i64=0
+    if e_is(e,"[") {
+      e=e_adv(e)
+      let ir:Res=e_expr(e)
+      e=e_accept(ir.e,"]")
+      has_index=true
+      index_val=ir.v
+    }
     e=e_accept(e,"=")
     let r:Res=e_expr(e)
     e=r.e
     let idx:i32=e_var_index(e,name)
     if idx>=0 && e.arr_off[idx]>=0 {
       let fidx:i32=e_field_index(e,e_var_get_str(e,name),field)
-      if fidx>=0 && fidx<e.arr_len[idx] { e.arr_data[e.arr_off[idx]+fidx]=r.v; ret e }
+      if fidx>=0 && fidx<e.arr_len[idx] {
+        let pos:i64=e.arr_off[idx]+fidx
+        if has_index {
+          if e.fld_off[pos]>=0 && index_val>=0 && index_val<e.fld_len[pos] {
+            e.arr_data[e.fld_off[pos]+index_val]=r.v
+            e.arr_strs[e.fld_off[pos]+index_val]=r.s
+            ret e
+          }
+          ret e_error(e,"field array assignment out of bounds")
+        }
+        e.arr_data[pos]=r.v
+        e.arr_strs[pos]=r.s
+        e.fld_off[pos]=r.a_off
+        e.fld_len[pos]=r.a_len
+        ret e
+      }
     }
     ret e_error(e,"unknown struct field assignment")
   }
@@ -686,7 +807,10 @@ fn e_stmt(var e:Eval)->Eval {
     let r:Res=e_expr(e)
     if r.a_off>=0 { ret e_var_set_arr(r.e,name,r.a_off,r.a_len) }
     if len(r.s)>0 { ret e_var_set_str(r.e,name,r.s) }
-    ret e_var_set(r.e,name,r.v)
+    var e3:Eval=e_var_set(r.e,name,r.v)
+    let fidx:i32=e_var_index(e3,name)
+    if fidx>=0 { e3.floats[fidx]=r.f }
+    ret e3
   }
   e.pos=e.pos-1
   let r:Res=e_expr(e)
@@ -694,7 +818,7 @@ fn e_stmt(var e:Eval)->Eval {
 }
 
 fn interpret(src:str)->i64 {
-  var e:Eval=Eval{src:src, tokens:scan_text(src), pos:0, names:"|", vals:[], strs:[], arr_data:[], arr_off:[], arr_len:[], done:0, done_val:0, done_off:0-1, done_len:0, ret_str:"", err_count:0, broke:0, cont:0}
+  var e:Eval=Eval{src:src, tokens:scan_text(src), pos:0, names:"|", vals:[], floats:[], strs:[], arr_data:[], arr_strs:[], fld_off:[], fld_len:[], arr_off:[], arr_len:[], done:0, done_val:0, done_f:0, done_off:0-1, done_len:0, ret_str:"", err_count:0, broke:0, cont:0}
   // find fn main body
   var at:i32=0
   var found:i32=0-1
