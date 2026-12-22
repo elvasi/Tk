@@ -5,6 +5,11 @@
 /* Tk v0.2 bootstrap: lexer, parser, AST and small tree-walking interpreter.
  * Temporary bootstrap implementation in C11; Tk itself is the target language.
  */
+#ifndef _WIN32
+#define _POSIX_C_SOURCE 200809L
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 #include <ctype.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -640,6 +645,20 @@ static bool load_program(const char*path){
 static bool has_suffix(const char*s,const char*suf){size_t a=strlen(s),b=strlen(suf);return a>=b&&!strcmp(s+a-b,suf);}
 static char *default_tke_path(const char*src){size_t n=strlen(src);char*p=malloc(n+5);strcpy(p,src);if(has_suffix(p,".tk"))p[n-3]=0;strcat(p,".tke");return p;}
 static bool safe_shell_path(const char*p){const char*bad="\"\n\r$`;&|<>%!^";for(;*p;p++)if(strchr(bad,*p))return false;return true;}
+/* Compile the generated C. POSIX starts cc directly, with no shell.
+ * Windows still uses system(); safe_shell_path() guards its arguments. */
+static int run_cc(const char*in,const char*out){
+#ifdef _WIN32
+    size_t n=strlen(in)+strlen(out)+128;char*cmd=malloc(n);if(!cmd)return -1;
+    snprintf(cmd,n,"cc -std=c11 -O2 -Wall -Wextra -Wpedantic \"%s\" -o \"%s\"",in,out);
+    int rc=system(cmd);free(cmd);return rc;
+#else
+    fflush(NULL);pid_t pid=fork();if(pid<0)return -1;
+    if(pid==0){execlp("cc","cc","-std=c11","-O2","-Wall","-Wextra","-Wpedantic",in,"-o",out,(char*)NULL);_exit(127);}
+    int st;while(waitpid(pid,&st,0)<0)if(errno!=EINTR)return -1;
+    return WIFEXITED(st)?WEXITSTATUS(st):-1;
+#endif
+}
 static int command_build(const char*src,const char*outpath){
     if(!has_suffix(outpath,".tke")){fprintf(stderr,"TK-B001: output filename must end in .tke\n");return 2;}
     if(!safe_shell_path(src)||!safe_shell_path(outpath)){fprintf(stderr,"TK-B001: shell-special characters in paths are not supported\n");return 2;}
@@ -647,7 +666,7 @@ static int command_build(const char*src,const char*outpath){
     Function*mf=find_function("main");if(!mf){fprintf(stderr,"TK-S001: program must define fn main()\n");return 1;}if(mf->param_count){fprintf(stderr,"TK-B002: native entry fn main() cannot take parameters\n");return 1;}if(strcmp(canon_type(mf->return_type?mf->return_type:"void"),"int")&&strcmp(canon_type(mf->return_type?mf->return_type:"void"),"void")){fprintf(stderr,"TK-B002: native fn main() must return an integer type (for example i32)\n");return 1;}if(!type_check_program())return 1;
     size_t tn=strlen(outpath)+12;char*tmp=malloc(tn);snprintf(tmp,tn,"%s.tkgen.c",outpath);FILE*f=fopen(tmp,"wb");if(!f){fprintf(stderr,"TK-B003: cannot create temporary C source\n");free(tmp);return 2;}
     bool ok=c_emit_program(f);if(fclose(f)!=0)ok=false;if(!ok){fprintf(stderr,"TK-B004: program uses a feature not yet supported by the native backend\n");remove(tmp);free(tmp);return 1;}
-    char*cmd=malloc(strlen(tmp)+strlen(outpath)+128);snprintf(cmd,strlen(tmp)+strlen(outpath)+128,"cc -std=c11 -O2 -Wall -Wextra -Wpedantic \"%s\" -o \"%s\"",tmp,outpath);fprintf(stdout,"Tk native build: %s -> %s\n",src,outpath);int rc=system(cmd);remove(tmp);free(cmd);free(tmp);if(rc!=0){fprintf(stderr,"TK-B005: native C compiler failed (ensure GCC/Clang is installed and on PATH)\n");return 1;}puts("Build successful: native executable created.");return 0;
+    fprintf(stdout,"Tk native build: %s -> %s\n",src,outpath);int rc=run_cc(tmp,outpath);remove(tmp);free(tmp);if(rc!=0){fprintf(stderr,"TK-B005: native C compiler failed (ensure GCC/Clang is installed and on PATH)\n");return 1;}puts("Build successful: native executable created.");return 0;
 }
 
 static int command_ast(const char*path){if(!load_program(path))return 1;printf("{\n  \"language\": \"Tk\",\n  \"version\": \"0.3.0\",\n  \"node\": \"Program\",\n  \"functions\": [");bool first=true;for(Function*f=functions;f;f=f->next){printf("%s\n    {\"node\":\"Function\",\"name\":\"%s\",\"parameters\":[",first?"":",",f->name);for(size_t i=0;i<f->param_count;i++)printf("%s{\"name\":\"%s\",\"type\":\"%s\"}",i?",":"",f->params[i],f->types[i]?f->types[i]:"inferred");printf("],\"return_type\":\"%s\"}",f->return_type?f->return_type:"void");first=false;}printf("\n  ]\n}\n");return 0;}
