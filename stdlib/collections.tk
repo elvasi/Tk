@@ -73,33 +73,55 @@ fn list_reverse(values:array)->array {
   ret out_values
 }
 
-// Selection sort, ascending. Fine for small lists; a faster sort
-// is a later stage.
+// Merge sort, ascending: bottom-up O(n log n), no recursion so
+// the interpreter stack stays flat. Returns a new array.
 fn list_sort(values:array)->array {
-  var out_values:array=[]
+  let count:i32=len(values)
+  var current:array=[]
   var i:i32=0
-  whl i<len(values) {
+  whl i<count {
     let value:i64=values[i]
-    out_values=push(out_values, value)
+    current=push(current, value)
     i=i+1
   }
-  var a:i32=0
-  whl a<len(out_values) {
-    var best:i32=a
-    var b:i32=a+1
-    whl b<len(out_values) {
-      let cand:i64=out_values[b]
-      let held:i64=out_values[best]
-      if cand<held { best=b }
-      b=b+1
+  var width:i32=1
+  whl width<count {
+    var next:array=[]
+    var start:i32=0
+    whl start<count {
+      var mid:i32=start+width
+      if mid>count { mid=count }
+      var stop:i32=start+width*2
+      if stop>count { stop=count }
+      var a:i32=start
+      var b:i32=mid
+      whl a<mid && b<stop {
+        let lv:i64=current[a]
+        let rv:i64=current[b]
+        if lv<=rv {
+          next=push(next, lv)
+          a=a+1
+        } els {
+          next=push(next, rv)
+          b=b+1
+        }
+      }
+      whl a<mid {
+        let lv:i64=current[a]
+        next=push(next, lv)
+        a=a+1
+      }
+      whl b<stop {
+        let rv:i64=current[b]
+        next=push(next, rv)
+        b=b+1
+      }
+      start=start+width*2
     }
-    let tmp:i64=out_values[a]
-    let chosen:i64=out_values[best]
-    out_values[a]=chosen
-    out_values[best]=tmp
-    a=a+1
+    current=next
+    width=width*2
   }
-  ret out_values
+  ret current
 }
 
 fn list_unique(values:array)->array {

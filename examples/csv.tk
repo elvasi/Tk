@@ -1,0 +1,11 @@
+// CSV stdlib from script mode.
+// Run it:  tk run examples/csv.tk
+use "../stdlib/csv.tk"
+
+row=["elvasi", "Tk, fast", "ready"]
+line=csv_join(row)
+out(line)
+fields=csv_parse(line)
+out(len(fields))
+out(fields[1])
+out(csv_field("a,b,c", 2))

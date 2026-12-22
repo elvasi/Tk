@@ -122,3 +122,7 @@ the previous compiler on the current source: check about the same
 larger compiler (1.626s vs 1.738s median). Honest limit: the
 interpreter still re-scans for struct field definitions and
 variable names; those are the next profile targets.
+
+## Collections sort (22 December 2026)
+
+Reverse-sorted 1,000 integers, same VM: interpreter `list_sort` selection sort 12.558s -> bottom-up merge sort 2.706s (about 4.6x); native output identical (1, 1000, sum 500500). Interpreter allocation is still the main cost; no per-object free yet.

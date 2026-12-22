@@ -22,9 +22,14 @@ out(doc)
 - `json.tk`: JSON stage 1 — build objects/arrays with escaping,
   read flat int/string/bool fields back. Nested values, floats and
   unicode escapes are later stages. `examples/json.tk`.
-- `collections.tk`: collections stage 1 — list sum/min/max/sort/
-  reverse/unique/join, stack, queue, sorted integer set. Functions
-  return new arrays. `examples/collections.tk`.
+- `collections.tk`: collections stage 1 — list sum/min/max/sort
+  (bottom-up merge sort, O(n log n), no recursion)/reverse/unique/
+  join, stack, queue, sorted integer set. Functions return new
+  arrays. `examples/collections.tk`.
+- `csv.tk`: CSV stage 1 — parse/join one record per line, quoted
+  fields with commas and doubled quotes, empty fields kept.
+  Embedded newlines in quoted fields are a later stage.
+  `examples/csv.tk`.
 - `random.tk`: random stage 1 — deterministic seeded generator
   (LCG, modulus 2^31), range values and shuffle. Same seed, same
   sequence everywhere. Not cryptographic. `examples/random.tk`.

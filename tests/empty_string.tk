@@ -1,0 +1,24 @@
+// Regression: empty strings are real values. Assigning "" must
+// clear a string variable in native code and in the interpreter,
+// and an empty string parameter/field must stay empty.
+fn shout_len(value:str)->i64 {
+  ret len(value)
+}
+
+fn main()->i32 {
+  var field:str="abc"
+  field=""
+  if len(field)!=0 { out("FAIL empty assign"); ret 1 }
+  field=field+"x"
+  if field!="x" { out("FAIL empty concat"); ret 1 }
+  let blank:str=""
+  if len(blank)!=0 { out("FAIL empty let"); ret 1 }
+  if shout_len("")!=0 { out("FAIL empty param"); ret 1 }
+  if shout_len("tk")!=2 { out("FAIL param len"); ret 1 }
+  let words:array=["a","","c"]
+  var total:i64=0
+  for word in words { total=total+len(word) }
+  if total!=2 { out("FAIL empty for-in"); ret 1 }
+  out("empty string: PASS")
+  ret 0
+}

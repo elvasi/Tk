@@ -299,13 +299,14 @@ fn e_call(var e:Eval,name:str)->Res {
     e=e_accept(e,"var")
     let pname:str=e_text(e)
     e=e_adv(e)
-    if e_is(e,":") { e=e_adv(e); e=e_adv(e) }
+    var ptype:str=""
+    if e_is(e,":") { e=e_adv(e); ptype=e_text(e); e=e_adv(e) }
     var value:i64=0
     if argi<len(args) { value=args[argi] }
     e=e_var_set(e,pname,value)
     if argi<len(arg_floats) { let pfidx:i32=e_var_index(e,pname); if pfidx>=0 { e.floats[pfidx]=arg_floats[argi] } }
     if argi<len(arg_offs) && arg_offs[argi]>=0 { e=e_var_set_arr(e,pname,arg_offs[argi],arg_lens[argi]) }
-    if argi<len(arg_strs) { let av:str=arg_strs[argi]; if len(av)>0 { e=e_var_set_str(e,pname,av) } }
+    if argi<len(arg_strs) { let av:str=arg_strs[argi]; if len(av)>0 || ptype=="str" { e=e_var_set_str(e,pname,av) } }
     argi=argi+1
     e=e_accept(e,",")
   }
@@ -672,7 +673,7 @@ fn e_stmt(var e:Eval)->Eval {
       if len(r.s)>0 { e2.strs[vidx]=r.s } els { e2.strs[vidx]=declared_type }
       ret e2
     }
-    if len(r.s)>0 { ret e_var_set_str(r.e,name,r.s) }
+    if len(r.s)>0 || declared_type=="str" { ret e_var_set_str(r.e,name,r.s) }
     var e3:Eval=e_var_set(r.e,name,r.v)
     let fidx:i32=e_var_index(e3,name)
     if fidx>=0 { e3.floats[fidx]=r.f }
@@ -784,7 +785,8 @@ fn e_stmt(var e:Eval)->Eval {
         let fidx2:i32=e_var_index(e,name)
         if fidx2>=0 { e.floats[fidx2]=e.arr_floats[lo.a_off+ai] }
         let elem_s:str=e.arr_strs[lo.a_off+ai]
-        if len(elem_s)>0 { e=e_var_set_str(e,name,elem_s) }
+        let sidx:i32=e_var_index(e,name)
+        if sidx>=0 { e.strs[sidx]=elem_s }
         e.pos=abody
         e=e_block(e)
         if e.broke==1 { e.broke=0; e.pos=abody; e=e_skip_block(e); ret e }
@@ -892,7 +894,7 @@ fn e_stmt(var e:Eval)->Eval {
     e=e_adv(e)
     let r:Res=e_expr(e)
     if r.a_off>=0 { ret e_var_set_arr(r.e,name,r.a_off,r.a_len) }
-    if len(r.s)>0 { ret e_var_set_str(r.e,name,r.s) }
+    if len(r.s)>0 || len(e_var_get_str(r.e,name))>0 { ret e_var_set_str(r.e,name,r.s) }
     var e3:Eval=e_var_set(r.e,name,r.v)
     let fidx:i32=e_var_index(e3,name)
     if fidx>=0 { e3.floats[fidx]=r.f }

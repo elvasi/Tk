@@ -35,11 +35,11 @@ Rust: production memory safety and performance; Tk is a 15k-line research langua
 
 Counted from the repository, excluding build output and the local docs archive:
 
-- **15,782 Tk lines** in 165 `.tk` files — **96.1%** of Tk+C lines
+- **15,940 Tk lines** in 168 `.tk` files — **96.1%** of Tk+C lines
 - **646 C lines** (`src/tk.c`) — bootstrap/reference only
-- Compiler: **9,543 Tk lines** in 29 files
-- Tests: 55 files · Examples: 40 · Docs: 30 files · Stdlib: 14 modules
-- Suites: `make test` **70 PASS**, `make test-native` **76 PASS**, `tk suite` **74 PASS** (all 24 invalid test files rejected by `tk check`)
+- Compiler: **9,545 Tk lines** in 29 files
+- Tests: 56 files · Examples: 41 · Docs: 30 files · Stdlib: 15 modules
+- Suites: `make test` **70 PASS**, `make test-native` **76 PASS**, `tk suite` **77 PASS** (all 24 invalid test files rejected by `tk check`)
 - Bootstrap: Tk driver recompiles itself **byte-identically**
 - Benchmark (loop 0..100M): Tk native 0.184s, Python 12.218s, about **66x**; fib(32): Tk 0.040s, C -O2 0.009s, Python 0.504s
 
@@ -55,14 +55,14 @@ Tutorials: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) · [docs/SCRIPTING
 - Driver commands in Tk: `build`, `run`, `check`, `tokens`, `ast`, `keywords`, `keyword`, `repl`, `pkg [init|check|build|publish|list|search|install]`, `doctor`, `fmt`, `test`, `suite`, `interp`, `debug`, `--help`, `--version`
 - Targets from the same Tk-written compiler: **Linux ELF**, **Windows PE32+ x64**, macOS Mach-O 64 (stage 1), ARM64 Linux ELF (stage 5, `.arm`), ARM64 PIE (`.apie`), ARM64 Mach-O (stage 1, `.amach`)
 - Windows verified on a real laptop: `hello.exe` prints and exits 0; `--version`, `keywords`, `tokens`, `ast` work; a debug driver compiled a user program on Windows and it ran
-- Language: functions/recursion, structs, enums, match, modules via `use`, arrays with capacity doubling, strings, file I/O (text and bytes), `argc`/`argv`/`env`/`input`, option/result with unwrap traps, generics stage 1, script mode (top-level code, inferred locals, `+=`/`-=`/`*=`/`/=`/`%=`, library imports via `use`, see `examples/script_import.tk`), maps stage 1, native f64 stage 1 (one-line printing), REPL stage 1, package manifest + `pkg build` stage 1, standard library in Tk: math, json, collections, random, time, text, canvas, framebuffer, http, tensor, bitops (examples verified native and interpreter)
+- Language: functions/recursion, structs, enums, match, modules via `use`, arrays with capacity doubling, strings, file I/O (text and bytes), `argc`/`argv`/`env`/`input`, option/result with unwrap traps, generics stage 1, script mode (top-level code, inferred locals, `+=`/`-=`/`*=`/`/=`/`%=`, library imports via `use`, see `examples/script_import.tk`), maps stage 1, native f64 stage 1 (one-line printing), REPL stage 1, package manifest + `pkg build` stage 1, standard library in Tk: math, json, csv, collections, random, time, text, canvas, framebuffer, http, tensor, bitops (examples verified native and interpreter)
 - Runtime traps: array bounds, division by zero, integer overflow, string index, unwrap on none/err
 - Tk builds Tk with no C: `tools/build_no_c.sh` uses a shipped Tk binary to compile the driver, byte-identical
 - Arena allocator stage 1 on Linux (256 MB bump arena, `arena_reset()` rewinds it; invalidates live allocations)
 
 🟩 Almost:
 
-- Standard library stage 1 modules (json/collections/random/time/math) tested native + interpreter; nested JSON, clock builtin, crypto random and faster sort are later stages
+- Standard library stage 1 modules (json/csv/collections/random/time/math/text) tested native + interpreter; collections sort is bottom-up merge sort O(n log n); nested JSON, clock builtin and crypto random are later stages
 - TkForge 0.6.0: highlighting, autocomplete, hover, outline, go-to-definition, diagnostics, Run/Build/Check/Debug/Format; real Linux screenshot verified, Windows GUI untested
 
 🟡 Working:

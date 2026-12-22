@@ -1,0 +1,99 @@
+// CSV stage 1: one record per line, comma separated.
+// Quoted fields may contain commas; a doubled quote inside a
+// quoted field is one literal quote. Embedded newlines inside
+// quoted fields are a later stage.
+
+fn csv_escape(value:str)->str {
+  var needs:bol=false
+  for i in 0..len(value) {
+    if value[i]==44 || value[i]==34 || value[i]==10 || value[i]==13 { needs=true }
+  }
+  if needs==false { ret value }
+  var out_text:str="\""
+  for i in 0..len(value) {
+    if value[i]==34 { out_text=out_text+"\"\"" } els { out_text=out_text+str.slice(value,i,i+1) }
+  }
+  ret out_text+"\""
+}
+
+fn csv_join(values:array)->str {
+  var out_text:str=""
+  var i:i32=0
+  let count:i32=len(values)
+  whl i<count {
+    if i>0 { out_text=out_text+"," }
+    let value:str=values[i]
+    out_text=out_text+csv_escape(value)
+    i=i+1
+  }
+  ret out_text
+}
+
+// Parse one CSV record into string fields. Empty fields are kept.
+// An unterminated quote takes the rest of the line as the field.
+fn csv_parse(line:str)->array_str {
+  var fields:array=[]
+  var field:str=""
+  var quoted:bol=false
+  var i:i32=0
+  let count:i32=len(line)
+  whl i<count {
+    let code:i32=line[i]
+    if quoted {
+      if code==34 {
+        if i+1<count && line[i+1]==34 {
+          field=field+"\""
+          i=i+2
+        } els {
+          quoted=false
+          i=i+1
+        }
+      } els {
+        field=field+str.slice(line,i,i+1)
+        i=i+1
+      }
+    } els {
+      if code==34 && len(field)==0 {
+        quoted=true
+        i=i+1
+      } els {
+        if code==44 {
+          fields=push(fields,field)
+          field=""
+          i=i+1
+        } els {
+          if code==13 || code==10 {
+            i=count
+          } els {
+            field=field+str.slice(line,i,i+1)
+            i=i+1
+          }
+        }
+      }
+    }
+  }
+  fields=push(fields,field)
+  ret fields
+}
+
+fn csv_field(line:str, index:i64)->str {
+  let fields:array=csv_parse(line)
+  if index<0 || index>=len(fields) { ret "" }
+  let value:str=fields[index]
+  ret value
+}
+
+fn main()->i32 {
+  let row:array=["elvasi","Tk, fast","say \"hi\"",""]
+  let line:str=csv_join(row)
+  if csv_escape("plain")!="plain" { out("FAIL csv_escape plain"); ret 1 }
+  if len(line)!=31 { out("FAIL csv_join len"); out(line); ret 1 }
+  let fields:array=csv_parse(line)
+  if len(fields)!=4 { out("FAIL csv_parse len"); ret 1 }
+  if fields[0]!="elvasi" || fields[1]!="Tk, fast" { out("FAIL csv_parse text"); ret 1 }
+  if fields[2]!="say \"hi\"" || fields[3]!="" { out("FAIL csv_parse quote"); ret 1 }
+  if csv_field("a,,c",1)!="" { out("FAIL csv_field empty"); ret 1 }
+  if csv_field("a,b",5)!="" { out("FAIL csv_field range"); ret 1 }
+  out("Tk csv stdlib: PASS")
+  ret 0
+}
