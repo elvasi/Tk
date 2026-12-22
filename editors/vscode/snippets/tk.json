@@ -1,17 +1,47 @@
 {
+  "Tk script": {
+    "prefix": "script",
+    "body": [
+      "out(\"$1\")"
+    ],
+    "description": "Tk script mode print"
+  },
   "Tk main": {
     "prefix": "main",
-    "body": ["fn main()->i32 {", "  out(\"$1\")", "  ret 0", "}"],
+    "body": [
+      "fn main()->i32 {",
+      "  out(\"$1\")",
+      "  ret 0",
+      "}"
+    ],
     "description": "Tk main function"
+  },
+  "Tk if elif": {
+    "prefix": "elif",
+    "body": [
+      "if $1",
+      "  out($2)",
+      "elif $3",
+      "  out($4)",
+      "els",
+      "  out($5)"
+    ],
+    "description": "Tk if/elif/els indentation"
   },
   "Tk for loop": {
     "prefix": "for",
-    "body": ["for i in 0..$1 {", "  out(i)", "}"],
+    "body": [
+      "for i in 0..$1",
+      "  out(i)"
+    ],
     "description": "Tk for range loop"
   },
   "Tk function": {
     "prefix": "fn",
-    "body": ["fn $1($2)->i32 {", "  ret $3", "}"],
-    "description": "Tk function"
+    "body": [
+      "fn $1($2)",
+      "  ret $3"
+    ],
+    "description": "Tk untyped function (script mode)"
   }
 }

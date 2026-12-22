@@ -1,0 +1,122 @@
+// Headless TkForge test: mocks the vscode module, uses the real tk driver
+// (TK_BIN env, default ../../../build/tk_stage1) for diagnostics.
+// Run: node editors/vscode/test/headless.test.js
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const Module = require('module');
+
+const tkBin = process.env.TK_BIN || path.resolve(__dirname, '../../../build/tk_stage1');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tkforge-'));
+const badFile = path.join(tmp, "bad file's.tk");
+const goodFile = path.join(tmp, 'good.tk');
+fs.writeFileSync(badFile, 'fn f()->i32 { let x:i32=1 }\nfn main()->i32 { ret 0 }\n');
+fs.writeFileSync(goodFile, 'out(1)\n');
+
+const state = {
+  config: { tkPath: tkBin },
+  commands: {}, terminals: [], errors: [], diagnostics: new Map(),
+  openHandler: null, saveHandler: null, disposed: false, active: null, docs: [],
+};
+class Range { constructor(a,b,c,d){ this.start={line:a,character:b}; this.end={line:c,character:d}; } }
+class Diagnostic { constructor(range,message,severity){ this.range=range; this.message=message; this.severity=severity; } }
+function makeDoc(file) {
+  const lines = fs.readFileSync(file,'utf8').split('\n');
+  return { languageId:'tk', isUntitled:false, fileName:file, uri:'file://'+file,
+    lineCount: lines.length,
+    lineAt: (j)=>({ text: lines[j], range: new Range(j,0,j,lines[j].length) }) };
+}
+const badDoc = makeDoc(badFile), goodDoc = makeDoc(goodFile);
+state.docs = [goodDoc];
+const vscodeMock = {
+  Range, Diagnostic, DiagnosticSeverity:{ Error:0, Warning:1 },
+  window: {
+    get activeTextEditor(){ return state.active; },
+    showErrorMessage:(m)=>state.errors.push(m),
+    createTerminal:(name)=>{ const t={name,shown:false,sent:[],show(){this.shown=true;},sendText(s){this.sent.push(s);}}; state.terminals.push(t); return t; },
+  },
+  workspace: {
+    getConfiguration:()=>({ get:(k)=>state.config[k] }),
+    onDidOpenTextDocument:(fn)=>{ state.openHandler=fn; return {dispose(){}}; },
+    onDidSaveTextDocument:(fn)=>{ state.saveHandler=fn; return {dispose(){}}; },
+    textDocuments: state.docs,
+  },
+  languages: { createDiagnosticCollection:()=>({
+    set:(uri,d)=>state.diagnostics.set(uri,d),
+    dispose:()=>{ state.disposed=true; },
+  }) },
+  commands: { registerCommand:(id,fn)=>{ state.commands[id]=fn; return {dispose(){}}; } },
+};
+const origLoad = Module._load;
+Module._load = function(req, ...rest){ if(req==='vscode') return vscodeMock; return origLoad.call(this, req, ...rest); };
+const ext = require('../extension.js');
+const sleep = (ms)=>new Promise(r=>setTimeout(r,ms));
+async function waitDiag(uri, pred){
+  for(let i=0;i<100;i++){ const d=state.diagnostics.get(uri); if(d && pred(d)) return d; await sleep(50); }
+  throw new Error('diagnostics timeout for '+uri+' got '+JSON.stringify(state.diagnostics.get(uri)));
+}
+(async()=>{
+  // unit: parser + quoting
+  assert.deepStrictEqual(ext.parseCheckOutput('TK type error: missing return in\nf\n'),
+    [{message:'missing return in f', name:'f'}]);
+  assert.strictEqual(ext.shellQuote("/tmp/a'b.tk"), "'/tmp/a'\\''b.tk'");
+  console.log('PASS parseCheckOutput + shellQuote');
+
+  const context={subscriptions:[]};
+  ext.activate(context);
+  assert.deepStrictEqual(Object.keys(state.commands).sort(),
+    ['tkforge.build','tkforge.check','tkforge.run']);
+  assert.ok(state.openHandler && state.saveHandler && context.subscriptions.length>=6);
+  console.log('PASS activate registers commands/handlers');
+
+  // already-open good doc checked on activate -> no diagnostics
+  const good = await waitDiag(goodDoc.uri, d=>d.length===0);
+  assert.strictEqual(good.length,0);
+  console.log('PASS clean file diagnostics empty (real tk check)');
+
+  // no editor -> error, no terminal
+  state.active=null; state.commands['tkforge.run']();
+  assert.ok(state.errors.some(m=>m.includes('open a .tk file')));
+  assert.strictEqual(state.terminals.length,0);
+  console.log('PASS run with no editor errors cleanly');
+
+  // run/build use configured tkPath and quote spaces/apostrophe
+  state.active={document:badDoc};
+  state.commands['tkforge.run']();
+  state.commands['tkforge.build']();
+  assert.strictEqual(state.terminals.length,2);
+  assert.ok(state.terminals[0].sent[0].startsWith("'"+tkBin+"' run '"), state.terminals[0].sent[0]);
+  assert.ok(state.terminals[0].sent[0].includes("bad file'\\''s.tk"), state.terminals[0].sent[0]);
+  assert.ok(state.terminals[1].sent[0].includes(' build '));
+  console.log('PASS run/build terminal commands use tkPath + quoting:', state.terminals[0].sent[0]);
+
+  // check command on bad file -> diagnostic anchored to fn f line 0
+  state.commands['tkforge.check']();
+  const bad = await waitDiag(badDoc.uri, d=>d.length===1);
+  assert.ok(bad[0].message.includes('missing return in f'), bad[0].message);
+  assert.strictEqual(bad[0].range.start.line,0);
+  assert.strictEqual(bad[0].severity,0);
+  console.log('PASS check diagnostic from real tk:', bad[0].message);
+
+  // save handler rechecks; open handler too
+  state.diagnostics.delete(badDoc.uri); state.saveHandler(badDoc);
+  await waitDiag(badDoc.uri, d=>d.length===1);
+  state.diagnostics.delete(goodDoc.uri); state.openHandler(goodDoc);
+  await waitDiag(goodDoc.uri, d=>d.length===0);
+  console.log('PASS open/save handlers');
+
+  // missing tk binary -> warning diagnostic, not silent
+  state.config.tkPath='/nonexistent/tk-xyz';
+  state.commands['tkforge.check']();
+  const warn = await waitDiag(badDoc.uri, d=>d.length===1 && d[0].severity===1);
+  assert.ok(warn[0].message.includes('tkforge.tkPath'));
+  state.config.tkPath=tkBin;
+  console.log('PASS missing tk binary warning');
+
+  ext.deactivate();
+  assert.ok(state.disposed);
+  console.log('PASS deactivate');
+  console.log('ALL TKFORGE HEADLESS TESTS PASS');
+})().catch(e=>{ console.error('FAIL', e); process.exit(1); });

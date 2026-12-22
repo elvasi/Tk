@@ -2,7 +2,7 @@
   "name": "tkforge",
   "displayName": "TkForge",
   "description": "TkForge: Tk syntax, snippets, run/build and tk check diagnostics",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "elvasi",
   "engines": {
     "vscode": "^1.80.0"
@@ -61,10 +61,29 @@
           "description": "Path to the tk driver binary used for diagnostics"
         }
       }
+    },
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "tkforge.run",
+          "when": "editorLangId == tk"
+        },
+        {
+          "command": "tkforge.build",
+          "when": "editorLangId == tk"
+        },
+        {
+          "command": "tkforge.check",
+          "when": "editorLangId == tk"
+        }
+      ]
     }
   },
   "main": "./extension.js",
   "activationEvents": [
     "onLanguage:tk"
-  ]
+  ],
+  "scripts": {
+    "test": "node test/headless.test.js"
+  }
 }

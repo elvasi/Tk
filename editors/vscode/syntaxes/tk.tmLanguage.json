@@ -2,13 +2,44 @@
   "name": "Tk",
   "scopeName": "source.tk",
   "patterns": [
-    { "name": "comment.line.double-slash.tk", "match": "//.*$" },
-    { "name": "string.quoted.double.tk", "begin": "\"", "end": "\"", "patterns": [{ "name": "constant.character.escape.tk", "match": "\\\\." }] },
-    { "name": "keyword.control.tk", "match": "\\b(fn|let|var|if|else|els|while|whl|for|in|return|ret|break|brk|continue|cnt|match|mtc|use|struct|stc|enum|enm|const|step|as)\\b" },
-    { "name": "constant.language.tk", "match": "\\b(true|false|none|some|ok|err)\\b" },
-    { "name": "storage.type.tk", "match": "\\b(i8|i16|i32|i64|u8|u16|u32|u64|f32|f64|str|bol|bool|v0d|void|array|opt|res)\\b" },
-    { "name": "constant.numeric.tk", "match": "\\b[0-9]+(\\.[0-9]+)?\\b" },
-    { "name": "support.function.tk", "match": "\\b(out|print|len|push|input|argc|argv|env)\\b" },
-    { "name": "entity.name.function.tk", "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()" }
+    {
+      "name": "comment.line.double-slash.tk",
+      "match": "//.*$"
+    },
+    {
+      "name": "string.quoted.double.tk",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.tk",
+          "match": "\\\\."
+        }
+      ]
+    },
+    {
+      "name": "keyword.control.tk",
+      "match": "\\b(fn|let|var|if|else|els|elif|while|whl|for|in|return|ret|break|brk|continue|cnt|match|mtc|use|struct|stc|enum|enm|const|step|as|try)\\b"
+    },
+    {
+      "name": "constant.language.tk",
+      "match": "\\b(true|false|none|some|ok|err)\\b"
+    },
+    {
+      "name": "storage.type.tk",
+      "match": "\\b(i8|i16|i32|i64|u8|u16|u32|u64|f32|f64|str|bol|bool|v0d|void|array|opt|res)\\b"
+    },
+    {
+      "name": "constant.numeric.tk",
+      "match": "\\b[0-9]+(\\.[0-9]+)?\\b"
+    },
+    {
+      "name": "support.function.tk",
+      "match": "\\b(out|print|len|push|input|argc|argv|env|arena_reset|some|none|ok|err|is_some|is_none|is_ok|is_err|unwrap|unwrap_err)\\b"
+    },
+    {
+      "name": "entity.name.function.tk",
+      "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()"
+    }
   ]
 }
