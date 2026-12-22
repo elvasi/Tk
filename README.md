@@ -20,11 +20,13 @@ The idea: one canonical, compact spelling for every concept, so code written by 
 # download tk-linux / tk-windows.exe from Releases when published
 chmod +x tk-linux
 ./tk-linux run examples/hello.tk
+./tk-linux build examples/hello.tk   # writes hello.tke
+./hello.tke
 ```
 
 ## Why not Python / Go / Rust?
 
-Python: huge ecosystem today; Tk is native and ~66x faster on our loop benchmark, but token claim unproven (see bench/tokens/).
+Python: huge ecosystem today; Tk is native, compiles hello in 0.003s and self-compiles in 1.5s, ~66x faster on our loop benchmark, but token claim unproven (see bench/tokens/).
 Go: mature, simple, great tooling; Tk is smaller and AI-compact by design, far less complete.
 Rust: production memory safety and performance; Tk is a 9k-line research language, easier to read whole, not a replacement today.
 
