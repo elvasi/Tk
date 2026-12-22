@@ -1,0 +1,54 @@
+// Tiny AI: a perceptron (one neuron) learns the AND rule by training.
+// Run it:  tk run examples/ai_perceptron.tk
+// Stage 1 AI support: maths in Tk today; GPU/tensor libraries are future work.
+
+fn score(w1:f64, w2:f64, bias:f64, x1:f64, x2:f64)->f64 {
+  ret w1*x1+w2*x2+bias
+}
+
+fn predict(w1:f64, w2:f64, bias:f64, x1:f64, x2:f64)->i32 {
+  if score(w1, w2, bias, x1, x2)>0.0 { ret 1 }
+  ret 0
+}
+
+fn main()->i32 {
+  var w1:f64=0.0
+  var w2:f64=0.0
+  var bias:f64=0.0
+  let rate:f64=0.1
+  // Training data for AND: only 1,1 -> 1.
+  var epoch:i32=0
+  whl epoch<20 {
+    var row:i32=0
+    whl row<4 {
+      var x1:f64=0.0
+      var x2:f64=0.0
+      var goal:f64=0.0
+      if row==1 { x2=1.0 }
+      if row==2 { x1=1.0 }
+      if row==3 { x1=1.0; x2=1.0; goal=1.0 }
+      let guess:i32=predict(w1, w2, bias, x1, x2)
+      var delta:f64=goal
+      if guess==1 { delta=goal-1.0 }
+      w1=w1+rate*delta*x1
+      w2=w2+rate*delta*x2
+      bias=bias+rate*delta
+      row=row+1
+    }
+    epoch=epoch+1
+  }
+  out("Learned weights:")
+  out(w1)
+  out(w2)
+  out(bias)
+  out("Predictions for 00 01 10 11:")
+  let p00:i32=predict(w1, w2, bias, 0.0, 0.0)
+  let p01:i32=predict(w1, w2, bias, 0.0, 1.0)
+  let p10:i32=predict(w1, w2, bias, 1.0, 0.0)
+  let p11:i32=predict(w1, w2, bias, 1.0, 1.0)
+  out(p00)
+  out(p01)
+  out(p10)
+  out(p11)
+  ret 0
+}

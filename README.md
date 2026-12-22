@@ -64,7 +64,7 @@ Counted from the repository, excluding build output and the local docs archive:
 🟠 Skeleton / partial:
 
 - Type checker types literal/variable expressions; full inference still missing
-- Tk interpreter stage 3: structs, enums, match, modules, opt/res, generics, fs/str builtins; `tk interp file.tk`; float values and map array-fields match native; 18/18 examples match native in differential
+- Tk interpreter stage 3: structs, enums, match, modules, opt/res, generics, fs/str builtins; `tk interp file.tk`; float values and map array-fields match native; 23/23 examples match native in differential
 - Generics: type parameters erased, no generic structs
 - Packages: manifest validation + `pkg build`; no registry or dependency resolution
 
@@ -128,8 +128,12 @@ tk pkg
 
 ## Examples
 
-19 examples in `examples/`, including script mode, native f64 and
-the ARM64 stage 5 subset (`examples/arm64.tk`, `examples/arm64_structs.tk`).
+23 examples in `examples/`, including script mode, native f64, the
+ARM64 stage 5 subset (`examples/arm64.tk`, `examples/arm64_structs.tk`),
+a terminal game (`examples/game_guess.tk`), a website generator that
+writes HTML (`examples/website.tk`) and a tiny AI perceptron that learns
+the AND rule (`examples/ai_perceptron.tk`). Graphics, web-server and
+GPU/tensor libraries do not exist yet; those are future stages.
 
 ## License
 

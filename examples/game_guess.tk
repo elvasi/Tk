@@ -1,0 +1,44 @@
+// Terminal game: guess the secret number.
+// Run it:  tk run examples/game_guess.tk   (type guesses, empty line quits)
+// Native:  tk build examples/game_guess.tk game.tke && ./game.tke
+// Stage 1 game support: text in/out only, no graphics library yet.
+
+fn parse_int(text:str)->i32 {
+  var value:i32=0
+  var i:i32=0
+  whl i<len(text) {
+    let digit:i32=text[i]-48
+    if digit<0 || digit>9 { ret 0-1 }
+    value=value*10+digit
+    i=i+1
+  }
+  ret value
+}
+
+fn main()->i32 {
+  let secret:i32=42
+  var tries:i32=0
+  out("Guess the number between 1 and 100")
+  whl true {
+    let line:str=input()
+    if len(line)==0 {
+      out("Game over, the number was:")
+      out(secret)
+      ret 0
+    }
+    let guess:i32=parse_int(line)
+    if guess<0 {
+      out("Please type a number")
+    } els {
+      tries=tries+1
+      if guess<secret { out("Too low") }
+      if guess>secret { out("Too high") }
+      if guess==secret {
+        out("Correct! Tries:")
+        out(tries)
+        ret 0
+      }
+    }
+  }
+  ret 0
+}

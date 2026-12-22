@@ -212,6 +212,7 @@ fn e_call(var e:Eval,name:str)->Res {
   if name=="argc" { ret Res{e:e, v:1, s:"", a_off:0-1, a_len:0, f:0} }
   if name=="argv" { ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0, f:0} }
   if name=="env" { let en:str=arg_strs[0]; ret Res{e:e, v:0, s:env(en), a_off:0-1, a_len:0, f:0} }
+  if name=="input" { ret Res{e:e, v:0, s:input(), a_off:0-1, a_len:0, f:0} }
   if name=="some" || name=="ok" {
     let off:i64=len(e.arr_data)
     e=e_alloc_arr(e,[1,args[0]])
