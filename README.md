@@ -10,7 +10,7 @@
 
 Tk is an AI-oriented, human-readable, statically typed programming language under development by **elvasi**.
 
-The idea: one canonical, compact spelling for every concept, so code written by or for AI wastes fewer tokens and leaves less room for ambiguity, while staying readable for humans. That token-saving claim is **not proven yet** — on tiny programs Tk currently uses more tokens than Python. Proving it is an open goal.
+The idea: one canonical, compact spelling for every concept, so code written by or for AI wastes fewer tokens and leaves less room for ambiguity, while staying readable for humans. On four realistic programs Tk now uses 189 vs Python 214 tokens under a regex tokenizer (bench/tokens/); a general claim still needs tiktoken counts and larger programs.
 
 **Current checkpoint: v0.9.162** (22 December 2026) · Status: research preview, not production · Vision: [docs/VISION.md](docs/VISION.md) (own OS is a long-term research direction, not a commitment)
 
@@ -26,7 +26,7 @@ chmod +x tk-linux
 
 ## Why not Python / Go / Rust?
 
-Python: huge ecosystem today; Tk is native, compiles hello in 0.003s and self-compiles in about 0.9s, ~66x faster on our loop benchmark, but token claim unproven: 292 vs 214 tokens on 4 realistic programs (see bench/tokens/).
+Python: huge ecosystem today; Tk is native, compiles hello in 0.003s and self-compiles in about 0.9s, ~66x faster on our loop benchmark, and 189 vs 214 tokens on 4 realistic programs under a regex tokenizer (see bench/tokens/; tiktoken counts still open).
 Go: mature, simple, great tooling; Tk is smaller and AI-compact by design, far less complete.
 Rust: production memory safety and performance; Tk is a 10k-line research language, easier to read whole, not a replacement today.
 

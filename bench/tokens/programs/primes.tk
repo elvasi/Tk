@@ -1,12 +1,12 @@
-fn prime(n:i32)->bol{
- if n<2{ret false}
- for d in 2..n{
-  if n%d==0{ret false}
- }
+fn prime(n)
+ if n<2
+  ret false
+ for d in 2..n
+  if n%d==0
+   ret false
  ret true
-}
-var c=0
-for i in 2..50{
- if prime(i){c+=1}
-}
+c=0
+for i in 2..50
+ if prime(i)
+  c+=1
 out(c)

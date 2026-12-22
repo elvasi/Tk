@@ -130,9 +130,257 @@ fn sm_append(src:str,toks:array,start:i32,end:i32,acc:str)->str {
   if pending { out_text=out_text+") ; " }
   ret out_text
 }
-fn script_expand(src:str)->str {
-  let toks:array=scan_text(src)
+
+fn sm_declared(declared:str,name:str)->bol {
+  ret str.contains(declared,"|"+name+"|")
+}
+fn sm_bare_start(src:str,toks:array,i:i32)->bol {
+  if i==0 { ret true }
+  let prev_w:str=sm_text(src,toks,i-1)
+  if prev_w=="{" || prev_w=="}" || prev_w==";" || prev_w=="els" { ret true }
+  let ptok:i64=toks[i-1]
+  let ctok:i64=toks[i]
+  let gap:str=str.slice(src,scan_start(ptok)+scan_length(ptok),scan_start(ctok))
+  ret str.contains(gap,"\n") && sm_operand_end(src,toks,i-1)
+}
+// Token-saving surface syntax, expanded before other stages:
+//   elif cond { }        -> els if cond { }
+//   c = 0  (first use)   -> var c = 0
+//   fn prime(n) { ... }  -> fn prime(n:i64)->bol { ... }
+// Return type is inferred from the first ret literal (bol/str/f64,
+// else i64; no ret means v0d). Files using none of these are
+// returned unchanged, so compiler self-builds pay nothing.
+
+
+// Indent of token i if it starts a line, else -1.
+fn sm_indent(src:str,toks:array,i:i32)->i32 {
+  let tok:i64=toks[i]
+  if i==0 { ret scan_start(tok) }
+  let ptok:i64=toks[i-1]
+  let gap:str=str.slice(src,scan_start(ptok)+scan_length(ptok),scan_start(tok))
+  var last_nl:i32=0-1
+  var gi:i32=0
+  whl gi<len(gap) {
+    if str.slice(gap,gi,gi+1)=="\n" { last_nl=gi }
+    gi=gi+1
+  }
+  if last_nl<0 { ret 0-1 }
+  ret len(gap)-last_nl-1
+}
+// Header line with no opening brace: body is the indented block
+// below, Python style. if/for/whl/elif/els/fn in script mode.
+fn sm_braceless_header(src:str,toks:array,i:i32)->bol {
   let n:i32=len(toks)
+  var j:i32=i+1
+  whl j<n && sm_indent(src,toks,j)<0 {
+    if sm_text(src,toks,j)=="{" { ret false }
+    j=j+1
+  }
+  ret true
+}
+// Cheap detection pass: no output is built unless a file actually
+// uses elif, bare assignment or an untyped fn signature.
+fn sm_needs_preprocess(src:str,toks:array)->bol {
+  let n:i32=len(toks)
+  var declared:str="|"
+  var fn_names:str="|"
+  var i:i32=0
+  whl i<n {
+    let w:str=sm_text(src,toks,i)
+    if w=="elif" { ret true }
+    if (w=="if" || w=="for" || w=="whl" || w=="while" || w=="els") && sm_braceless_header(src,toks,i) { ret true }
+    if w=="fn" && scan_kind(toks[i+1])==1 && sm_text(src,toks,i+2)=="(" {
+      let fname:str=sm_text(src,toks,i+1)
+      if !sm_declared(fn_names,fname) { fn_names=fn_names+fname+"|" }
+      declared=fn_names
+      var j:i32=i+3
+      var seg_has_colon:bol=false
+      var seg_first:bol=true
+      whl j<n && sm_text(src,toks,j)!=")" {
+        let pw:str=sm_text(src,toks,j)
+        if pw=="," {
+          if seg_first && !seg_has_colon && j>i+3 { ret true }
+          seg_has_colon=false
+          seg_first=true
+        } els {
+          if pw==":" { seg_has_colon=true }
+          if seg_first && scan_kind(toks[j])==1 && pw!="var" {
+            if !sm_declared(declared,pw) { declared=declared+pw+"|" }
+            seg_first=false
+          }
+        }
+        j=j+1
+      }
+      if seg_first==false && !seg_has_colon { ret true }
+      if sm_text(src,toks,j+1)!="->" { ret true }
+      if sm_text(src,toks,j+3)!="{" { ret true }
+      i=j+1
+    } els if (w=="let" || w=="var" || w=="for") && scan_kind(toks[i+1])==1 {
+      let dname:str=sm_text(src,toks,i+1)
+      if !sm_declared(declared,dname) { declared=declared+dname+"|" }
+      i=i+1
+    } els if scan_kind(toks[i])==1 && sm_text(src,toks,i+1)=="=" && !sm_declared(declared,w) && sm_bare_start(src,toks,i) && w!="true" && w!="false" {
+      ret true
+    } els {
+      i=i+1
+    }
+  }
+  ret false
+}
+fn sm_preprocess(src:str)->str {
+  let toks:array=scan_text(src)
+  if !sm_needs_preprocess(src,toks) { ret src }
+  let n:i32=len(toks)
+  var declared:str="|"
+  var fn_names:str="|"
+  var out_text:str=""
+  var changed:bol=false
+  var ind_stack:array=[]
+  var kind_stack:array=[]
+  var sp:i32=0
+  var i:i32=0
+  whl i<n {
+    let w:str=sm_text(src,toks,i)
+    let ind:i32=sm_indent(src,toks,i)
+    if ind>=0 {
+      var closing:bol=true
+      whl closing && sp>0 && ind_stack[sp-1]>=ind {
+        if (w=="elif" || w=="els") && ind_stack[sp-1]==ind && kind_stack[sp-1]==1 {
+          closing=false
+        } els {
+          out_text=out_text+"} "
+          sp=sp-1
+        }
+      }
+    }
+    if (w=="if" || w=="for" || w=="whl" || w=="while" || w=="elif" || w=="els") && ind>=0 && sm_braceless_header(src,toks,i) {
+      if (w=="elif" || w=="els") && sp>0 && kind_stack[sp-1]==1 && ind_stack[sp-1]==ind {
+        out_text=out_text+"} "
+        sp=sp-1
+      }
+      if w=="elif" { out_text=out_text+"els if " }
+      els if w=="els" { out_text=out_text+"els " }
+      els { out_text=out_text+w+" " }
+      if w=="for" && scan_kind(toks[i+1])==1 {
+        let dname2:str=sm_text(src,toks,i+1)
+        if !sm_declared(declared,dname2) { declared=declared+dname2+"|" }
+      }
+      i=i+1
+      whl i<n && sm_indent(src,toks,i)<0 {
+        out_text=out_text+sm_text(src,toks,i)+" "
+        i=i+1
+      }
+      out_text=out_text+"{ "
+      if sp<len(ind_stack) {
+        ind_stack[sp]=ind
+        if w=="if" || w=="elif" || w=="els" { kind_stack[sp]=1 } els { kind_stack[sp]=2 }
+      } els {
+        ind_stack=push(ind_stack,ind)
+        if w=="if" || w=="elif" || w=="els" { kind_stack=push(kind_stack,1) } els { kind_stack=push(kind_stack,2) }
+      }
+      sp=sp+1
+      changed=true
+    } els if w=="elif" {
+      out_text=out_text+"els if "
+      changed=true
+      i=i+1
+    } els if w=="fn" && scan_kind(toks[i+1])==1 && sm_text(src,toks,i+2)=="(" {
+      let fname:str=sm_text(src,toks,i+1)
+      if !sm_declared(fn_names,fname) { fn_names=fn_names+fname+"|" }
+      declared=fn_names
+      out_text=out_text+"fn "+fname+" ( "
+      var j:i32=i+3
+      var seg_has_colon:bol=false
+      var seg_first:bol=true
+      whl j<n && sm_text(src,toks,j)!=")" {
+        let pw:str=sm_text(src,toks,j)
+        if pw=="," {
+          if seg_first && !seg_has_colon { out_text=out_text+": i64 "; changed=true }
+          seg_has_colon=false
+          seg_first=true
+          out_text=out_text+", "
+        } els {
+          if pw==":" { seg_has_colon=true }
+          if seg_first && scan_kind(toks[j])==1 && pw!="var" {
+            if !sm_declared(declared,pw) { declared=declared+pw+"|" }
+            seg_first=false
+          }
+          out_text=out_text+pw+" "
+        }
+        j=j+1
+      }
+      if seg_first==false && !seg_has_colon && j>i+3 {
+        out_text=out_text+": i64 "
+        changed=true
+      }
+      out_text=out_text+") "
+      i=j+1
+      if sm_text(src,toks,i)!="->" {
+        var rtype:str="v0d"
+        var k:i32=i
+        var depth:i32=0
+        var seen_brace:bol=false
+        whl k<n {
+          let kw:str=sm_text(src,toks,k)
+          if kw=="{" { depth=depth+1; seen_brace=true }
+          if kw=="}" {
+            depth=depth-1
+            if seen_brace && depth==0 { k=n }
+          }
+          if k<n && (kw=="ret" || kw=="return") && rtype=="v0d" {
+            let rv:str=sm_text(src,toks,k+1)
+            if rv=="true" || rv=="false" { rtype="bol" }
+            els if str.starts(rv,"\"") { rtype="str" }
+            els if scan_kind(toks[k+1])==2 && str.contains(rv,".") { rtype="f64" }
+            els { rtype="i64" }
+          }
+          k=k+1
+        }
+        out_text=out_text+"-> "+rtype+" "
+        changed=true
+      }
+      if sm_text(src,toks,i)=="->" {
+        out_text=out_text+"-> "+sm_text(src,toks,i+1)+" "
+        i=i+2
+      }
+      if sm_text(src,toks,i)!="{" && ind>=0 {
+        out_text=out_text+"{ "
+        if sp<len(ind_stack) {
+          ind_stack[sp]=ind
+          kind_stack[sp]=2
+        } els {
+          ind_stack=push(ind_stack,ind)
+          kind_stack=push(kind_stack,2)
+        }
+        sp=sp+1
+        changed=true
+      }
+    } els if (w=="let" || w=="var" || w=="for") && scan_kind(toks[i+1])==1 {
+      let dname:str=sm_text(src,toks,i+1)
+      if !sm_declared(declared,dname) { declared=declared+dname+"|" }
+      out_text=out_text+w+" "
+      i=i+1
+    } els if scan_kind(toks[i])==1 && sm_text(src,toks,i+1)=="=" && !sm_declared(declared,w) && sm_bare_start(src,toks,i) && w!="true" && w!="false" {
+      out_text=out_text+"var "+w+" "
+      declared=declared+w+"|"
+      changed=true
+      i=i+1
+    } els {
+      out_text=out_text+w+" "
+      i=i+1
+    }
+  }
+  whl sp>0 {
+    out_text=out_text+"} "
+    sp=sp-1
+  }
+  if !changed { ret src }
+  ret out_text
+}
+fn script_expand(src_in:str)->str {
+  var src:str=src_in
+  var toks:array=scan_text(src)
+  var n:i32=len(toks)
   var has_body:bol=false
   var has_main:bol=false
   var has_compound:bol=false
@@ -149,6 +397,13 @@ fn script_expand(src:str)->str {
     if !sm_decl_word(w) && !sm_line_word(w) { has_body=true }
     i=sm_segment_end(src,toks,i)
   }
+  // fn main programs keep the fast path: no preprocess scan, so
+  // compiler self-builds pay nothing. elif/bare/untyped syntax is
+  // script-mode surface syntax (no explicit fn main).
+  if has_main && !has_compound { ret src }
+  src=sm_preprocess(src_in)
+  toks=scan_text(src)
+  n=len(toks)
   if !has_body && !has_compound { ret src }
   var decls:str=""
   var body:str=""
@@ -179,6 +434,17 @@ fn main()->i32 {
   let mixed_out:str=script_expand(mixed)
   if !str.contains(mixed_out,"fn dbl") { failures=failures+1 }
   if !str.contains(mixed_out,"out ( dbl ( 21 ) )") { failures=failures+1 }
+  let bare:str="c=0\nc+=2\nout(c)\n"
+  if !str.contains(script_expand(bare),"var c = 0") { failures=failures+1 }
+  let untyped:str="fn prime(n) { if n<2 { ret false } ret true }\nout(prime(7))\n"
+  let untyped_out:str=script_expand(untyped)
+  if !str.contains(untyped_out,"n : i64") { failures=failures+1 }
+  if !str.contains(untyped_out,"-> bol") { failures=failures+1 }
+  let elif_src:str="x=1\nif x==2 { out(2) } elif x==1 { out(1) } els { out(0) }\n"
+  if !str.contains(script_expand(elif_src),"els if") { failures=failures+1 }
+  let indent_src:str="for i in 1..4\n if i==2\n  out(i)\n elif i==3\n  out(33)\n els\n  out(0)\n"
+  let indent_out:str=script_expand(indent_src)
+  if !str.contains(indent_out,"for i in 1 .. 4 { if i == 2 { out ( i ) } els if i == 3 { out ( 33 ) } els { out ( 0 ) } }") { failures=failures+1 }
   if failures!=0 {
     out("Tk script mode: FAIL",failures)
     ret 1

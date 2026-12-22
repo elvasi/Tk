@@ -9,19 +9,22 @@ Programs in programs/ are equivalent and outputs verified identical
 
 | Program | Tk tokens | Python tokens | Tk chars | Python chars |
 |---|---:|---:|---:|---:|
-| fizzbuzz | 53 | 49 | 110 | 182 |
-| primes | 66 | 61 | 147 | 222 |
-| stats | 65 | 61 | 126 | 177 |
-| word_count | 47 | 43 | 106 | 151 |
-| **total** | **231** | **214** | | |
+| fizzbuzz | 41 | 49 | 113 | 182 |
+| primes | 49 | 61 | 128 | 222 |
+| stats | 58 | 61 | 112 | 177 |
+| word_count | 41 | 43 | 96 | 151 |
+| **total** | **189** | **214** | | |
 
 Script mode (2026-12-22): top-level code, inferred locals and
-compound assignment cut Tk from 292 to 231 tokens; gap vs Python
-+36% -> +7.9%. Outputs verified identical (native, interpreter
-and Python). Tk uses fewer characters on all four. Token-saving
-claim remains UNPROVEN: near parity on tiny programs, not below.
-Next: tiktoken cl100k counts and larger programs where compact
-spellings/modules may matter.
+compound assignment cut Tk from 292 to 231 tokens. Then bare
+assignment (c=0), untyped fn signatures (fn prime(n), return type
+inferred), elif, and indentation blocks (no braces, Python style)
+cut it to 189 vs Python 214: Tk uses 11.7% fewer tokens on these
+four programs under the regex tokenizer. Outputs verified
+identical (native, interpreter and Python), tk check clean.
+Honest limit: regex tokenizer approximation, four small programs;
+tiktoken cl100k counts and larger programs still needed before
+claiming a general token win.
 
 ## Tiny programs (earlier)
 

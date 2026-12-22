@@ -19,7 +19,7 @@ Legend: 🟢 full ready · 🟡 almost done · 🟠 skeleton / little progress �
 | Generics | 🟠 | fn name<T> erased stage 1; no generic structs/monomorphisation |
 | opt/res | 🟠 | some/none/ok/err + unwrap; no generic payload typing |
 | Windows / Mac / phone | 🟠 | PE + WinAPI print/exit/alloc done; Windows fs/argv + Mach-O missing |
-| Benchmark proof | 🟠 | first numbers in docs/BENCHMARKS.md; token claim not proven: 231 vs 214 script mode on realistic programs, bench/tokens/ |
+| Benchmark proof | 🟠 | first numbers in docs/BENCHMARKS.md; 189 vs 214 tokens script+indent mode on realistic programs (regex tokenizer), bench/tokens/ |
 | Script mode | 🟢 | top-level code, inferred locals, compound assignment; examples/script.tk |
 | Packages, REPL, tools | 🟡 | pkg check/build, REPL variables/clear; no registry yet |
 | Own OS (unnamed) | 🟠 | boot stage 2 loader+kernel stub, disassembly verified, not emulator-booted |

@@ -1,3 +1,9 @@
-for i in 1..16{
- if i%15==0{out("FizzBuzz")}els if i%3==0{out("Fizz")}els if i%5==0{out("Buzz")}els{out(i)}
-}
+for i in 1..16
+ if i%15==0
+  out("FizzBuzz")
+ elif i%3==0
+  out("Fizz")
+ elif i%5==0
+  out("Buzz")
+ els
+  out(i)
