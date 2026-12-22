@@ -128,12 +128,17 @@ tk pkg
 
 ## Examples
 
-23 examples in `examples/`, including script mode, native f64, the
+26 examples in `examples/`, including script mode, native f64, the
 ARM64 stage 5 subset (`examples/arm64.tk`, `examples/arm64_structs.tk`),
 a terminal game (`examples/game_guess.tk`), a website generator that
 writes HTML (`examples/website.tk`) and a tiny AI perceptron that learns
-the AND rule (`examples/ai_perceptron.tk`). Graphics, web-server and
-GPU/tensor libraries do not exist yet; those are future stages.
+the AND rule (`examples/ai_perceptron.tk`), a terminal canvas
+(`examples/canvas.tk`), an HTTP request handler that generates exact
+response bytes (`examples/http_server.tk`) and integer tensor matrix
+multiplication (`examples/tensor.tk`), backed by stage 1 libraries in
+`stdlib/canvas.tk`, `stdlib/http.tk` and `stdlib/tensor.tk`. Honest
+limits: no window/colour graphics, no socket or TLS yet, and no float
+or GPU tensors yet; those are future stages.
 
 ## License
 

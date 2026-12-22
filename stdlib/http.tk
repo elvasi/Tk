@@ -1,0 +1,77 @@
+// HTTP stage 1: parse a request line and generate a response.
+// This is the protocol layer only. There is no socket yet: listening,
+// accepting connections, and TLS need platform networking calls
+// (POSIX sockets / Winsock) in a later stage. Today a Tk program can
+// build the exact bytes a server would send, and test them.
+
+fn http_method(request:str)->str {
+  let split:i32=str.find(request, " ")
+  if split<0 { ret "" }
+  ret str.slice(request, 0, split)
+}
+
+fn http_path(request:str)->str {
+  let first:i32=str.find(request, " ")
+  if first<0 { ret "" }
+  let rest:str=str.slice(request, first+1, len(request))
+  let second:i32=str.find(rest, " ")
+  if second<0 { ret rest }
+  ret str.slice(rest, 0, second)
+}
+
+fn http_status_text(code:i32)->str {
+  if code==200 { ret "OK" }
+  if code==404 { ret "Not Found" }
+  if code==405 { ret "Method Not Allowed" }
+  ret "Error"
+}
+
+fn http_int_text(value:i32)->str {
+  if value==0 { ret "0" }
+  var digits:str=""
+  var rest:i32=value
+  whl rest>0 {
+    let digit:i32=rest%10
+    digits=str.slice("0123456789", digit, digit+1)+digits
+    rest=rest/10
+  }
+  ret digits
+}
+
+// Full HTTP/1.1 response: status line, headers, blank line, body.
+fn http_response(code:i32, content_kind:str, body:str)->str {
+  var text:str="HTTP/1.1 "+http_int_text(code)+" "+http_status_text(code)+"\r\n"
+  text=text+"Content-Type: "+content_kind+"\r\n"
+  text=text+"Content-Length: "+http_int_text(len(body))+"\r\n"
+  text=text+"Connection: close\r\n"
+  text=text+"\r\n"
+  text=text+body
+  ret text
+}
+
+// Tiny router: known paths get 200, everything else 404,
+// non-GET methods get 405.
+fn http_route_code(request:str)->i32 {
+  if http_method(request)!="GET" { ret 405 }
+  let path:str=http_path(request)
+  if path=="/" { ret 200 }
+  if path=="/hello" { ret 200 }
+  ret 404
+}
+
+fn http_route_body(request:str)->str {
+  let code:i32=http_route_code(request)
+  if code==405 { ret "Method not allowed" }
+  let path:str=http_path(request)
+  if path=="/" { ret "<h1>Tk server stage 1</h1>" }
+  if path=="/hello" { ret "Hello from Tk" }
+  ret "Not found"
+}
+
+fn http_handle(request:str)->str {
+  let code:i32=http_route_code(request)
+  let body:str=http_route_body(request)
+  var kind:str="text/plain"
+  if http_path(request)=="/" { kind="text/html" }
+  ret http_response(code, kind, body)
+}

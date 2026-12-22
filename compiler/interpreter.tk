@@ -371,6 +371,7 @@ fn e_primary(var e:Eval)->Res {
       if raw[li]==92 && li+1<len(raw) {
         if raw[li+1]==110 { lit=lit+"\n" }
         els if raw[li+1]==116 { lit=lit+"\t" }
+        els if raw[li+1]==114 { lit=lit+"\r" }
         els if raw[li+1]==34 { lit=lit+"\"" }
         els if raw[li+1]==92 { lit=lit+"\\" }
         els { lit=lit+str.slice(raw,li+1,li+2) }

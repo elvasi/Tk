@@ -1,0 +1,101 @@
+// Terminal canvas, graphics stage 1.
+// A canvas is a grid of palette indexes rendered as text rows.
+// Palette: 0 space, 1 dot, 2 hash, 3 star, 4 at-sign.
+// No window, colour, or input events yet: those need a platform
+// graphics backend (X11/Wayland/Win32/Cocoa) in a later stage.
+
+stc Canvas { width:i32, height:i32, cells:array }
+
+fn canvas_new(width:i32, height:i32)->Canvas {
+  var cells:array=[]
+  var i:i32=0
+  whl i<width*height {
+    cells=push(cells, 0)
+    i=i+1
+  }
+  ret Canvas{width:width, height:height, cells:cells}
+}
+
+fn canvas_set(var c:Canvas, x:i32, y:i32, ink:i32)->Canvas {
+  if x>=0 && x<c.width && y>=0 && y<c.height {
+    c.cells[y*c.width+x]=ink
+  }
+  ret c
+}
+
+fn canvas_get(c:Canvas, x:i32, y:i32)->i32 {
+  if x<0 || x>=c.width || y<0 || y>=c.height { ret 0-1 }
+  let value:i32=c.cells[y*c.width+x]
+  ret value
+}
+
+// Filled rectangle, clipped to the canvas.
+fn canvas_rect(var c:Canvas, x:i32, y:i32, w:i32, h:i32, ink:i32)->Canvas {
+  var row:i32=0
+  whl row<h {
+    var col:i32=0
+    whl col<w {
+      c=canvas_set(c, x+col, y+row, ink)
+      col=col+1
+    }
+    row=row+1
+  }
+  ret c
+}
+
+// Rectangle outline, clipped to the canvas.
+fn canvas_frame(var c:Canvas, x:i32, y:i32, w:i32, h:i32, ink:i32)->Canvas {
+  var col:i32=0
+  whl col<w {
+    c=canvas_set(c, x+col, y, ink)
+    c=canvas_set(c, x+col, y+h-1, ink)
+    col=col+1
+  }
+  var row:i32=0
+  whl row<h {
+    c=canvas_set(c, x, y+row, ink)
+    c=canvas_set(c, x+w-1, y+row, ink)
+    row=row+1
+  }
+  ret c
+}
+
+// Straight line between two points (integer steps along the longer axis).
+fn canvas_line(var c:Canvas, x0:i32, y0:i32, x1:i32, y1:i32, ink:i32)->Canvas {
+  var dx:i32=x1-x0
+  var dy:i32=y1-y0
+  var steps:i32=dx
+  if steps<0 { steps=0-steps }
+  var ady:i32=dy
+  if ady<0 { ady=0-ady }
+  if ady>steps { steps=ady }
+  if steps==0 {
+    c=canvas_set(c, x0, y0, ink)
+    ret c
+  }
+  var i:i32=0
+  whl i<=steps {
+    c=canvas_set(c, x0+dx*i/steps, y0+dy*i/steps, ink)
+    i=i+1
+  }
+  ret c
+}
+
+fn canvas_render(c:Canvas)->str {
+  let palette:str=" .#*@"
+  var text:str=""
+  var y:i32=0
+  whl y<c.height {
+    var x:i32=0
+    whl x<c.width {
+      let ink:i32=c.cells[y*c.width+x]
+      var safe:i32=ink
+      if safe<0 || safe>4 { safe=0 }
+      text=text+str.slice(palette, safe, safe+1)
+      x=x+1
+    }
+    if y+1<c.height { text=text+"\n" }
+    y=y+1
+  }
+  ret text
+}

@@ -1,0 +1,18 @@
+// Networking stage 1: handle HTTP requests and generate responses.
+// Run it:  tk run examples/http_server.tk
+// No socket yet: this builds the exact response bytes a server sends.
+use "../stdlib/http.tk"
+
+fn main()->i32 {
+  let home:str="GET / HTTP/1.1"
+  let hello:str="GET /hello HTTP/1.1"
+  let missing:str="GET /nope HTTP/1.1"
+  let post:str="POST /hello HTTP/1.1"
+  out(http_method(home))
+  out(http_path(hello))
+  out(http_route_code(home))
+  out(http_route_code(missing))
+  out(http_route_code(post))
+  out(http_handle(hello))
+  ret 0
+}

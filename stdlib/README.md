@@ -21,3 +21,10 @@ temporary test arrangement, not the intended module architecture.
   parity and bit reversal. It also exposes signed 64-bit AND/OR/XOR/NOT, bit tests, population count and set/clear/toggle via two 32-bit limbs. This is a
   correctness-oriented fallback; native operator lowering is not implemented.
 
+
+- `canvas.tk`: terminal canvas (graphics stage 1): frame, filled
+  rectangle, line, palette rendering. No window or colour yet.
+- `http.tk`: HTTP stage 1: request-line parsing, routing, exact
+  response generation. No socket or TLS yet.
+- `tensor.tk`: tensor stage 1: dense integer matrices, add, scale,
+  matmul, transpose. No float or GPU tensors yet.

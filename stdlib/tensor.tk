@@ -1,0 +1,108 @@
+// Tensor stage 1: dense integer matrices in Tk.
+// Values are i64, so results are exact. Float tensors and GPU
+// execution are later stages; a scaled-integer tensor (for example
+// milliunits) can already model small AI weights exactly.
+
+stc Tensor { rows:i32, cols:i32, vals:array }
+
+fn tensor_new(rows:i32, cols:i32)->Tensor {
+  var vals:array=[]
+  var i:i32=0
+  whl i<rows*cols {
+    vals=push(vals, 0)
+    i=i+1
+  }
+  ret Tensor{rows:rows, cols:cols, vals:vals}
+}
+
+fn tensor_from(rows:i32, cols:i32, vals:array)->Tensor {
+  ret Tensor{rows:rows, cols:cols, vals:vals}
+}
+
+fn tensor_get(t:Tensor, row:i32, col:i32)->i64 {
+  let value:i64=t.vals[row*t.cols+col]
+  ret value
+}
+
+fn tensor_set(var t:Tensor, row:i32, col:i32, value:i64)->Tensor {
+  t.vals[row*t.cols+col]=value
+  ret t
+}
+
+fn tensor_add(a:Tensor, b:Tensor)->Tensor {
+  var out_t:Tensor=tensor_new(a.rows, a.cols)
+  var i:i32=0
+  whl i<a.rows*a.cols {
+    let av:i64=a.vals[i]
+    let bv:i64=b.vals[i]
+    out_t.vals[i]=av+bv
+    i=i+1
+  }
+  ret out_t
+}
+
+fn tensor_scale(a:Tensor, factor:i64)->Tensor {
+  var out_t:Tensor=tensor_new(a.rows, a.cols)
+  var i:i32=0
+  whl i<a.rows*a.cols {
+    let av:i64=a.vals[i]
+    out_t.vals[i]=av*factor
+    i=i+1
+  }
+  ret out_t
+}
+
+// Matrix multiplication: a (rows x inner) times b (inner x cols).
+// Caller must pass matching shapes; tensor_matmul_ok checks first.
+fn tensor_matmul_ok(a:Tensor, b:Tensor)->bol {
+  ret a.cols==b.rows
+}
+
+fn tensor_matmul(a:Tensor, b:Tensor)->Tensor {
+  var out_t:Tensor=tensor_new(a.rows, b.cols)
+  var row:i32=0
+  whl row<a.rows {
+    var col:i32=0
+    whl col<b.cols {
+      var sum:i64=0
+      var k:i32=0
+      whl k<a.cols {
+        let av:i64=a.vals[row*a.cols+k]
+        let bv:i64=b.vals[k*b.cols+col]
+        sum=sum+av*bv
+        k=k+1
+      }
+      out_t.vals[row*b.cols+col]=sum
+      col=col+1
+    }
+    row=row+1
+  }
+  ret out_t
+}
+
+fn tensor_transpose(a:Tensor)->Tensor {
+  var out_t:Tensor=tensor_new(a.cols, a.rows)
+  var row:i32=0
+  whl row<a.rows {
+    var col:i32=0
+    whl col<a.cols {
+      let av:i64=a.vals[row*a.cols+col]
+      out_t.vals[col*a.rows+row]=av
+      col=col+1
+    }
+    row=row+1
+  }
+  ret out_t
+}
+
+// Sum of all values, handy as a checksum in tests.
+fn tensor_sum(a:Tensor)->i64 {
+  var sum:i64=0
+  var i:i32=0
+  whl i<a.rows*a.cols {
+    let av:i64=a.vals[i]
+    sum=sum+av
+    i=i+1
+  }
+  ret sum
+}
