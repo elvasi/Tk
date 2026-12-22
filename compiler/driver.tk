@@ -88,13 +88,16 @@ fn main()->i32 {
     ret 0
   }
   var input:str=argv(1)
-  var output:str="build/tk_output"
+  var output:str=""
   if argv(1)=="build" {
     if argc()<3 { out("usage: tk_driver build input.tk [output]"); ret 2 }
     input=argv(2)
     if argc()>3 { output=argv(3) }
   } els {
     if argc()>2 { output=argv(2) }
+  }
+  if len(output)==0 {
+    if len(input)>=3 && str.slice(input,len(input)-3,len(input))==".tk" { output=str.slice(input,0,len(input)-3)+".tke" } els { output=input+".tke" }
   }
   var windows:bol=false
   var mac:bol=false
