@@ -1,0 +1,72 @@
+// Token counter written in Tk: regex-style approximation matching
+// bench/tokens/count.py. Real BPE counts still need tiktoken
+// (Python) until Tk has a BPE tokenizer; this tool removes Python
+// from the approximation path only, honestly labelled.
+fn is_alpha(b:i32)->bol { ret (b>=65 && b<=90) || (b>=97 && b<=122) || b==95 }
+fn is_digit(b:i32)->bol { ret b>=48 && b<=57 }
+fn count_tokens(src:str)->i64 {
+  let n:i32=len(src)
+  var i:i32=0
+  var total:i64=0
+  whl i<n {
+    let b:i32=src[i]
+    if b==32 || b==9 || b==10 || b==13 { i=i+1 } els if is_alpha(b) {
+      whl i<n && (is_alpha(src[i]) || is_digit(src[i])) { i=i+1 }
+      total=total+1
+    } els if is_digit(b) {
+      whl i<n && is_digit(src[i]) { i=i+1 }
+      if i+1<n && src[i]==46 && is_digit(src[i+1]) {
+        i=i+1
+        whl i<n && is_digit(src[i]) { i=i+1 }
+      }
+      total=total+1
+    } els if b==34 || b==39 {
+      i=i+1
+      whl i<n && src[i]!=b {
+        if src[i]==92 { i=i+1 }
+        i=i+1
+      }
+      i=i+1
+      total=total+1
+    } els if i+1<n && ((src[i]==61 && src[i+1]==61) || (src[i]==33 && src[i+1]==61) || (src[i]==60 && src[i+1]==61) || (src[i]==62 && src[i+1]==61) || (src[i]==46 && src[i+1]==46) || (src[i]==45 && src[i+1]==62)) {
+      i=i+2; total=total+1
+    } els {
+      i=i+1; total=total+1
+    }
+  }
+  ret total
+}
+fn main()->i32 {
+  let stems:str="binary_search|bubble_sort|collatz|fib_temps|fizzbuzz|grades|primes|stats|word_count|"
+  let exts:str=".tk|.py|.go|.rs|"
+  var totals:array=[0,0,0,0]
+  var start:i32=0
+  for i in 0..len(stems) {
+    if stems[i]==124 {
+      let stem:str=str.slice(stems,start,i)
+      var estart:i32=0
+      var col:i32=0
+      for j in 0..len(exts) {
+        if exts[j]==124 {
+          let path:str="bench/tokens/programs/"+stem+str.slice(exts,estart,j)
+          let c:i64=count_tokens(fs.read(path))
+          totals[col]=totals[col]+c
+          out(stem+str.slice(exts,estart,j))
+          out(c)
+          estart=j+1
+          col=col+1
+        }
+      }
+      start=i+1
+    }
+  }
+  out("total Tk")
+  out(totals[0])
+  out("total Python")
+  out(totals[1])
+  out("total Go")
+  out(totals[2])
+  out("total Rust")
+  out(totals[3])
+  ret 0
+}

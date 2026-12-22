@@ -417,6 +417,7 @@ fn ng_primary(var g:NGen)->NGen {
     if text=="unwrap" { g.expr_str=false; g=ng_byte(g,88); g=ng_bytes(g,[72,131,56,1]); g=ng_jump(g,[15,133],0-38); ret ng_bytes(g,[72,139,64,8]) }
     if text=="unwrap_err" { g.expr_str=false; g=ng_byte(g,88); g=ng_bytes(g,[72,131,56,0]); g=ng_jump(g,[15,133],0-38); ret ng_bytes(g,[72,139,64,8]) }
     if text=="exec_from" { g.expr_str=false; g=ng_bytes(g,[89,88]); ret ng_jump(g,[232],0-36) }
+    if text=="sys_run" { g.expr_str=false; g=ng_bytes(g,[90,94,95]); ret ng_jump(g,[232],0-43) }
     if text=="argc" { g.expr_str=false; ret ng_jump(g,[232],0-16) }
     if text=="arena_reset" { g.expr_str=false; ret ng_jump(g,[232],0-42) }
     if text=="argv" { g.expr_str=true; g=ng_jump(g,[232],0-17); ret ng_bytes(g,[72,131,196,8]) }
@@ -1170,6 +1171,10 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
   g.data_fix_pos=push(g.data_fix_pos,len(g.code)); g.data_fix_off=push(g.data_fix_off,0); g=ng_imm32(g,0)
   g=ng_bytes(g,[73, 139, 69, 0, 76, 41, 224, 72, 131, 192, 2, 72, 193, 224, 3]); g=ng_jump(g,[232],0-4)
   g=ng_bytes(g,[72, 137, 69, 248, 72, 137, 24, 72, 49, 201, 76, 137, 226, 72, 1, 202, 73, 59, 85, 0, 115, 19, 73, 139, 84, 213, 8, 72, 139, 69, 248, 72, 137, 84, 200, 8, 72, 255, 193, 235, 225, 72, 139, 69, 248, 72, 199, 68, 200, 8, 0, 0, 0, 0, 73, 139, 69, 0, 73, 141, 84, 197, 16, 72, 137, 223, 72, 139, 117, 248, 72, 199, 192, 59, 0, 0, 0, 15, 5, 72, 199, 192, 127, 0, 0, 0, 65, 93, 65, 92, 91, 201, 195])
+  // sys_run(path,arg1,arg2): fork+execve+wait4, returns exit code.
+  // Empty-string arguments are omitted. Linux only for now.
+  let sys_run_pos:i32=len(g.code)
+  g=ng_bytes(g,[85,72,137,229,72,131,236,64,72,137,125,248,72,137,117,240,72,137,85,232,72,199,192,57,0,0,0,15,5,72,133,192,116,66,120,55,72,137,199,72,141,117,224,49,210,69,49,210,72,199,192,61,0,0,0,15,5,72,133,192,120,29,139,69,224,137,193,131,225,127,117,10,193,232,8,37,255,0,0,0,235,107,137,200,5,128,0,0,0,235,98,72,199,192,127,0,0,0,235,89,72,141,117,192,72,139,69,248,72,137,6,72,131,198,8,72,139,69,240,128,56,0,116,7,72,137,6,72,131,198,8,72,139,69,232,128,56,0,116,7,72,137,6,72,131,198,8,72,199,6,0,0,0,0,72,139,125,248,72,141,117,192,49,210,72,199,192,59,0,0,0,15,5,72,199,192,60,0,0,0,72,199,199,127,0,0,0,15,5,201,195])
   let chmod_pos:i32=len(g.code)
   g=ng_bytes(g,[72,137,199,72,199,198,237,1,0,0,72,199,192,90,0,0,0,15,5,195])
   if g.target_val==2 {
@@ -1370,6 +1375,7 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
     if g.fix_label[i]==0-42 { target_val=arena_reset_pos }
     if g.fix_label[i]==0-36 { target_val=sys_exec_pos }
     if g.fix_label[i]==0-37 { target_val=chmod_pos }
+    if g.fix_label[i]==0-43 { target_val=sys_run_pos }
     if g.fix_label[i]<=0-20 && g.fix_label[i]>=0-29 { target_val=len(g.code)+128+(0-20-g.fix_label[i])*8 }
     var rel:i64=target_val-(at_pos+4)
     for k in 0..4 {

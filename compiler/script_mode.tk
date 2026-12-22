@@ -413,6 +413,7 @@ fn sm_preprocess(src:str)->str {
 fn script_expand(src_in:str)->str {
   var src:str=src_in
   var toks:array=scan_text(src)
+  if scan_first_error(toks)>=0 { ret src_in }
   var n:i32=len(toks)
   var has_body:bol=false
   var has_main:bol=false

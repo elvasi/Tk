@@ -14,6 +14,9 @@ no claiming independence until the real build process proves it.
 | `tools/build_no_c.sh` | Shipped Tk binary compiles `compiler/driver.tk` | No |
 | Tk driver `build` | Tk scanner/parser/type checker/native codegen → ELF/PE/Mach-O bytes | No |
 | Tk driver `run/check/tokens/ast/keywords/repl/pkg` | Tk-written | No |
+| `tk suite` / `make suite` | Tk driver: check-ok, check-reject, native build+run via `sys_run` fork/exec/wait | No |
+| `tools/fuzz.tk` / `make fuzz-tk` | Tk generator + interpreter vs native exit code, 60 programs | No |
+| `tools/count_tokens.tk` / `make count-tokens` | Tk regex token counter, totals match Python counter exactly | No (BPE still tiktoken) |
 
 Active Tk-written stages: file scanner, parser/AST, type checker
 (stage 4), native codegen, ELF/PE/Mach-O writers, interpreter
@@ -38,7 +41,10 @@ SELF_HOSTING_PROGRESS, AI_GUIDE, PROGRESS, HISTORY, driver, tk.pkg.
 1. No published GitHub Release with ready Tk binaries, so a new user
    still needs the C bootstrap for the first build.
 2. `make test` / `make test-native` still run through the C bootstrap
-   and generated C; test harness has not moved to the Tk driver.
+   and generated C. `tk suite` (38 checks) now covers the driver
+   subset in Tk only, but full Makefile parity is not there yet:
+   the Tk type checker still accepts 13 of 18 invalid test files
+   the C checker rejects, and compiler self-tests are not in suite.
 3. Windows clean-build verification pending on real hardware.
 4. macOS Mach-O never run on a Mac.
 5. Tk interpreter is a subset; C reference semantics still cover more.
@@ -56,3 +62,32 @@ SELF_HOSTING_PROGRESS, AI_GUIDE, PROGRESS, HISTORY, driver, tk.pkg.
 
 Review progress every five versions; do not ask elvasi to test every
 small checkpoint.
+
+## Measured independence, 22 December 2026 evening
+
+Counted lines, excluding build/, docs/archive/ and release binaries:
+
+| Language | Files | Lines | Role |
+|---|---:|---:|---|
+| Tk | 132 | 12,670 | compiler, driver, tests, examples, stdlib, tools |
+| C | 3 | 653 | first-build bootstrap (646+) + 2 benchmark programs |
+| Python | 14 | 502 | ARM emulator, fuzz/count originals, bench programs |
+| Shell | 9 | 446 | bootstrap/release/test scripts |
+| JavaScript | 2 | 327 | TkForge editor only |
+| PowerShell | 2 | 29 | Windows launch helpers |
+| Go / Rust | 9 + 9 | 170 + 136 | token-bench comparison programs only |
+
+Tk is 95.1% of Tk+C lines and 84.8% of all counted code lines.
+Compiler alone: 8,181 Tk lines in 29 files.
+
+Moved to Tk in this pass: `sys_run` builtin (fork/exec/wait,
+Linux), `tk suite` harness (38 pass), `tools/fuzz.tk` (60 pass),
+`tools/count_tokens.tk` (totals 503/547/790/770, exact match with
+the Python regex counter). Also fixed a scanner segfault:
+unterminated block comment now reports a parse error, exit 1.
+
+Still other languages, honestly: C bootstrap for the very first
+build until release binaries are published; Python ARM64 emulator
+(no native bitwise operators in Tk yet, so a port would be
+arithmetic-only and slow) and tiktoken BPE counts; shell bootstrap
+script; JavaScript inside VS Code (editor host requirement).

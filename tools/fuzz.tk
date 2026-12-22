@@ -1,0 +1,51 @@
+// Fuzz differential written in Tk: deterministic generated script
+// programs, Tk interpreter result vs native build exit code.
+// Replaces tools/fuzz_differential.py for the native/interp paths;
+// ARM/Mach-O emulation still uses the Python emulator for now.
+use "../compiler/native_codegen.tk"
+use "../compiler/interpreter.tk"
+fn itos(var v:i64)->str {
+  if v==0 { ret "0" }
+  var digits:str=""
+  whl v>0 {
+    digits=str.slice("0123456789",v%10,v%10+1)+digits
+    v=v/10
+  }
+  ret digits
+}
+fn gen(seed:i64)->str {
+  var s:i64=(seed*48271)%2147483647
+  let a:i64=(s/65536)%30+1
+  s=(s*48271)%2147483647
+  let b:i64=(s/65536)%30+1
+  s=(s*48271)%2147483647
+  let c:i64=(s/65536)%12+1
+  let kind:i64=seed%6
+  if kind==0 { ret "x="+itos(a)+"\ny="+itos(b)+"\nfor i in 0.."+itos(c%7+1)+"\n x+=i\nret (x*2+y)%200\n" }
+  if kind==1 { ret "xs=["+itos(a)+","+itos(b)+","+itos(c)+"]\nxs[1]+="+itos(a)+"\nret (xs[0]+xs[1]+xs[2])%200\n" }
+  if kind==2 { ret "msg=\"tk\"\nret len(msg)*10+msg[0]%50\n" }
+  if kind==3 { ret "fn f(n)\n if n<2\n  ret n+"+itos(a%20)+"\n ret f(n-1)+"+itos(b%5)+"\nret f("+itos(c%9+2)+")%200\n" }
+  if kind==4 { ret "total=0\nfor i in 1..="+itos(c)+"\n if i%"+itos(b%4+2)+"==0\n  total+=i\nret total%200\n" }
+  ret "xs=["+itos(a)+","+itos(b)+","+itos(c)+","+itos(a+b)+"]\ntotal=0\nfor i in 0..len(xs)\n total+=xs[i]\nret total%200\n"
+}
+fn main()->i32 {
+  var count:i64=60
+  if argc()>1 { count=0; for i in 0..len(argv(1)) { count=count*10+argv(1)[i]-48 } }
+  var failures:i32=0
+  for i in 0..count {
+    let src:str=gen(i+1)
+    let interp:i64=interpret(src)
+    fs.write("build/.tk_fuzz_prog.tk",src)
+    let code:array=native_codegen_file("build/.tk_fuzz_prog.tk")
+    if len(code)==0 { failures=failures+1; out("FAIL build case",i) } els {
+      fs.write_bytes("build/.tk_fuzz_tmp",elf_executable(code))
+      fs.make_executable("build/.tk_fuzz_tmp")
+      let native:i64=sys_run("build/.tk_fuzz_tmp","","")
+      if native!=interp%256 { failures=failures+1; out("FAIL case",i,"interp",interp,"native",native) }
+    }
+  }
+  if failures>0 { out("TK FUZZ: FAIL",failures); ret 1 }
+  out("TK FUZZ: PASS")
+  out(count)
+  ret 0
+}

@@ -18,7 +18,7 @@ fn main()->i32 {
   if argv(1)=="--help" || argv(1)=="help" {
     out("Tk driver 0.9.163 (written in Tk)")
     out("usage: tk build|run|check|tokens|ast input.tk [output]")
-    out("       tk repl | tk pkg [init|check|build] | tk doctor | tk fmt file.tk | tk test file.tk | tk interp file.tk")
+    out("       tk repl | tk pkg [init|check|build] | tk doctor | tk fmt file.tk | tk test file.tk | tk suite | tk interp file.tk")
     out("       tk keywords | tk --version")
     ret 0
   }
@@ -73,7 +73,7 @@ fn main()->i32 {
     ret 0
   }
   if argv(1)=="test" {
-    if argc()<3 { out("usage: tk test file.tk | tk interp file.tk"); ret 2 }
+    if argc()<3 { out("usage: tk test file.tk | tk suite | tk interp file.tk"); ret 2 }
     let terrors:i32=tc_report(argv(2),fs.read(argv(2)))
     if terrors>0 { out("test failed: type errors"); ret 1 }
     let tcode:array=native_codegen_file(argv(2))
@@ -81,6 +81,48 @@ fn main()->i32 {
     fs.write_bytes("build/.tk_test_tmp",elf_executable(tcode)); fs.make_executable("build/.tk_test_tmp")
     out("test running "+argv(2))
     ret exec_from("build/.tk_test_tmp",3)
+  }
+  if argv(1)=="suite" {
+    // Tk-native test harness: no C bootstrap, no shell, no Python.
+    // Check-ok, check-fail and native build+run lists mirror the
+    // Makefile suites for the parts the Tk driver can prove today.
+    var pass:i32=0
+    var fail:i32=0
+    let check_ok:str="examples/hello.tk|examples/math.tk|examples/compact_names.tk|examples/while.tk|examples/calendar.tk|tests/valid_types.tk|"
+    var start:i32=0
+    for i in 0..len(check_ok) {
+      if check_ok[i]==124 {
+        let path:str=str.slice(check_ok,start,i)
+        if tc_report(path,fs.read(path))==0 { pass=pass+1; out("PASS check",path) } els { fail=fail+1; out("FAIL check",path) }
+        start=i+1
+      }
+    }
+    let check_bad:str="tests/invalid_reserved_keyword.tk|tests/invalid_string.tk|tests/invalid_comment.tk|tests/invalid_syntax.tk|tests/invalid_type.tk|"
+    start=0
+    for i in 0..len(check_bad) {
+      if check_bad[i]==124 {
+        let path:str=str.slice(check_bad,start,i)
+        if tc_report(path,fs.read(path))>0 { pass=pass+1; out("PASS reject",path) } els { fail=fail+1; out("FAIL reject",path) }
+        start=i+1
+      }
+    }
+    let run_list:str="examples/hello.tk|examples/math.tk|examples/compact_names.tk|examples/compact.tk|examples/arrays.tk|examples/script.tk|examples/map.tk|examples/float_native.tk|tests/valid_while.tk|tests/arrays.tk|tests/file_io.tk|tests/audit_regressions.tk|tests/for_loops.tk|tests/correctness_regressions.tk|tests/module_main.tk|tests/structs_enums_match.tk|tests/everyday_tools.tk|tests/valid_functions.tk|tests/math_stdlib.tk|tests/geom_stdlib.tk|tests/compact_registry.tk|tests/logic_values.tk|stdlib/math.tk|stdlib/bitops.tk|stdlib/bytecell.tk|stdlib/u128.tk|stdlib/utf8_stream.tk|"
+    start=0
+    for i in 0..len(run_list) {
+      if run_list[i]==124 {
+        let path:str=str.slice(run_list,start,i)
+        let code:array=native_codegen_file(path)
+        if len(code)==0 { fail=fail+1; out("FAIL build",path) } els {
+          fs.write_bytes("build/.tk_suite_tmp",elf_executable(code))
+          fs.make_executable("build/.tk_suite_tmp")
+          if sys_run("build/.tk_suite_tmp","","")==0 { pass=pass+1; out("PASS run",path) } els { fail=fail+1; out("FAIL run",path) }
+        }
+        start=i+1
+      }
+    }
+    out("TK SUITE: pass",pass,"fail",fail)
+    if fail>0 { ret 1 }
+    ret 0
   }
   if argv(1)=="pkg" {
     if argc()>2 && argv(2)=="init" {

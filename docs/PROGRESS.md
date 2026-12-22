@@ -14,7 +14,7 @@ Legend: 🟢 full ready · 🟡 almost done · 🟠 skeleton / little progress �
 | Arrays / strings / file I/O | 🟡 | works; capacity push, binary-safe bytes |
 | Type checker (Tk) | 🟡 | stage 5; literal/variable expression typing, no full inference |
 | Interpreter (Tk) | 🟡 | stage 3; structs/enums/match/modules/opt-res/generics/fs-str builtins; 19/19 examples match native; float/map array-fields fixed |
-| Independence | 🟡 | driver parity run/check/tokens/ast/build; C = first build + reference interpreter only |
+| Independence | 🟡 | 12,670 Tk lines (95.1% of Tk+C, 84.8% of all code); tk suite/fuzz/count in Tk; C = first build + reference only; Python emulator/BPE, shell bootstrap, JS editor remain |
 | Bootstrap test Tk compiles Tk | 🟢 | stage1 == stage2 byte-identical, make bootstrap |
 | Generics | 🟠 | fn name<T> erased stage 1; no generic structs/monomorphisation |
 | opt/res | 🟠 | some/none/ok/err + unwrap; no generic payload typing |
@@ -32,5 +32,5 @@ Legend: 🟢 full ready · 🟡 almost done · 🟠 skeleton / little progress �
 | Old docs on GitHub | 🔵 | changelogs removed; dead model files next |
 | Windows build crash | 🔵 | runs verified; clean build crashes, page-by-page probing fix awaiting laptop test |
 
-Suites: make test 70 PASS, make test-native 76 PASS.
+Suites: make test 70 PASS, make test-native 76 PASS, tk suite 38 PASS, Tk fuzz 60 PASS.
 

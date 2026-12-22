@@ -387,3 +387,20 @@ feature-models: $(TK)
 feature-models-native: $(TK)
 	$(MAKE) test-native
 
+
+# Tk-native harness: no C bootstrap, shell test logic, or Python.
+suite:
+	@test -x build/tk_stage1 || sh tools/bootstrap.sh
+	./build/tk_stage1 suite
+
+fuzz-tk:
+	@test -x build/tk_stage1 || sh tools/bootstrap.sh
+	./build/tk_stage1 build tools/fuzz.tk build/fuzz >/dev/null
+	./build/fuzz 60
+
+count-tokens:
+	@test -x build/tk_stage1 || sh tools/bootstrap.sh
+	./build/tk_stage1 build tools/count_tokens.tk build/count_tokens >/dev/null
+	./build/count_tokens
+
+.PHONY: suite fuzz-tk count-tokens
