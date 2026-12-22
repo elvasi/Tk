@@ -18,6 +18,13 @@
 // - literal/variable initialisers and assignments match declared types
 // - binary operators between literals/variables respect type families
 // - if/whl conditions are not non-boolean literals/variables
+// - brk/cnt only inside a loop; let/const values are not assigned
+// - no duplicate parameters, struct fields, enum variants or types
+// - call argument count and literal argument types match signatures
+// - void functions are not used as values; float remainder is rejected
+// - array equality is rejected; struct literals are complete
+// - enum variants exist; match on a known enum is exhaustive
+// - declared types are known; modules exist and do not cycle
 
 use "parser.tk"
 
@@ -118,6 +125,588 @@ fn tc_expr_family(var p:Parser,at:i32,var_types:str)->str {
   if tc_token_text(p,at-1)=="." { ret "" }
   ret tc_var_family(var_types,tc_token_text(p,at))
 }
+
+fn tc_matching(var p:Parser,at:i32,open_tok:str,close_tok:str)->i32 {
+  var depth:i32=0
+  for i in at..len(p.tokens) {
+    let w:str=tc_token_text(p,i)
+    if w==open_tok { depth=depth+1 }
+    if w==close_tok {
+      depth=depth-1
+      if depth==0 { ret i }
+    }
+  }
+  ret 0-1
+}
+
+fn tc_matching_back(var p:Parser,at:i32,open_tok:str,close_tok:str)->i32 {
+  var depth:i32=0
+  var i:i32=at
+  whl i>=0 {
+    let w:str=tc_token_text(p,i)
+    if w==close_tok { depth=depth+1 }
+    if w==open_tok {
+      depth=depth-1
+      if depth==0 { ret i }
+    }
+    i=i-1
+  }
+  ret 0-1
+}
+
+fn tc_blob_has(blob:str,name:str)->bol {
+  ret str.contains(blob,"|"+name+"|") || str.contains(blob,"|"+name+":")
+}
+
+fn tc_capital(name:str)->bol {
+  if len(name)==0 { ret false }
+  ret name[0]>=65 && name[0]<=90
+}
+
+fn tc_type_known(var p:Parser,at:i32,structs:str,enums:str,imported:str,generics:str)->i32 {
+  if at<0 || at>=len(p.tokens) { ret 0 }
+  if scan_kind(p.tokens[at])!=1 { ret 0 }
+  let name:str=tc_token_text(p,at)
+  if !tc_capital(name) { ret 0 }
+  if tc_blob_has(structs,name) || tc_blob_has(enums,name) { ret 0 }
+  if str.contains(imported,"|"+name+"|") { ret 0 }
+  if str.contains(generics,"|"+name+"|") { ret 0 }
+  out("TK type error: unknown type",name)
+  ret 1
+}
+
+fn tc_arg_family(var p:Parser,start:i32,end:i32)->str {
+  if end-start==1 { ret tc_literal_family(p,start) }
+  if end-start==2 && tc_token_text(p,start)=="-" { ret tc_literal_family(p,start+1) }
+  ret ""
+}
+
+fn tc_want_at(wants:str,index:i32)->str {
+  var seen_seg:i32=0
+  var seg_start:i32=0
+  for i in 0..len(wants)+1 {
+    if i==len(wants) || wants[i]==44 {
+      if seen_seg==index { ret str.slice(wants,seg_start,i) }
+      seen_seg=seen_seg+1
+      seg_start=i+1
+    }
+  }
+  ret ""
+}
+
+fn tc_want_count(wants:str,has_args:bol)->i32 {
+  if len(wants)==0 {
+    if has_args { ret 0-1 }
+    ret 0
+  }
+  var count:i32=1
+  for i in 0..len(wants) {
+    if wants[i]==44 { count=count+1 }
+  }
+  ret count
+}
+
+fn tc_check_args(var p:Parser,open:i32,wants:str,call_name:str)->i32 {
+  var errors:i32=0
+  let close:i32=tc_matching(p,open,"(",")")
+  if close<0 { ret 0 }
+  var arg_count:i32=0
+  var seg_start:i32=open+1
+  var depth:i32=0
+  var t:i32=open+1
+  whl t<=close {
+    let w:str=tc_token_text(p,t)
+    if t<close && (w=="(" || w=="[" || w=="{") { depth=depth+1 }
+    if t<close && (w==")" || w=="]" || w=="}") { depth=depth-1 }
+    if t==close || (w=="," && depth==0) {
+      if !(arg_count==0 && seg_start==close) {
+        let want:str=tc_want_at(wants,arg_count)
+        let got:str=tc_arg_family(p,seg_start,t)
+        if got!="" && (want=="int" || want=="float" || want=="str" || want=="bol" || want=="array") {
+          var bad:bol=false
+          if want=="int" && got!="int" { bad=true }
+          if want=="float" && got!="float" && got!="int" { bad=true }
+          if want=="str" && got!="str" { bad=true }
+          if want=="bol" && got!="bol" { bad=true }
+          if want=="array" { bad=true }
+          if bad {
+            out("TK type error: argument to",call_name,"is",got,"but parameter is",want)
+            errors=errors+1
+          }
+        }
+        arg_count=arg_count+1
+      }
+      seg_start=t+1
+    }
+    t=t+1
+  }
+  let want_count:i32=tc_want_count(wants,arg_count>0)
+  if want_count>=0 && arg_count!=want_count {
+    out("TK type error: call to",call_name,"has wrong number of arguments")
+    errors=errors+1
+  }
+  ret errors
+}
+
+fn tc_extra_checks(var p:Parser,imported:str)->i32 {
+  var errors:i32=0
+  let ntok:i32=len(p.tokens)
+  var structs:str="|"
+  var enums:str="|"
+  var sigs:str="|"
+  var returns:str="|"
+  var generics:str="|"
+  var consts:str="|"
+  // Collect struct and enum definitions first, so forward references work.
+  for d in 0..len(p.ast) {
+    let kind:i32=tc_kind(p,d)
+    if kind==2 {
+      let name_at:i32=p.ast[d]/32
+      let sname:str=tc_token_text(p,name_at)
+      if tc_blob_has(structs,sname) || tc_blob_has(enums,sname) {
+        out("TK type error: duplicate type",sname)
+        errors=errors+1
+      }
+      var fields:str=""
+      if tc_token_text(p,name_at+1)=="{" {
+        let send:i32=tc_matching(p,name_at+1,"{","}")
+        if send>0 {
+          for t in name_at+2..send {
+            if scan_kind(p.tokens[t])==1 && tc_token_text(p,t+1)==":" {
+              let fname:str=tc_token_text(p,t)
+              if str.contains(","+fields+",",","+fname+",") {
+                out("TK type error: duplicate field",fname,"in",sname)
+                errors=errors+1
+              } els {
+                if len(fields)>0 { fields=fields+"," }
+                fields=fields+fname
+              }
+            }
+          }
+        }
+      }
+      structs=structs+sname+":"+fields+"|"
+    }
+    if kind==3 {
+      let name_at:i32=p.ast[d]/32
+      let ename:str=tc_token_text(p,name_at)
+      if tc_blob_has(structs,ename) || tc_blob_has(enums,ename) {
+        out("TK type error: duplicate type",ename)
+        errors=errors+1
+      }
+      var variants:str=""
+      if tc_token_text(p,name_at+1)=="{" {
+        let eend:i32=tc_matching(p,name_at+1,"{","}")
+        if eend>0 {
+          var paren:i32=0
+          for t in name_at+2..eend {
+            let w:str=tc_token_text(p,t)
+            if w=="(" { paren=paren+1 }
+            if w==")" { paren=paren-1 }
+            if paren==0 && scan_kind(p.tokens[t])==1 && (tc_token_text(p,t-1)=="{" || tc_token_text(p,t-1)==",") {
+              var vname:str=w
+              if tc_token_text(p,t+1)=="(" { vname=vname+"*" }
+              if str.contains(","+variants+",",","+w+",") || str.contains(","+variants+",",","+w+"*,") {
+                out("TK type error: duplicate variant",w,"in",ename)
+                errors=errors+1
+              } els {
+                if len(variants)>0 { variants=variants+"," }
+                variants=variants+vname
+              }
+            }
+          }
+        }
+      }
+      enums=enums+ename+":"+variants+"|"
+    }
+  }
+  // Function signatures, duplicate parameters, generic names, return types.
+  for d in 0..len(p.ast) {
+    let kind:i32=tc_kind(p,d)
+    if kind==1 || kind==16 {
+      let name_at:i32=p.ast[d]/32
+      let fname:str=tc_token_text(p,name_at)
+      var scan:i32=name_at+1
+      if tc_token_text(p,scan)=="<" {
+        scan=scan+1
+        whl scan<ntok && tc_token_text(p,scan)!=">" {
+          if scan_kind(p.tokens[scan])==1 { generics=generics+tc_token_text(p,scan)+"|" }
+          scan=scan+1
+        }
+        scan=scan+1
+      }
+      whl scan<ntok && tc_token_text(p,scan)!="(" && tc_token_text(p,scan)!="{" && tc_token_text(p,scan)!=";" { scan=scan+1 }
+      var wants:str=""
+      if tc_token_text(p,scan)=="(" {
+        let close:i32=tc_matching(p,scan,"(",")")
+        if close>0 {
+          var seen_params:str="|"
+          var seg_start:i32=scan+1
+          var depth:i32=0
+          var t:i32=scan+1
+          whl t<=close {
+            let w:str=tc_token_text(p,t)
+            if t<close && (w=="(" || w=="[" || w=="{") { depth=depth+1 }
+            if t<close && (w==")" || w=="]" || w=="}") { depth=depth-1 }
+            if t==close || (w=="," && depth==0) {
+              if seg_start<t {
+                var pname:str=""
+                var ptype:str="?"
+                for k in seg_start..t {
+                  let kw:str=tc_token_text(p,k)
+                  if pname=="" && kw!="var" && (scan_kind(p.tokens[k])==1 || scan_kind(p.tokens[k])==7) { pname=kw }
+                  if kw==":" && k+1<t {
+                    ptype=tc_family(tc_token_text(p,k+1))
+                    errors=errors+tc_type_known(p,k+1,structs,enums,imported,generics)
+                  }
+                }
+                if pname!="" {
+                  if str.contains(seen_params,"|"+pname+"|") {
+                    out("TK type error: duplicate parameter",pname,"in",fname)
+                    errors=errors+1
+                  }
+                  seen_params=seen_params+pname+"|"
+                  if len(wants)>0 { wants=wants+"," }
+                  wants=wants+ptype
+                }
+              }
+              seg_start=t+1
+            }
+            t=t+1
+          }
+          if tc_token_text(p,close+1)=="->" {
+            errors=errors+tc_type_known(p,close+2,structs,enums,imported,generics)
+          }
+        }
+      }
+      if !tc_blob_has(sigs,fname) {
+        sigs=sigs+fname+":"+wants+"|"
+        returns=returns+fname+":"+tc_fn_return_family(p,d)+"|"
+      }
+    }
+  }
+  // Declared types in let/var/const and struct fields must be known.
+  for t in 0..ntok {
+    let w:str=tc_token_text(p,t)
+    if (w=="let" || w=="var" || w=="const") && tc_token_text(p,t-1)!="." {
+      if w=="const" && scan_kind(p.tokens[t+1])==1 { consts=consts+tc_token_text(p,t+1)+"|" }
+      if tc_token_text(p,t+2)==":" {
+        errors=errors+tc_type_known(p,t+3,structs,enums,imported,generics)
+      }
+    }
+  }
+  for d in 0..len(p.ast) {
+    if tc_kind(p,d)==2 {
+      let name_at:i32=p.ast[d]/32
+      if tc_token_text(p,name_at+1)=="{" {
+        let send:i32=tc_matching(p,name_at+1,"{","}")
+        if send>0 {
+          for t in name_at+2..send {
+            if scan_kind(p.tokens[t])==1 && tc_token_text(p,t+1)==":" {
+              errors=errors+tc_type_known(p,t+2,structs,enums,imported,generics)
+            }
+          }
+        }
+      }
+    }
+    if tc_kind(p,d)==3 {
+      let name_at:i32=p.ast[d]/32
+      if tc_token_text(p,name_at+1)=="{" {
+        let eend:i32=tc_matching(p,name_at+1,"{","}")
+        if eend>0 {
+          for t in name_at+2..eend {
+            if tc_token_text(p,t)=="(" {
+              errors=errors+tc_type_known(p,t+1,structs,enums,imported,generics)
+            }
+          }
+        }
+      }
+    }
+  }
+  // Global token scan: loop control, struct literals, enum variants, calls.
+  var brace_stack:str=""
+  var pending_loop:bol=false
+  for t in 0..ntok {
+    let w:str=tc_token_text(p,t)
+    let prev_w:str=tc_token_text(p,t-1)
+    let nxt:str=tc_token_text(p,t+1)
+    if w=="whl" || w=="while" || w=="for" { pending_loop=true }
+    if w=="{" {
+      if pending_loop { brace_stack=brace_stack+"L"; pending_loop=false } els { brace_stack=brace_stack+"B" }
+    }
+    if w=="}" {
+      if len(brace_stack)>0 { brace_stack=str.slice(brace_stack,0,len(brace_stack)-1) }
+      pending_loop=false
+    }
+    if (w=="brk" || w=="break" || w=="cnt" || w=="continue") && !str.contains(brace_stack,"L") {
+      out("TK type error:",w,"outside loop")
+      errors=errors+1
+    }
+    if scan_kind(p.tokens[t])==1 && nxt=="{" && prev_w!="stc" && prev_w!="struct" && prev_w!="enm" && prev_w!="enum" && prev_w!="fn" && prev_w!="->" && tc_blob_has(structs,w) {
+      let fields:str=tc_var_family(structs,w)
+      let lend:i32=tc_matching(p,t+1,"{","}")
+      if lend>0 {
+        var given:str="|"
+        var depth:i32=0
+        for k in t+2..lend {
+          let kw:str=tc_token_text(p,k)
+          if kw=="{" || kw=="[" || kw=="(" { depth=depth+1 }
+          if kw=="}" || kw=="]" || kw==")" { depth=depth-1 }
+          if depth==0 && scan_kind(p.tokens[k])==1 && tc_token_text(p,k+1)==":" {
+            if !str.contains(","+fields+",",","+kw+",") {
+              out("TK type error: unknown field",kw,"in",w)
+              errors=errors+1
+            }
+            if str.contains(given,"|"+kw+"|") {
+              out("TK type error: duplicate field",kw,"in",w)
+              errors=errors+1
+            }
+            given=given+kw+"|"
+          }
+        }
+        var seg_start:i32=0
+        for i in 0..len(fields)+1 {
+          if i==len(fields) || fields[i]==44 {
+            let fname:str=str.slice(fields,seg_start,i)
+            if len(fname)>0 && !str.contains(given,"|"+fname+"|") {
+              out("TK type error: missing field",fname,"in",w)
+              errors=errors+1
+            }
+            seg_start=i+1
+          }
+        }
+      }
+    }
+    if scan_kind(p.tokens[t])==1 && nxt=="." && tc_blob_has(enums,w) {
+      let variants:str=tc_var_family(enums,w)
+      let vname:str=tc_token_text(p,t+2)
+      let has_plain:bol=str.contains(","+variants+",",","+vname+",")
+      let has_payload:bol=str.contains(","+variants+",",","+vname+"*,")
+      if !has_plain && !has_payload {
+        out("TK type error: unknown variant",vname,"in",w)
+        errors=errors+1
+      } els if has_payload && tc_token_text(p,t+3)!="(" {
+        out("TK type error: variant",vname,"needs a payload")
+        errors=errors+1
+      } els if has_plain && tc_token_text(p,t+3)=="(" {
+        out("TK type error: variant",vname,"has no payload")
+        errors=errors+1
+      }
+    }
+    if scan_kind(p.tokens[t])==1 && nxt=="(" && prev_w!="fn" && prev_w!="." && tc_blob_has(sigs,w) {
+      errors=errors+tc_check_args(p,t+1,tc_var_family(sigs,w),w)
+      if tc_var_family(returns,w)=="v0d" {
+        if prev_w=="=" || prev_w=="(" || prev_w=="," || prev_w=="ret" || prev_w=="return" || prev_w=="if" || prev_w=="whl" || prev_w=="while" || prev_w=="!" || prev_w==":" || prev_w=="[" || prev_w=="+" || prev_w=="-" || prev_w=="*" || prev_w=="/" || prev_w=="%" || prev_w=="==" || prev_w=="!=" || prev_w=="<" || prev_w==">" || prev_w=="<=" || prev_w==">=" || prev_w=="&&" || prev_w=="||" {
+          out("TK type error: void function",w,"used as a value")
+          errors=errors+1
+        }
+      }
+    }
+    if scan_kind(p.tokens[t])==1 && nxt=="(" && prev_w!="fn" && prev_w!="." && !tc_blob_has(sigs,w) {
+      var bwants:str="?"
+      if w=="len" || w=="argv" { bwants="any" }
+      if w=="argv" { bwants="int" }
+      if w=="env" { bwants="str" }
+      if w=="argc" || w=="input" || w=="arena_reset" { bwants="" }
+      if w=="push" { bwants="any,any" }
+      if w=="some" || w=="ok" || w=="err" || w=="is_some" || w=="is_none" || w=="is_ok" || w=="is_err" || w=="unwrap" || w=="unwrap_err" { bwants="any" }
+      if w=="sys_run" { bwants="str,str,str" }
+      if w=="exec_from" { bwants="str,int" }
+      if bwants!="?" { errors=errors+tc_check_args(p,t+1,bwants,w) }
+    }
+    if (w=="fs" || w=="str" || w=="net") && nxt=="." && tc_token_text(p,t+3)=="(" {
+      let method:str=tc_token_text(p,t+2)
+      var mwants:str="?"
+      if w=="fs" && (method=="read" || method=="read_bytes" || method=="exists" || method=="make_executable") { mwants="str" }
+      if w=="fs" && method=="write" { mwants="str,str" }
+      if w=="fs" && method=="write_bytes" { mwants="str,array" }
+      if w=="str" && method=="slice" { mwants="str,int,int" }
+      if w=="str" && (method=="find" || method=="contains" || method=="starts" || method=="ends") { mwants="str,str" }
+      if w=="net" && (method=="listen" || method=="accept" || method=="read" || method=="close") { mwants="int" }
+      if w=="net" && method=="write" { mwants="int,str" }
+      if mwants!="?" { errors=errors+tc_check_args(p,t+3,mwants,w+"."+method) }
+    }
+  }
+  // Per-function scan: immutable assignment, struct fields, match arms.
+  for d in 0..len(p.ast) {
+    if tc_kind(p,d)==1 {
+      let name_at:i32=p.ast[d]/32
+      var body:i32=name_at+1
+      whl body<ntok && tc_token_text(p,body)!="{" && tc_token_text(p,body)!=";" { body=body+1 }
+      if tc_token_text(p,body)=="{" {
+        let body_end:i32=tc_matching(p,body,"{","}")
+        if body_end>0 {
+          var let_names:str="|"
+          var var_names:str="|"
+          var decl_types:str="|"
+          var scan:i32=name_at+1
+          whl scan<body && tc_token_text(p,scan)!="(" { scan=scan+1 }
+          if tc_token_text(p,scan)=="(" {
+            let close:i32=tc_matching(p,scan,"(",")")
+            if close>0 {
+              for t in scan+1..close {
+                let kw:str=tc_token_text(p,t)
+                if (scan_kind(p.tokens[t])==1 || scan_kind(p.tokens[t])==7) && kw!="var" && (tc_token_text(p,t-1)=="(" || tc_token_text(p,t-1)=="," || tc_token_text(p,t-1)=="var") {
+                  var_names=var_names+kw+"|"
+                  if tc_token_text(p,t+1)==":" { decl_types=decl_types+kw+":"+tc_token_text(p,t+2)+"|" }
+                }
+              }
+            }
+          }
+          for t in body..body_end {
+            let kw:str=tc_token_text(p,t)
+            if (kw=="let" || kw=="var") && scan_kind(p.tokens[t+1])==1 {
+              let vname:str=tc_token_text(p,t+1)
+              if kw=="let" { let_names=let_names+vname+"|" } els { var_names=var_names+vname+"|" }
+              if tc_token_text(p,t+2)==":" { decl_types=decl_types+vname+":"+tc_token_text(p,t+3)+"|" }
+              if tc_token_text(p,t+2)=="=" && tc_blob_has(enums,tc_token_text(p,t+3)) && tc_token_text(p,t+4)=="." { decl_types=decl_types+vname+":"+tc_token_text(p,t+3)+"|" }
+            }
+            if kw=="for" && scan_kind(p.tokens[t+1])==1 { var_names=var_names+tc_token_text(p,t+1)+"|" }
+            if kw=="=>" && tc_token_text(p,t-1)==")" && scan_kind(p.tokens[t-2])==1 { var_names=var_names+tc_token_text(p,t-2)+"|" }
+          }
+          for t in body..body_end {
+            let kw:str=tc_token_text(p,t)
+            if kw=="=" {
+              let prev_w:str=tc_token_text(p,t-1)
+              if scan_kind(p.tokens[t-1])==1 && tc_token_text(p,t-2)=="." && scan_kind(p.tokens[t-3])==1 {
+                let base:str=tc_token_text(p,t-3)
+                if str.contains(let_names,"|"+base+"|") && !str.contains(var_names,"|"+base+"|") {
+                  out("TK type error: assignment to immutable",base)
+                  errors=errors+1
+                }
+              } els if scan_kind(p.tokens[t-1])==1 && tc_token_text(p,t-2)!="let" && tc_token_text(p,t-2)!="var" && tc_token_text(p,t-2)!="const" && tc_token_text(p,t-2)!=":" {
+                if str.contains(let_names,"|"+prev_w+"|") && !str.contains(var_names,"|"+prev_w+"|") {
+                  out("TK type error: assignment to immutable",prev_w)
+                  errors=errors+1
+                }
+                if str.contains(consts,"|"+prev_w+"|") {
+                  out("TK type error: assignment to constant",prev_w)
+                  errors=errors+1
+                }
+              } els if prev_w=="]" {
+                let open:i32=tc_matching_back(p,t-1,"[","]")
+                if open>0 && scan_kind(p.tokens[open-1])==1 {
+                  let base:str=tc_token_text(p,open-1)
+                  if str.contains(let_names,"|"+base+"|") && !str.contains(var_names,"|"+base+"|") {
+                    out("TK type error: assignment to immutable",base)
+                    errors=errors+1
+                  }
+                }
+              }
+            }
+            if kw=="." && scan_kind(p.tokens[t-1])==1 && scan_kind(p.tokens[t+1])==1 {
+              let base_type:str=tc_var_family(decl_types,tc_token_text(p,t-1))
+              if tc_blob_has(structs,base_type) {
+                let fields:str=tc_var_family(structs,base_type)
+                let fname:str=tc_token_text(p,t+1)
+                if !str.contains(","+fields+",",","+fname+",") {
+                  out("TK type error: unknown field",fname,"in",base_type)
+                  errors=errors+1
+                }
+              }
+            }
+            if kw=="mtc" || kw=="match" {
+              var brace:i32=t+1
+              var depth:i32=0
+              whl brace<body_end && !(tc_token_text(p,brace)=="{" && depth==0) {
+                let bw:str=tc_token_text(p,brace)
+                if bw=="(" || bw=="[" { depth=depth+1 }
+                if bw==")" || bw=="]" { depth=depth-1 }
+                brace=brace+1
+              }
+              if tc_token_text(p,brace)=="{" {
+                var enum_name:str=""
+                if brace==t+2 && scan_kind(p.tokens[t+1])==1 {
+                  let dtype:str=tc_var_family(decl_types,tc_token_text(p,t+1))
+                  if tc_blob_has(enums,dtype) { enum_name=dtype }
+                }
+                if brace>t+2 && tc_token_text(p,t+2)=="." && tc_blob_has(enums,tc_token_text(p,t+1)) { enum_name=tc_token_text(p,t+1) }
+                if brace>t+2 && tc_token_text(p,t+2)=="(" {
+                  let rtype:str=tc_var_family(returns,tc_token_text(p,t+1))
+                  if tc_blob_has(enums,rtype) { enum_name=rtype }
+                }
+                let mend:i32=tc_matching(p,brace,"{","}")
+                if mend>0 {
+                  var arms:str="|"
+                  var wildcard:bol=false
+                  var mdepth:i32=1
+                  for k in brace+1..mend {
+                    let aw:str=tc_token_text(p,k)
+                    if aw=="{" { mdepth=mdepth+1 }
+                    if aw=="}" { mdepth=mdepth-1 }
+                    if mdepth==1 && (scan_kind(p.tokens[k])==1 || aw=="_") && (tc_token_text(p,k-1)=="{" || tc_token_text(p,k-1)==";" || tc_token_text(p,k-1)=="}") && (tc_token_text(p,k+1)=="(" || tc_token_text(p,k+1)=="=>") {
+                      if aw=="_" { wildcard=true }
+                      if str.contains(arms,"|"+aw+"|") {
+                        out("TK type error: duplicate match arm",aw)
+                        errors=errors+1
+                      }
+                      arms=arms+aw+"|"
+                      if enum_name!="" && aw!="_" {
+                        let variants:str=tc_var_family(enums,enum_name)
+                        if !str.contains(","+variants+",",","+aw+",") && !str.contains(","+variants+",",","+aw+"*,") {
+                          out("TK type error: unknown variant",aw,"in",enum_name)
+                          errors=errors+1
+                        }
+                      }
+                    }
+                  }
+                  if enum_name!="" && !wildcard {
+                    let variants:str=tc_var_family(enums,enum_name)
+                    var seg_start:i32=0
+                    var missing:bol=false
+                    for i in 0..len(variants)+1 {
+                      if i==len(variants) || variants[i]==44 {
+                        var vname:str=str.slice(variants,seg_start,i)
+                        if len(vname)>0 && vname[len(vname)-1]==42 { vname=str.slice(vname,0,len(vname)-1) }
+                        if len(vname)>0 && !str.contains(arms,"|"+vname+"|") { missing=true }
+                        seg_start=i+1
+                      }
+                    }
+                    if missing {
+                      out("TK type error: match on",enum_name,"is not exhaustive")
+                      errors=errors+1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  ret errors
+}
+
+fn tc_module_errors(path:str,src:str,mod_stack:str)->i32 {
+  if !str.ends(path,".tk") { ret 0 }
+  var errors:i32=0
+  let toks:array=scan_text(src)
+  var dir:str=""
+  var last:i32=0-1
+  for i in 0..len(path) {
+    if path[i]==47 { last=i }
+  }
+  if last>=0 { dir=str.slice(path,0,last+1) }
+  for i in 0..len(toks)-1 {
+    if scan_token_is(src,toks[i],"use") && scan_kind(toks[i+1])==5 {
+      let tok:i64=toks[i+1]
+      let rel:str=str.slice(src,scan_start(tok)+1,scan_start(tok)+scan_length(tok)-1)
+      let full:str=dir+rel
+      if !fs.exists(full) {
+        out("TK type error: module not found",full)
+        errors=errors+1
+      } els if str.contains(mod_stack,"|"+full+"|") {
+        out("TK type error: module cycle through",full)
+        errors=errors+1
+      } els {
+        errors=errors+tc_module_errors(full,fs.read(full),mod_stack+full+"|")
+      }
+    }
+  }
+  ret errors
+}
+
 
 fn tc_check(var p:Parser,imported:str)->i32 {
   var errors:i32=p.errors
@@ -269,12 +858,24 @@ fn tc_check(var p:Parser,imported:str)->i32 {
           if right_single && right!="bol" { bad=true }
         }
         els if op=="+" { if left!=right && !((left=="int" && right=="float") || (left=="float" && right=="int")) { bad=true } }
-        els if op=="==" || op=="!=" { if left!=right && !((left=="int" && right=="float") || (left=="float" && right=="int")) { bad=true } }
-        els { if left=="str" || right=="str" || left=="bol" || right=="bol" { bad=true } }
+        els if op=="==" || op=="!=" { if left=="array" || right=="array" { bad=true } if left!=right && !((left=="int" && right=="float") || (left=="float" && right=="int")) { bad=true } }
+        els { if left=="str" || right=="str" || left=="bol" || right=="bol" { bad=true } if op=="%" && (left=="float" || right=="float") { bad=true } }
         if bad {
           out("TK type error: operator",op,"between",left,"and",right)
           errors=errors+1
         }
+      }
+    }
+    if op=="==" || op=="!=" {
+      var array_lit:bol=false
+      if tc_token_text(p,t+1)=="[" { array_lit=true }
+      if tc_token_text(p,t-1)=="]" {
+        let aopen:i32=tc_matching_back(p,t-1,"[","]")
+        if aopen>0 && scan_kind(p.tokens[aopen-1])!=1 && tc_token_text(p,aopen-1)!=")" && tc_token_text(p,aopen-1)!="]" { array_lit=true }
+      }
+      if array_lit {
+        out("TK type error: array equality is not supported")
+        errors=errors+1
       }
     }
     if op=="=" {
@@ -298,6 +899,7 @@ fn tc_check(var p:Parser,imported:str)->i32 {
       }
     }
   }
+  errors=errors+tc_extra_checks(p,imported)
   if mains==0 {
     out("TK type error: program must define fn main()")
     errors=errors+1
@@ -344,7 +946,7 @@ fn tc_imported_names_seen(path:str,src:str,seen_in:str)->str {
 
 fn tc_report(name:str,src:str)->i32 {
   var p:Parser=parse_program(src)
-  let errors:i32=tc_check(p,tc_imported_names_seen(name,src,"|"+name+"|"))
+  let errors:i32=tc_check(p,tc_imported_names_seen(name,src,"|"+name+"|"))+tc_module_errors(name,src,"|"+name+"|")
   out(name,"functions",p.nodes[1],"ast nodes",len(p.ast),"type errors",errors)
   ret errors
 }
@@ -391,6 +993,44 @@ fn main()->i32 {
   if tc_report("sample bad logic variable (expected error)",bad_logic_var)==0 { failures=failures+1 }
   let good_var:str="fn f(a:i32)->i32 { let x:i32=a; var y:bol=true; if y { ret x } ret 0 } fn main()->i32 { ret f(1) }"
   if tc_report("sample good variables",good_var)!=0 { failures=failures+1 }
+  let bad_break:str="fn main()->i32 { brk; ret 0 }"
+  if tc_report("sample break outside loop (expected error)",bad_break)==0 { failures=failures+1 }
+  let bad_continue:str="fn main()->i32 { cnt; ret 0 }"
+  if tc_report("sample continue outside loop (expected error)",bad_continue)==0 { failures=failures+1 }
+  let good_loop:str="fn main()->i32 { var x:i32=0; whl x<10 { x=x+1; if x==3 { cnt } if x==5 { brk } } ret x }"
+  if tc_report("sample good loop control",good_loop)!=0 { failures=failures+1 }
+  let bad_immutable:str="fn main()->i32 { let x:i32=1; x=2; ret x }"
+  if tc_report("sample immutable assignment (expected error)",bad_immutable)==0 { failures=failures+1 }
+  let bad_array_immutable:str="fn main()->i32 { let xs=[1,2]; xs[0]=9; ret xs[0] }"
+  if tc_report("sample immutable array assignment (expected error)",bad_array_immutable)==0 { failures=failures+1 }
+  let bad_dup_param:str="fn f(x:i32,x:i32)->i32 { ret x } fn main()->i32 { ret f(1,2) }"
+  if tc_report("sample duplicate parameter (expected error)",bad_dup_param)==0 { failures=failures+1 }
+  let bad_call_type:str="fn add(a:i32,b:i32)->i32 { ret a+b } fn main()->i32 { ret add(1,\"no\") }"
+  if tc_report("sample bad call argument type (expected error)",bad_call_type)==0 { failures=failures+1 }
+  let bad_arg_count:str="fn add(a:i32,b:i32)->i32 { ret a+b } fn main()->i32 { ret add(1) }"
+  if tc_report("sample bad call argument count (expected error)",bad_arg_count)==0 { failures=failures+1 }
+  let bad_void:str="fn f()->v0d { out(1) } fn main()->i32 { let x=f(); ret 0 }"
+  if tc_report("sample void value (expected error)",bad_void)==0 { failures=failures+1 }
+  let bad_float_rem:str="fn main()->i32 { out(5.5%2.0); ret 0 }"
+  if tc_report("sample float remainder (expected error)",bad_float_rem)==0 { failures=failures+1 }
+  let bad_array_eq:str="fn main()->i32 { out([1]==[2]); ret 0 }"
+  if tc_report("sample array equality (expected error)",bad_array_eq)==0 { failures=failures+1 }
+  let bad_struct_missing:str="stc Point { x:i32, y:i32 } fn main()->i32 { let p:Point=Point{x:1}; ret p.x }"
+  if tc_report("sample missing struct field (expected error)",bad_struct_missing)==0 { failures=failures+1 }
+  let bad_struct_unknown:str="stc Point { x:i32, y:i32 } fn main()->i32 { var p:Point=Point{x:1,y:2,z:3}; ret p.z }"
+  if tc_report("sample unknown struct field (expected error)",bad_struct_unknown)==0 { failures=failures+1 }
+  let good_struct:str="stc Point { x:i32, y:i32 } fn main()->i32 { var p:Point=Point{x:1,y:2}; p.x=p.x+1; ret p.x }"
+  if tc_report("sample good struct",good_struct)!=0 { failures=failures+1 }
+  let bad_enum_variant:str="enm Shape { Circle(i32), Square } fn main()->i32 { let s:Shape=Shape.Triangle; ret 0 }"
+  if tc_report("sample unknown enum variant (expected error)",bad_enum_variant)==0 { failures=failures+1 }
+  let bad_match:str="enm Shape { Circle(i32), Square } fn main()->i32 { let s:Shape=Shape.Square; mtc s { Square => { out(1) } } ret 0 }"
+  if tc_report("sample non-exhaustive match (expected error)",bad_match)==0 { failures=failures+1 }
+  let good_match:str="enm Shape { Circle(i32), Square } fn main()->i32 { let s:Shape=Shape.Circle(2); mtc s { Circle(r) => { out(r) } Square => { out(0) } } ret 0 }"
+  if tc_report("sample good match",good_match)!=0 { failures=failures+1 }
+  let bad_unknown_type:str="fn main()->i32 { let p:Nope=1; ret 0 }"
+  if tc_report("sample unknown type (expected error)",bad_unknown_type)==0 { failures=failures+1 }
+  let bad_fs_type:str="fn main()->i32 { let text:str=fs.read(123); ret 0 }"
+  if tc_report("sample bad fs.read argument (expected error)",bad_fs_type)==0 { failures=failures+1 }
   if failures!=0 { out("Tk-written type checker: FAIL",failures); ret 1 }
   out("Tk-written type checker: PASS")
   ret 0

@@ -1,8 +1,10 @@
 # Tk self-hosting progress
 
-Current checkpoint: **v0.9.163**. Tk is not independent yet: the active
-lexer/parser/type checker/code generator are the C11 bootstrap in `src/tk.c`,
-and `tk build` emits temporary C and invokes the host `cc`.
+Current checkpoint: **v0.9.164**. The Tk-written scanner, parser, type
+checker stage 6 and native codegen compile the driver byte-identically
+(`make bootstrap`). Tk is not fully independent yet: the C11 bootstrap
+in `src/tk.c` is still the first-build and reference path until release
+binaries are published.
 
 ## Tk-written pieces that run today
 

@@ -1,15 +1,16 @@
 # Tk project status
 
-Current checkpoint: **v0.9.163**. Checkpoint history lives in
+Current checkpoint: **v0.9.164**. Checkpoint history lives in
 [HISTORY.md](HISTORY.md) and in git; this file only describes the present.
 
 ## Working today (verified on Linux, interpreter and native)
 
-- C11 bootstrap compiler (`src/tk.c`); `tk build` emits temporary C and
-  invokes the host `cc`. The Tk-written driver (`compiler/driver.tk`,
-  `build`/`check`/`--version`) compiles to ELF with no C/cc/as/ld and
-  recompiles itself byte-identically (`make bootstrap`). Self-recompiling
-  driver: yes. Fully independent toolchain: not yet.
+- Tk-written driver (`compiler/driver.tk`): scanner, parser, type
+  checker stage 6, native codegen and ELF/PE/Mach-O/ARM64 writers in Tk.
+  It compiles itself byte-identically (`make bootstrap`) and builds
+  programs with no C/cc/as/ld. The C11 bootstrap (`src/tk.c`, 646 lines)
+  remains for the first build and as reference interpreter/test runner.
+  Fully independent toolchain: not yet, until release binaries publish.
 - Compact canonical spellings `els`, `whl`, `ret`, `brk`, `cnt`, `bol`, `v0d`
   alongside legacy long forms.
 - Typed functions, `let`/`var`, int/float/bool/str values, string
@@ -27,20 +28,17 @@ Current checkpoint: **v0.9.163**. Checkpoint history lives in
 
 ## Not implemented yet
 
-- Methods, generics, match expressions; module namespaces/packages;
-  `opt`/`res` as real types.
-- Generic/nested arrays, maps, byte buffers, file handles, directories,
-  recoverable file errors.
-- Command-line arguments, environment, clocks, FFI.
-- Self-hosting: lexer/parser/type checker/codegen are still the C bootstrap;
-  no direct PE/ELF emission.
-- Token-benchmark proof for the token-saving claim.
-- Windows/MSYS2 verification.
+- Methods, generic structs, module namespaces, network package registry.
+- Full type inference in the Tk type checker (stage 6 checks are
+  structural plus literal/variable typing, not complete inference).
+- Window graphics, TLS, GPU tensors, clocks, FFI.
+- Published GitHub Release binaries; Windows clean-build laptop proof;
+  macOS and ARM64 runs on real hardware.
 
 ## Known debt
 
 - Bootstrap memory leaks on exit (small, short-lived process).
-- `push` copies the array: quadratic token-array growth.
-- ~110 deep-clean deletions still pending on GitHub (old docs and dead
-  files removed locally, not yet bulk-deleted remotely).
+- Memory is arena-based; per-object free is missing.
+- Some library files still fail `tk check` (no `fn main`, flat
+  variable-type table false positives); see docs/PROGRESS.md.
 

@@ -61,6 +61,10 @@ test: $(TK)
 	! ./$(TK) check tests/invalid_void_value.tk
 	! ./$(TK) check tests/invalid_array_equality.tk
 	! ./$(TK) check tests/invalid_float_remainder.tk
+	! ./$(TK) check tests/invalid_continue_outside_loop.tk
+	! ./$(TK) check tests/invalid_arg_count.tk
+	! ./$(TK) check tests/invalid_unknown_type.tk
+	! ./$(TK) check tests/invalid_unknown_struct_field.tk
 	./$(TK) run tests/valid_functions.tk
 	./$(TK) run tests/math_stdlib.tk
 	./$(TK) run stdlib/bitops.tk

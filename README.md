@@ -3,7 +3,7 @@
 <p align="center"><img src="assets/logo.svg" alt="Tk logo" width="220"></p>
 
 <p align="center">
-  <img alt="Tk: 95.5% of code lines" src="https://img.shields.io/badge/Tk-95.5%25_of_code_lines-2f6fed">
+  <img alt="Tk: 95.7% of code lines" src="https://img.shields.io/badge/Tk-95.7%25_of_code_lines-2f6fed">
   <img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-green">
   <img alt="Status: development checkpoint" src="https://img.shields.io/badge/status-development-orange">
 </p>
@@ -12,7 +12,7 @@ Tk is an AI-oriented, human-readable, statically typed programming language unde
 
 The idea: one canonical, compact spelling for every concept, so code written by or for AI wastes fewer tokens and leaves less room for ambiguity, while staying readable for humans. On nine realistic programs Tk uses 538 tokens under tiktoken cl100k_base vs Python 654, Go 906 and Rust 864 (bench/tokens/; Go/Rust counted, not compiled on the test machine); a general claim still needs larger programs.
 
-**Current checkpoint: v0.9.163** (22 December 2026) · Status: research preview, not production · Vision: [docs/VISION.md](docs/VISION.md) (own OS is a long-term research direction, not a commitment)
+**Current checkpoint: v0.9.164** (22 December 2026) · Status: research preview, not production · Vision: [docs/VISION.md](docs/VISION.md) (own OS is a long-term research direction, not a commitment)
 
 ## Quick start
 
@@ -35,11 +35,11 @@ Rust: production memory safety and performance; Tk is a 10k-line research langua
 
 Counted from the repository, excluding build output and the local docs archive:
 
-- **13,757 Tk lines** in 147 `.tk` files — **95.5%** of Tk+C lines
+- **14,403 Tk lines** in 151 `.tk` files — **95.7%** of Tk+C lines
 - **646 C lines** (`src/tk.c`) — bootstrap/reference only
-- Compiler: **8,266 Tk lines** in 29 files
-- Tests: 51 files · Examples: 29 · Docs: 28 files
-- Suites: `make test` **70 PASS**, `make test-native` **76 PASS**
+- Compiler: **9,109 Tk lines** in 29 files
+- Tests: 55 files · Examples: 31 · Docs: 28 files
+- Suites: `make test` **70 PASS**, `make test-native` **76 PASS**, `tk suite` **64 PASS** (all 24 invalid test files rejected by `tk check`)
 - Bootstrap: Tk driver recompiles itself **byte-identically**
 - Benchmark (loop 0..100M): Tk native 0.184s, Python 12.218s, about **66x**; fib(32): Tk 0.040s, C -O2 0.009s, Python 0.504s
 
@@ -47,7 +47,7 @@ Counted from the repository, excluding build output and the local docs archive:
 
 🟢 Working and verified:
 
-- Scanner, parser, retained AST, type checker stage 5, native codegen — all written in Tk
+- Scanner, parser, retained AST, type checker stage 6 (rejects break/continue outside loops, immutable assignment, duplicate parameters/fields/variants, bad call arity and literal argument types, void-as-value, float remainder, array equality, incomplete/unknown struct fields, unknown enum variants, non-exhaustive match, unknown types, missing/cyclic modules), native codegen — all written in Tk
 - Driver commands in Tk: `build`, `run`, `check`, `tokens`, `ast`, `keywords`, `keyword`, `repl`, `pkg [check|build]`, `--help`, `--version`
 - Targets from the same Tk-written compiler: **Linux ELF**, **Windows PE32+ x64**, macOS Mach-O 64 (stage 1), ARM64 Linux ELF (stage 5, `.arm`), ARM64 PIE (`.apie`), ARM64 Mach-O (stage 1, `.amach`)
 - Windows verified on a real laptop: `hello.exe` prints and exits 0; `--version`, `keywords`, `tokens`, `ast` work; a debug driver compiled a user program on Windows and it ran
@@ -128,7 +128,7 @@ tk pkg
 
 ## Examples
 
-29 examples in `examples/`, including script mode, native f64, the
+31 examples in `examples/`, including script mode, native f64, the
 ARM64 stage 5 subset (`examples/arm64.tk`, `examples/arm64_structs.tk`),
 terminal games (`examples/game_guess.tk`, `examples/canvas_game.tk`),
 a website generator that writes HTML (`examples/website.tk`), a tiny

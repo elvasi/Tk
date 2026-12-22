@@ -1,7 +1,9 @@
 # Tk — AI quick reference
 
-Current checkpoint: **v0.9.163**. The active compiler is a C11 bootstrap;
-Tk is not self-hosted yet. `tk build` emits temporary C and invokes `cc`.
+Current checkpoint: **v0.9.164**. The Tk-written driver compiles Tk
+byte-identically (`make bootstrap`); the C11 bootstrap remains for the
+first build and as reference. `tk build` emits native executables
+directly, no C/cc/linker.
 
 ## Syntax that works today
 
