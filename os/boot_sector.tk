@@ -1,0 +1,17 @@
+// Tk OS stage 1: write a 512-byte BIOS boot sector that prints Tk.
+// Bytes are x86 real-mode code emitted by this Tk program.
+fn main()->i32 {
+  var img:array=[]
+  // mov si,msg; loop lodsb; test al,al; jz hang; mov ah,0x0e; int 0x10; jmp loop; hang jmp $
+  let code:array=[190,16,124,172,132,192,116,6,180,14,205,16,235,244,235,254]
+  for b in code { img=push(img,b) }
+  let msg:str="Tk OS stage 1"
+  for i in 0..len(msg) { img=push(img,msg[i]) }
+  img=push(img,0)
+  whl len(img)<510 { img=push(img,0) }
+  img=push(img,85)
+  img=push(img,170)
+  out(fs.write_bytes("build/tk_boot.img",img))
+  out(len(img))
+  ret 0
+}
