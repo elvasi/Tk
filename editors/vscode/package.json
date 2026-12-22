@@ -1,8 +1,8 @@
 {
   "name": "tkforge",
   "displayName": "TkForge",
-  "description": "TkForge: Tk syntax, snippets, autocomplete, run/build and tk check diagnostics",
-  "version": "0.5.0",
+  "description": "TkForge: Tk syntax, snippets, autocomplete, symbols, go-to-definition, run/build/debug and tk check diagnostics",
+  "version": "0.6.0",
   "publisher": "elvasi",
   "engines": {
     "vscode": "^1.80.0"
@@ -50,6 +50,14 @@
       {
         "command": "tkforge.check",
         "title": "TkForge: Check current .tk file"
+      },
+      {
+        "command": "tkforge.debug",
+        "title": "TkForge: Debug current .tk file"
+      },
+      {
+        "command": "tkforge.fmt",
+        "title": "TkForge: Format current .tk file"
       }
     ],
     "configuration": {
@@ -74,6 +82,14 @@
         },
         {
           "command": "tkforge.check",
+          "when": "editorLangId == tk"
+        },
+        {
+          "command": "tkforge.debug",
+          "when": "editorLangId == tk"
+        },
+        {
+          "command": "tkforge.fmt",
           "when": "editorLangId == tk"
         }
       ]

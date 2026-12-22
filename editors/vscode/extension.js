@@ -4,7 +4,7 @@ const { execFile } = require('child_process');
 let diagnostics;
 
 // Autocomplete stage 1: static keyword/builtin/type lists. No
-// language server yet, so no symbols from the current file.
+// file symbols are added by completionItems(document).
 const COMPLETIONS = [
   ['fn', 'Keyword', 'function declaration'], ['let', 'Keyword', 'immutable binding'],
   ['var', 'Keyword', 'mutable binding'], ['if', 'Keyword', 'conditional'],
@@ -31,9 +31,8 @@ const COMPLETIONS = [
   ['v0d', 'TypeParameter', 'void'],
 ];
 
-// Hover stage 1: static docs for keywords/builtins/types, same
-// source list as autocomplete. No language server yet, so user
-// symbols from the current file have no hover.
+// Hover: static docs for keywords/builtins/types, plus the
+// declaration line for user symbols from the current file.
 const HOVER_DOCS = {
   out: 'out(value, ...) — print each value on its own line',
   len: 'len(x) — length of a string or array',
@@ -61,18 +60,94 @@ function provideHover(document, position) {
   if (!document || typeof document.getWordRangeAtPosition !== 'function') return null;
   const range = document.getWordRangeAtPosition(position);
   if (!range) return null;
-  const text = hoverText(document.getText(range));
+  const word = document.getText(range);
+  let text = hoverText(word);
+  if (!text) {
+    const sym = parseSymbols(documentText(document)).find((x) => x.name === word);
+    if (sym) text = '**' + word + '** — ' + sym.detail + ' declared on line ' + (sym.line + 1);
+  }
   if (!text) return null;
   return new vscode.Hover(new vscode.MarkdownString(text), range);
 }
 
-function completionItems() {
-  return COMPLETIONS.map(([label, kind, detail]) => {
+function completionItems(document) {
+  const items = COMPLETIONS.map(([label, kind, detail]) => {
     const item = new vscode.CompletionItem(label, vscode.CompletionItemKind[kind]);
     item.detail = detail;
     if (kind === 'Function') item.insertText = new vscode.SnippetString(label + '($1)');
     return item;
   });
+  if (document) {
+    for (const sym of parseSymbols(documentText(document))) {
+      if (items.some((i) => i.label === sym.name)) continue;
+      const kind = sym.kind === 'Struct' || sym.kind === 'Enum' ? 'TypeParameter' : sym.kind;
+      const item = new vscode.CompletionItem(sym.name, vscode.CompletionItemKind[kind]);
+      item.detail = sym.detail + ' (this file)';
+      if (sym.kind === 'Function') item.insertText = new vscode.SnippetString(sym.name + '($1)');
+      items.push(item);
+    }
+  }
+  return items;
+}
+
+
+// Symbols stage 1 (no language server process): scan the current
+// file for declarations. Regex-based, so declarations inside strings
+// or block comments can false-positive; line comments are skipped.
+const SYMBOL_PATTERNS = [
+  [/^\s*fn\s+([A-Za-z_]\w*)\s*\(/, 'Function', 'function'],
+  [/^\s*stc\s+([A-Za-z_]\w*)/, 'Struct', 'struct'],
+  [/^\s*enm\s+([A-Za-z_]\w*)/, 'Enum', 'enum'],
+  [/^\s*const\s+([A-Za-z_]\w*)/, 'Constant', 'constant'],
+  [/^\s*(?:let|var)\s+([A-Za-z_]\w*)/, 'Variable', 'variable'],
+];
+function parseSymbols(text) {
+  const symbols = [];
+  String(text || '').split(/\r?\n/).forEach((line, i) => {
+    if (line.trimStart().startsWith('//')) return;
+    for (const [re, kind, detail] of SYMBOL_PATTERNS) {
+      const m = line.match(re);
+      if (m) {
+        symbols.push({ name: m[1], kind, detail, line: i, character: line.indexOf(m[1]) });
+        break;
+      }
+    }
+  });
+  return symbols;
+}
+function documentText(document) {
+  try { const t = document.getText(); if (typeof t === 'string' && t) return t; } catch (e) { /* fall through */ }
+  const lines = [];
+  for (let i = 0; i < document.lineCount; i++) lines.push(document.lineAt(i).text);
+  return lines.join('\n');
+}
+function provideDocumentSymbols(document) {
+  return parseSymbols(documentText(document)).map((sym) => {
+    const lineRange = document.lineAt(sym.line).range;
+    const sel = new vscode.Range(sym.line, sym.character, sym.line, sym.character + sym.name.length);
+    return new vscode.DocumentSymbol(sym.name, sym.detail,
+      vscode.SymbolKind[sym.kind], lineRange, sel);
+  });
+}
+function provideDefinition(document, position) {
+  if (!document || typeof document.getWordRangeAtPosition !== 'function') return null;
+  const range = document.getWordRangeAtPosition(position);
+  if (!range) return null;
+  const word = document.getText(range);
+  const sym = parseSymbols(documentText(document)).find((x) => x.name === word);
+  if (!sym) return null;
+  return new vscode.Location(document.uri,
+    new vscode.Range(sym.line, sym.character, sym.line, sym.character + sym.name.length));
+}
+// Diagnostic anchor: tk check has no line numbers yet, so anchor to
+// the declaration of the named symbol, else its first call/use.
+function anchorLine(document, name) {
+  const sym = parseSymbols(documentText(document)).find((x) => x.name === name);
+  if (sym) return sym.line;
+  for (let j = 0; j < document.lineCount; j++) {
+    if (document.lineAt(j).text.includes(name + '(')) return j;
+  }
+  return 0;
 }
 
 function tkPath() {
@@ -97,7 +172,9 @@ function runInTerminal(subcommand) {
     vscode.window.showErrorMessage('TkForge: current file is not a .tk file');
     return;
   }
-  const terminal = vscode.window.createTerminal('TkForge');
+  if (editor.document.isDirty && typeof editor.document.save === 'function') editor.document.save();
+  const existing = (vscode.window.terminals || []).find((t) => t.name === 'TkForge');
+  const terminal = existing || vscode.window.createTerminal('TkForge');
   terminal.show();
   terminal.sendText(shellQuote(tkPath()) + ' ' + subcommand + ' ' + shellQuote(file));
 }
@@ -116,9 +193,10 @@ function parseCheckOutput(output) {
   return found;
 }
 
-// Language-server stage 1: run `tk check` and surface its errors as
-// editor diagnostics. tk check has no line numbers yet, so errors are
-// anchored to the named function when found, else the first line.
+// Diagnostics: run `tk check` and surface its errors in the editor.
+// tk check has no line numbers yet, so errors anchor to the named
+// symbol's declaration (see anchorLine); a future "line N" in the
+// message is honoured when present.
 function checkDocument(document) {
   if (!document || document.languageId !== 'tk' || document.isUntitled) return;
   if (!document.fileName.endsWith('.tk')) return;
@@ -132,10 +210,9 @@ function checkDocument(document) {
       return;
     }
     const found = parseCheckOutput(String(stdout || '') + '\n' + String(stderr || '')).map((entry) => {
-      let line = 0;
-      for (let j = 0; j < document.lineCount; j++) {
-        if (document.lineAt(j).text.includes('fn ' + entry.name)) { line = j; break; }
-      }
+      const lineMatch = entry.message.match(/\bline\s+(\d+)\b/);
+      const line = lineMatch ? Math.min(Number(lineMatch[1]) - 1, document.lineCount - 1)
+        : anchorLine(document, entry.name);
       const range = document.lineCount > 0 ? document.lineAt(line).range : new vscode.Range(0, 0, 0, 0);
       return new vscode.Diagnostic(range, 'Tk: ' + entry.message, vscode.DiagnosticSeverity.Error);
     });
@@ -148,20 +225,28 @@ function activate(context) {
   context.subscriptions.push(diagnostics);
   context.subscriptions.push(vscode.commands.registerCommand('tkforge.run', () => runInTerminal('run')));
   context.subscriptions.push(vscode.commands.registerCommand('tkforge.build', () => runInTerminal('build')));
+  context.subscriptions.push(vscode.commands.registerCommand('tkforge.debug', () => runInTerminal('debug')));
+  context.subscriptions.push(vscode.commands.registerCommand('tkforge.fmt', () => runInTerminal('fmt')));
   context.subscriptions.push(vscode.commands.registerCommand('tkforge.check', () => {
     const editor = vscode.window.activeTextEditor;
     if (editor) checkDocument(editor.document);
     else vscode.window.showErrorMessage('TkForge: open a .tk file first');
   }));
   context.subscriptions.push(vscode.languages.registerCompletionItemProvider('tk', {
-    provideCompletionItems: () => completionItems(),
+    provideCompletionItems: (document) => completionItems(document),
   }));
   context.subscriptions.push(vscode.languages.registerHoverProvider('tk', {
     provideHover,
+  }));
+  context.subscriptions.push(vscode.languages.registerDocumentSymbolProvider('tk', {
+    provideDocumentSymbols,
+  }));
+  context.subscriptions.push(vscode.languages.registerDefinitionProvider('tk', {
+    provideDefinition,
   }));
   context.subscriptions.push(vscode.workspace.onDidOpenTextDocument(checkDocument));
   context.subscriptions.push(vscode.workspace.onDidSaveTextDocument(checkDocument));
   vscode.workspace.textDocuments.forEach(checkDocument);
 }
 function deactivate() { if (diagnostics) diagnostics.dispose(); }
-module.exports = { activate, deactivate, parseCheckOutput, shellQuote, completionItems, COMPLETIONS, hoverText, provideHover, HOVER_DOCS };
+module.exports = { activate, deactivate, parseCheckOutput, shellQuote, completionItems, COMPLETIONS, hoverText, provideHover, HOVER_DOCS, parseSymbols, provideDocumentSymbols, provideDefinition, anchorLine };

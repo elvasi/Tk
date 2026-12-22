@@ -26,6 +26,8 @@ class CompletionItem { constructor(label,kind){ this.label=label; this.kind=kind
 class SnippetString { constructor(value){ this.value=value; } }
 class MarkdownString { constructor(value){ this.value=value; } }
 class Hover { constructor(contents,range){ this.contents=contents; this.range=range; } }
+class DocumentSymbol { constructor(name,detail,kind,range,selectionRange){ Object.assign(this,{name,detail,kind,range,selectionRange}); } }
+class Location { constructor(uri,range){ this.uri=uri; this.range=range; } }
 function makeDoc(file) {
   const lines = fs.readFileSync(file,'utf8').split('\n');
   return { languageId:'tk', isUntitled:false, fileName:file, uri:'file://'+file,
@@ -44,11 +46,13 @@ const badDoc = makeDoc(badFile), goodDoc = makeDoc(goodFile);
 state.docs = [goodDoc];
 const vscodeMock = {
   Range, Diagnostic, DiagnosticSeverity:{ Error:0, Warning:1 },
-  CompletionItem, SnippetString, MarkdownString, Hover,
-  CompletionItemKind:{ Keyword:14, Function:3, TypeParameter:25 },
+  CompletionItem, SnippetString, MarkdownString, Hover, DocumentSymbol, Location,
+  SymbolKind:{ Function:11, Struct:22, Enum:9, Constant:13, Variable:12 },
+  CompletionItemKind:{ Keyword:14, Function:3, TypeParameter:25, Constant:20, Variable:5 },
   window: {
     get activeTextEditor(){ return state.active; },
     showErrorMessage:(m)=>state.errors.push(m),
+    get terminals(){ return state.terminals; },
     createTerminal:(name)=>{ const t={name,shown:false,sent:[],show(){this.shown=true;},sendText(s){this.sent.push(s);}}; state.terminals.push(t); return t; },
   },
   workspace: {
@@ -61,7 +65,9 @@ const vscodeMock = {
     set:(uri,d)=>state.diagnostics.set(uri,d),
     dispose:()=>{ state.disposed=true; },
   }), registerCompletionItemProvider:(lang,provider)=>{ state.completion={lang,provider}; return {dispose(){}}; },
-    registerHoverProvider:(lang,provider)=>{ state.hover={lang,provider}; return {dispose(){}}; } },
+    registerHoverProvider:(lang,provider)=>{ state.hover={lang,provider}; return {dispose(){}}; },
+    registerDocumentSymbolProvider:(lang,provider)=>{ state.symbols={lang,provider}; return {dispose(){}}; },
+    registerDefinitionProvider:(lang,provider)=>{ state.definition={lang,provider}; return {dispose(){}}; } },
   commands: { registerCommand:(id,fn)=>{ state.commands[id]=fn; return {dispose(){}}; } },
 };
 const origLoad = Module._load;
@@ -82,7 +88,7 @@ async function waitDiag(uri, pred){
   const context={subscriptions:[]};
   ext.activate(context);
   assert.deepStrictEqual(Object.keys(state.commands).sort(),
-    ['tkforge.build','tkforge.check','tkforge.run']);
+    ['tkforge.build','tkforge.check','tkforge.debug','tkforge.fmt','tkforge.run']);
   assert.ok(state.openHandler && state.saveHandler && context.subscriptions.length>=6);
   console.log('PASS activate registers commands/handlers');
 
@@ -101,10 +107,10 @@ async function waitDiag(uri, pred){
   state.active={document:badDoc};
   state.commands['tkforge.run']();
   state.commands['tkforge.build']();
-  assert.strictEqual(state.terminals.length,2);
+  assert.strictEqual(state.terminals.length,1);
   assert.ok(state.terminals[0].sent[0].startsWith("'"+tkBin+"' run '"), state.terminals[0].sent[0]);
   assert.ok(state.terminals[0].sent[0].includes("bad file'\\''s.tk"), state.terminals[0].sent[0]);
-  assert.ok(state.terminals[1].sent[0].includes(' build '));
+  assert.ok(state.terminals[0].sent[1].includes(' build '));
   console.log('PASS run/build terminal commands use tkPath + quoting:', state.terminals[0].sent[0]);
 
   // check command on bad file -> diagnostic anchored to fn f line 0
@@ -152,6 +158,25 @@ async function waitDiag(uri, pred){
   assert.ok(ext.hoverText('whl').includes('while loop'));
   assert.strictEqual(ext.hoverText('nosuchword'), null);
   console.log('PASS hover provider');
+
+  // symbols + go-to-definition + file-symbol completion/hover
+  const symFile = path.join(tmp,'sym.tk');
+  fs.writeFileSync(symFile, 'stc Point { x:i32 }\nfn helper(n:i32)->i32 { ret n }\nfn main()->i32 { out(helper(1))\n ret 0 }\n');
+  const symDoc = makeDoc(symFile);
+  assert.strictEqual(state.symbols.lang,'tk');
+  const syms = state.symbols.provider.provideDocumentSymbols(symDoc);
+  assert.deepStrictEqual(syms.map(x=>x.name), ['Point','helper','main']);
+  assert.strictEqual(syms[0].kind, 22);
+  assert.strictEqual(syms[1].selectionRange.start.line, 1);
+  const def = state.definition.provider.provideDefinition(symDoc, {line:2, character:22});
+  assert.ok(def && def.range.start.line===1, JSON.stringify(def));
+  assert.strictEqual(state.definition.provider.provideDefinition(symDoc, {line:2, character:17}), null);
+  const fileItems = state.completion.provider.provideCompletionItems(symDoc);
+  assert.ok(fileItems.some(i=>i.label==='helper' && i.detail.includes('this file')));
+  const userHover = state.hover.provider.provideHover(symDoc, {line:2, character:22});
+  assert.ok(userHover.contents.value.includes('declared on line 2'), userHover.contents.value);
+  assert.strictEqual(ext.anchorLine(symDoc,'helper'),1);
+  console.log('PASS symbols/definition/file completion/user hover');
 
   ext.deactivate();
   assert.ok(state.disposed);
