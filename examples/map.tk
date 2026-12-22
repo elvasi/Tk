@@ -17,6 +17,24 @@ fn map_get(var m:Map,key:str)->i64 {
   ret 0-1
 }
 fn map_has(var m:Map,key:str)->bol { ret map_get(m,key)!=0-1 }
+fn map_len(var m:Map)->i64 { ret len(m.keys) }
+fn map_delete(var m:Map,key:str)->Map {
+  for i in 0..len(m.keys) {
+    let existing:str=m.keys[i]
+    if existing==key {
+      let last:i32=len(m.keys)-1
+      m.keys[i]=m.keys[last]
+      m.vals[i]=m.vals[last]
+      var nk:array=[]
+      var nv:array=[]
+      for j in 0..last { nk=push(nk,m.keys[j]); nv=push(nv,m.vals[j]) }
+      m.keys=nk
+      m.vals=nv
+      ret m
+    }
+  }
+  ret m
+}
 fn main()->i32 {
   var m:Map=map_new()
   m=map_set(m,"elvasi",23)
@@ -25,6 +43,9 @@ fn main()->i32 {
   out(map_get(m,"elvasi"))
   out(map_get(m,"tk"))
   out(map_has(m,"missing"))
-  out(len(m.keys))
+  out(map_len(m))
+  m=map_delete(m,"tk")
+  out(map_len(m))
+  out(map_has(m,"tk"))
   ret 0
 }
