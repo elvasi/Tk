@@ -19,7 +19,7 @@ Active Tk-written stages: file scanner, parser/AST, type checker
 (stage 4), native codegen, ELF/PE/Mach-O writers, interpreter
 (stage 2, subset), driver.
 
-Version records reconciled at v0.9.162 in README, STATUS,
+Version records reconciled at v0.9.163 in README, STATUS,
 SELF_HOSTING_PROGRESS, AI_GUIDE, PROGRESS, HISTORY, driver, tk.pkg.
 
 ## Priority 2 — Self-hosting proof

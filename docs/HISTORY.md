@@ -754,3 +754,4 @@ published release binary.
 
 
 - v0.9.162: blue fixes (Windows frame/probing, changelogs removed, unwrap trap, str.ends), red stage 1 (maps, REPL, packages, fixed-point floats, OS stage 0), Tk builds Tk with no C.
+- v0.9.163: script mode (top-level code, indentation blocks, bare assignment, elif, untyped fn), token proof 538 vs Python 654 / Go 906 / Rust 864 on 9 programs (tiktoken cl100k), TkForge diagnostics + headless tests, interpreter stage 3, differential 18/18, scanner length caching (check 44s to 0.5s).
