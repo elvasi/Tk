@@ -1,0 +1,22 @@
+{
+  "name": "tk-language",
+  "displayName": "Tk Language",
+  "description": "Syntax highlighting for Tk (.tk) files",
+  "version": "0.1.0",
+  "publisher": "elvasi",
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Programming Languages"],
+  "contributes": {
+    "languages": [{
+      "id": "tk",
+      "aliases": ["Tk", "tk"],
+      "extensions": [".tk", ".tke"],
+      "configuration": "./language-configuration.json"
+    }],
+    "grammars": [{
+      "language": "tk",
+      "scopeName": "source.tk",
+      "path": "./syntaxes/tk.tmLanguage.json"
+    }]
+  }
+}
