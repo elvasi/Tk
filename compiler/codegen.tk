@@ -27,7 +27,7 @@ fn cg_num(var n:i64)->str {
 }
 fn cg_text(var g:Gen)->str {
   if g.pos>=len(g.tokens) { ret "" }
-  let tok:i32=g.tokens[g.pos]
+  let tok:i64=g.tokens[g.pos]
   ret str.slice(g.src,scan_start(tok),scan_start(tok)+scan_length(tok))
 }
 fn cg_is(var g:Gen,word:str)->bol { ret cg_text(g)==word }
@@ -325,9 +325,9 @@ fn codegen(src:str)->str {
   var at:i32=0
   var found:i32=0-1
   whl at+1<len(g.tokens) && found<0 {
-    let tok:i32=g.tokens[at]
+    let tok:i64=g.tokens[at]
     let word:str=str.slice(src,scan_start(tok),scan_start(tok)+scan_length(tok))
-    let tok2:i32=g.tokens[at+1]
+    let tok2:i64=g.tokens[at+1]
     let word2:str=str.slice(src,scan_start(tok2),scan_start(tok2)+scan_length(tok2))
     if word=="fn" && word2=="main" { found=at }
     at=at+1

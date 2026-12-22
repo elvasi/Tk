@@ -12,17 +12,28 @@ Tk is an AI-oriented, human-readable, statically typed programming language unde
 
 The idea: one canonical, compact spelling for every concept, so code written by or for AI wastes fewer tokens and leaves less room for ambiguity, while staying readable for humans. On nine realistic programs Tk uses 538 tokens under tiktoken cl100k_base vs Python 654, Go 906 and Rust 864 (bench/tokens/; Go/Rust counted, not compiled on the test machine); a general claim still needs larger programs.
 
-**Current checkpoint: v0.9.164** (22 December 2026) · Status: research preview, not production · Vision: [docs/VISION.md](docs/VISION.md) (own OS is a long-term research direction, not a commitment)
+**Current checkpoint: v0.9.165** (22 December 2026) · Status: research preview, not production · Vision: [docs/VISION.md](docs/VISION.md) (own OS is a long-term research direction, not a commitment)
 
 ## Quick start
 
+Honest state: **no GitHub Release is published yet**, and the
+`release/` folder in git contains only release notes and checksums,
+not binaries. A fresh clone builds from source (Linux, needs `cc`
+for the first build only):
+
 ```sh
-# download tk-linux / tk-windows.exe from Releases when published
-chmod +x tk-linux
-./tk-linux run examples/hello.tk
-./tk-linux build examples/hello.tk   # writes hello.tke
-./hello.tke
+make            # C bootstrap 0.7.0 -> build/tk (reference, old -o syntax)
+make bootstrap  # Tk-written driver builds itself -> build/tk_stage1
+./build/tk_stage1 run examples/hello.tk
+./build/tk_stage1 build examples/hello.tk hello   # positional output
+./hello
 ```
+
+Once a Release is published, the same commands work with the
+downloaded `tk-linux` / `tk-windows.exe` in place of
+`./build/tk_stage1`. See [docs/RELEASING.md](docs/RELEASING.md) for
+how the release pack is prepared and published, and
+[docs/INDEX.md](docs/INDEX.md) for the documentation map.
 
 ## Why not Python / Go / Rust?
 
@@ -35,17 +46,19 @@ Rust: production memory safety and performance; Tk is a 15k-line research langua
 
 Counted from the repository, excluding build output and the local docs archive:
 
-- **15,940 Tk lines** in 168 `.tk` files — **96.1%** of Tk+C lines
-- **646 C lines** (`src/tk.c`) — bootstrap/reference only
-- Compiler: **9,545 Tk lines** in 29 files
-- Tests: 56 files · Examples: 41 · Docs: 30 files · Stdlib: 15 modules
-- Suites: `make test` **70 PASS**, `make test-native` **76 PASS**, `tk suite` **77 PASS** (all 24 invalid test files rejected by `tk check`)
+- **16,185 Tk lines** in 169 `.tk` files — **96.1%** of Tk+C lines
+- **659 C lines** (`src/tk.c`) — bootstrap/reference only
+- Compiler: **9,757 Tk lines** in 29 files
+- Tests: 57 files · Examples: 41 · Docs: 32 current files plus 14 design notes and 100 archived per-version records (see [docs/INDEX.md](docs/INDEX.md)) · Stdlib: 15 modules
+- Suites: `make test` **71 PASS**, `make test-native` **77 PASS**, `tk suite` **78 PASS** (all 24 invalid test files rejected by `tk check`), `make trap-test` traps in native/interpreter/C/generated C, ARM64 emulator tests **37 PASS**, Tk fuzz **70 PASS**, fuzz differential **60 programs** agree (native/interpreter/ARM64)
 - Bootstrap: Tk driver recompiles itself **byte-identically**
 - Benchmark (loop 0..100M): Tk native 0.184s, Python 12.218s, about **66x**; fib(32): Tk 0.040s, C -O2 0.009s, Python 0.504s
 
 ## Status — honest version
 
-Colour legend: 🟢 ready · 🟩 almost · 🟡 working · 🟨 testing · 🟠 skeleton · 🟧 stage · 🔴 lots · 🟥 critical · 🔵 bugs · 🟦 info · 🟣 blocked · 🟪 manual · 🟤 legacy/C · 🟫 cleanup · ⚫ unknown · ⬛ hardware · ⚪ not started · ⬜ planned.
+Colour legend: 🟢🟩🟡🟨🟠🟧🔴🟥🔵🟦🟣🟪🟤🟫⚫⬛⚪⬜
+
+🟢 ready · 🟩 almost · 🟡 working · 🟨 testing · 🟠 skeleton · 🟧 stage · 🔴 lots of work · 🟥 critical · 🔵 bugs/errors/warnings · 🟦 info · 🟣 blocked · 🟪 manual step · 🟤 legacy/C · 🟫 cleanup · ⚫ unknown · ⬛ hardware unverified · ⚪ not started · ⬜ planned.
 
 Tutorials: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) · [docs/SCRIPTING.md](docs/SCRIPTING.md)
 
@@ -56,8 +69,9 @@ Tutorials: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) · [docs/SCRIPTING
 - Targets from the same Tk-written compiler: **Linux ELF**, **Windows PE32+ x64**, macOS Mach-O 64 (stage 1), ARM64 Linux ELF (stage 5, `.arm`), ARM64 PIE (`.apie`), ARM64 Mach-O (stage 1, `.amach`)
 - Windows verified on a real laptop: `hello.exe` prints and exits 0; `--version`, `keywords`, `tokens`, `ast` work; a debug driver compiled a user program on Windows and it ran
 - Language: functions/recursion, structs, enums, match, modules via `use`, arrays with capacity doubling, strings, file I/O (text and bytes), `argc`/`argv`/`env`/`input`, option/result with unwrap traps, generics stage 1, script mode (top-level code, inferred locals, `+=`/`-=`/`*=`/`/=`/`%=`, library imports via `use`, see `examples/script_import.tk`), maps stage 1, native f64 stage 1 (one-line printing), REPL stage 1, package manifest + `pkg build` stage 1, standard library in Tk: math, json, csv, collections, random, time, text, canvas, framebuffer, http, tensor, bitops (examples verified native and interpreter)
-- Runtime traps: array bounds, division by zero, integer overflow, string index, unwrap on none/err
-- Tk builds Tk with no C: `tools/build_no_c.sh` uses a shipped Tk binary to compile the driver, byte-identical
+- Runtime traps: array bounds, division by zero, integer overflow, string index, unwrap on none/err. Narrow integer types (`i8`/`i16`/`i32`/`u8`/`u16`/`u32`) are range-checked on declaration, assignment, parameter passing, return and struct-field stores in native x86-64, ARM64, the Tk interpreter, the C reference interpreter and generated C: `var x:i32=2147483647; x=x+1` traps with `integer overflow` instead of printing 2147483648 (`tests/narrow_ints.tk`, `make trap-test`). Honest limits: array elements, enum payloads and match bindings are untyped 64-bit slots and are not narrow-checked yet; general `i64` arithmetic overflow traps on x86-64/C but not on ARM64 yet
+- Canonical compact spellings in examples and stdlib: `ret`, `els`, `whl`, `brk`, `cnt`, `stc`, `enm`, `mtc`. Long forms (`return`, `else`, `while`, `struct`, `enum`, `match`) remain supported legacy aliases because the compiler and tests still use them; new code should write `ret`
+- Tk builds Tk with no C: `tools/build_no_c.sh` uses a shipped Tk binary from `release/` to compile the driver, byte-identical. That binary is not in git yet (see Quick start); without it the script says so and points at `make bootstrap`
 - Arena allocator stage 1 on Linux (256 MB bump arena, `arena_reset()` rewinds it; invalidates live allocations)
 
 🟩 Almost:
@@ -106,7 +120,7 @@ Tutorials: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) · [docs/SCRIPTING
 
 Vision: run on iPhone, Android, Windows, Mac, Linux and the top 10 OSes; easy for AI to read, write, learn and understand; compact, efficient, low memory/power; final stage Tk runs its own OS. See [docs/VISION.md](docs/VISION.md).
 
-History: [docs/HISTORY.md](docs/HISTORY.md) · Progress colours: [docs/PROGRESS.md](docs/PROGRESS.md) · Benchmarks: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
+Docs index: [docs/INDEX.md](docs/INDEX.md) · History: [docs/HISTORY.md](docs/HISTORY.md) · Progress colours: [docs/PROGRESS.md](docs/PROGRESS.md) · Benchmarks: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 
 ## Example
 
@@ -123,15 +137,24 @@ fn main()->i32 {
 
 ## Build and test
 
-Linux:
+Linux. Two programs, do not mix them: `make` builds the C
+bootstrap 0.7.0 (`build/tk`, reference interpreter/test runner, old
+build syntax `./build/tk build hello.tk -o hello.tke` via generated
+C). The Tk-written driver 0.9.165 (`build/tk_stage1` after
+`make bootstrap`, or a release `tk`) uses positional output with no
+`-o` flag: `tk build hello.tk [output]`. `make help` lists targets.
 
 ```sh
 make
 make test
 make test-native
+make bootstrap
+make suite
+make trap-test
 ```
 
-Build Tk with Tk only, no C compiler:
+Build Tk with Tk only, no C compiler (needs a shipped binary in
+`release/`, which is not in git until a Release is published):
 
 ```sh
 sh tools/build_no_c.sh
@@ -155,7 +178,7 @@ tk pkg
 
 ## Examples
 
-40 examples in `examples/`, including script mode with library imports (`examples/script_import.tk`, `examples/text.tk`), native f64, JSON,
+41 examples in `examples/`, including script mode with library imports (`examples/script_import.tk`, `examples/text.tk`), native f64, JSON,
 collections, seeded random, time/date and math library examples, the
 ARM64 stage 5 subset (`examples/arm64.tk`, `examples/arm64_structs.tk`),
 terminal games (`examples/game_guess.tk`, `examples/canvas_game.tk`),
@@ -165,7 +188,7 @@ a terminal canvas (`examples/canvas.tk`), an HTTP request handler
 (`examples/http_server.tk`), a real Linux socket HTTP server
 (`examples/http_socket_server.tk`; `make socket-test` curls it) and
 integer plus f64 tensor matrix multiplication (`examples/tensor.tk`,
-`examples/tensor_f64.tk`), backed by 14 library modules in `stdlib/` (math, json,
+`examples/tensor_f64.tk`), backed by 15 library modules in `stdlib/` (math, json, csv,
 collections, random, time, text, canvas, framebuffer, http, tensor,
 bitops, bytecell, u128, utf8_stream). Honest limits: no
 window/colour graphics, sockets are Linux-native only with no TLS

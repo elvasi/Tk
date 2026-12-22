@@ -8,6 +8,6 @@ fn main()->i32 {
   // Division is an operator, not a comment.
   count=count/1
   out(message)
-  return 0
+  ret 0
 }
 

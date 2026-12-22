@@ -1,6 +1,6 @@
 # Tk project status
 
-Current checkpoint: **v0.9.164**. Checkpoint history lives in
+Current checkpoint: **v0.9.165**. Checkpoint history lives in
 [HISTORY.md](HISTORY.md) and in git; this file only describes the present.
 
 ## Working today (verified on Linux, interpreter and native)
@@ -8,11 +8,18 @@ Current checkpoint: **v0.9.164**. Checkpoint history lives in
 - Tk-written driver (`compiler/driver.tk`): scanner, parser, type
   checker stage 6, native codegen and ELF/PE/Mach-O/ARM64 writers in Tk.
   It compiles itself byte-identically (`make bootstrap`) and builds
-  programs with no C/cc/as/ld. The C11 bootstrap (`src/tk.c`, 646 lines)
+  programs with no C/cc/as/ld. The C11 bootstrap (`src/tk.c`, 659 lines)
   remains for the first build and as reference interpreter/test runner.
   Fully independent toolchain: not yet, until release binaries publish.
 - Compact canonical spellings `els`, `whl`, `ret`, `brk`, `cnt`, `bol`, `v0d`
-  alongside legacy long forms.
+  in examples and stdlib, alongside legacy long forms (`return`,
+  `else`, `while`, ...) that the compiler and tests still use.
+- Narrow integer types `i8`/`i16`/`i32`/`u8`/`u16`/`u32` are
+  range-checked on declaration, assignment, parameters, returns and
+  struct-field stores in native x86-64, ARM64, the Tk interpreter,
+  the C reference and generated C (`make trap-test`,
+  `tests/narrow_ints.tk`). Array elements, enum payloads and match
+  bindings are untyped and not narrow-checked yet.
 - Typed functions, `let`/`var`, int/float/bool/str values, string
   concatenation and equality, overflow-trapping integer arithmetic.
 - Integer arrays: literals, indexing, `len`, printing, index assignment,
@@ -24,7 +31,9 @@ Current checkpoint: **v0.9.164**. Checkpoint history lives in
   identifiers/keywords/types, and scans its own source with zero error tokens.
 - Tk-generated compiler tables: compact aliases and the 100-keyword registry
   (`make gen`).
-- `make test` and `make test-native` pass.
+- `make test` (71 PASS), `make test-native` (77 PASS), `tk suite`
+  (78 PASS), `make trap-test`, ARM64 emulator tests (37 PASS) and
+  fuzz differential (60 programs) pass.
 
 ## Not implemented yet
 
@@ -32,7 +41,10 @@ Current checkpoint: **v0.9.164**. Checkpoint history lives in
 - Full type inference in the Tk type checker (stage 6 checks are
   structural plus literal/variable typing, not complete inference).
 - Window graphics, TLS, GPU tensors, clocks, FFI.
-- Published GitHub Release binaries; Windows clean-build laptop proof;
+- Published GitHub Release binaries (pack prepared locally by
+  `tools/release.sh`; publishing is a manual step, see
+  [RELEASING.md](RELEASING.md); `release/` in git has only notes and
+  checksums); Windows clean-build laptop proof;
   macOS and ARM64 runs on real hardware.
 
 ## Known debt

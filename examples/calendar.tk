@@ -7,28 +7,28 @@
 // In the current bootstrap, 0 marks an empty calendar cell.
 
 fn is_leap_year(year:i64)->bool {
-  if year%400==0 { return true }
-  if year%100==0 { return false }
-  return year%4==0
+  if year%400==0 { ret true }
+  if year%100==0 { ret false }
+  ret year%4==0
 }
 
 fn days_in_month(month:i64,year:i64)->i64 {
-  if month==1 { return 31 }
+  if month==1 { ret 31 }
   if month==2 {
-    if is_leap_year(year) { return 29 }
-    return 28
+    if is_leap_year(year) { ret 29 }
+    ret 28
   }
-  if month==3 { return 31 }
-  if month==4 { return 30 }
-  if month==5 { return 31 }
-  if month==6 { return 30 }
-  if month==7 { return 31 }
-  if month==8 { return 31 }
-  if month==9 { return 30 }
-  if month==10 { return 31 }
-  if month==11 { return 30 }
-  if month==12 { return 31 }
-  return 0
+  if month==3 { ret 31 }
+  if month==4 { ret 30 }
+  if month==5 { ret 31 }
+  if month==6 { ret 30 }
+  if month==7 { ret 31 }
+  if month==8 { ret 31 }
+  if month==9 { ret 30 }
+  if month==10 { ret 31 }
+  if month==11 { ret 30 }
+  if month==12 { ret 31 }
+  ret 0
 }
 
 // Gregorian weekday: Sunday=0, Monday=1, ..., Saturday=6.
@@ -68,7 +68,7 @@ fn weekday(year:i64,month:i64,day:i64)->i64 {
       }
     }
   }
-  return (y+y/4-y/100+y/400+offset+day)%7
+  ret (y+y/4-y/100+y/400+offset+day)%7
 }
 
 fn print_month_name(month:i64,year:i64) {
@@ -107,18 +107,18 @@ fn print_month_name(month:i64,year:i64) {
 }
 
 fn calendar_tests()->bool {
-  if !is_leap_year(2024) { out("FAIL: 2024 must be leap"); return false }
-  if is_leap_year(2023) { out("FAIL: 2023 must not be leap"); return false }
-  if is_leap_year(1900) { out("FAIL: 1900 must not be leap"); return false }
-  if !is_leap_year(2000) { out("FAIL: 2000 must be leap"); return false }
-  if days_in_month(2,2024)!=29 { out("FAIL: February 2024"); return false }
-  if days_in_month(2,1900)!=28 { out("FAIL: February 1900"); return false }
-  if days_in_month(4,2026)!=30 { out("FAIL: April length"); return false }
-  if days_in_month(12,2026)!=31 { out("FAIL: December length"); return false }
-  if weekday(2000,1,1)!=6 { out("FAIL: 2000-01-01 weekday"); return false }
-  if weekday(2024,1,1)!=1 { out("FAIL: 2024-01-01 weekday"); return false }
-  if weekday(2026,12,1)!=2 { out("FAIL: 2026-12-01 weekday"); return false }
-  return true
+  if !is_leap_year(2024) { out("FAIL: 2024 must be leap"); ret false }
+  if is_leap_year(2023) { out("FAIL: 2023 must not be leap"); ret false }
+  if is_leap_year(1900) { out("FAIL: 1900 must not be leap"); ret false }
+  if !is_leap_year(2000) { out("FAIL: 2000 must be leap"); ret false }
+  if days_in_month(2,2024)!=29 { out("FAIL: February 2024"); ret false }
+  if days_in_month(2,1900)!=28 { out("FAIL: February 1900"); ret false }
+  if days_in_month(4,2026)!=30 { out("FAIL: April length"); ret false }
+  if days_in_month(12,2026)!=31 { out("FAIL: December length"); ret false }
+  if weekday(2000,1,1)!=6 { out("FAIL: 2000-01-01 weekday"); ret false }
+  if weekday(2024,1,1)!=1 { out("FAIL: 2024-01-01 weekday"); ret false }
+  if weekday(2026,12,1)!=2 { out("FAIL: 2026-12-01 weekday"); ret false }
+  ret true
 }
 
 fn render_month(month:i64,year:i64) {
@@ -171,13 +171,13 @@ fn main()->i32 {
   let view_month:i64=12
   if !calendar_tests() {
     out("Tk Calendar tests: FAIL")
-    return 1
+    ret 1
   }
   out("Tk Calendar 0.1")
   out("Date calculation tests: PASS")
   print_month_name(view_month,view_year)
   render_month(view_month,view_year)
   out("Note: 0 marks an empty day cell.")
-  return 0
+  ret 0
 }
 

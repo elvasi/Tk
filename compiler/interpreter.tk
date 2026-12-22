@@ -13,12 +13,12 @@
 use "file_scanner.tk"
 use "script_mode.tk"
 
-stc Eval { src:str, tokens:array, pos:i32, names:str, vals:array, floats:array, strs:array, arr_data:array, arr_strs:array, arr_floats:array, fld_off:array, fld_len:array, arr_off:array, arr_len:array, done:i32, done_val:i64, done_f:i64, done_off:i64, done_len:i64, ret_str:str, err_count:i32, broke:i32, cont:i32, trace:i32, break_word:str, fn_names:str, fn_at:array }
+stc Eval { src:str, tokens:array, pos:i32, names:str, vals:array, floats:array, strs:array, arr_data:array, arr_strs:array, arr_floats:array, fld_off:array, fld_len:array, arr_off:array, arr_len:array, done:i32, done_val:i64, done_f:i64, done_off:i64, done_len:i64, ret_str:str, err_count:i32, broke:i32, cont:i32, trace:i32, break_word:str, fn_names:str, fn_at:array, var_types:str }
 stc Res { e:Eval, v:i64, s:str, a_off:i64, a_len:i64, f:i64 }
 
 fn e_text(var e:Eval)->str {
   if e.pos>=len(e.tokens) { ret "" }
-  let tok:i32=e.tokens[e.pos]
+  let tok:i64=e.tokens[e.pos]
   ret str.slice(e.src,scan_start(tok),scan_start(tok)+scan_length(tok))
 }
 fn e_is(var e:Eval,word:str)->bol { ret e_text(e)==word }
@@ -31,6 +31,54 @@ fn e_error(var e:Eval,msg:str)->Eval {
   out("TK interpreter error:",msg,"near",e_text(e))
   e.err_count=e.err_count+1
   ret e
+}
+
+// Narrow integer range check, mirroring native codegen: a value
+// stored into an i8/i16/i32/u8/u16/u32 variable, parameter, struct
+// field or return slot must fit, otherwise it is a runtime error
+// (integer overflow), never a silent wrap or widening.
+fn e_narrow_ok(vtype:str,value:i64)->bol {
+  if vtype=="i8" { ret value>=0-128 && value<=127 }
+  if vtype=="i16" { ret value>=0-32768 && value<=32767 }
+  if vtype=="i32" { ret value>=0-2147483648 && value<=2147483647 }
+  if vtype=="u8" { ret value>=0 && value<=255 }
+  if vtype=="u16" { ret value>=0 && value<=65535 }
+  if vtype=="u32" { ret value>=0 && value<=4294967295 }
+  ret true
+}
+fn e_range_check(var e:Eval,vtype:str,value:i64)->Eval {
+  if e_narrow_ok(vtype,value) { ret e }
+  ret e_error(e,"integer overflow")
+}
+fn e_var_type(var e:Eval,name:str)->str {
+  var at:i32=str.find(e.var_types,"|"+name+":")
+  if at<0 { ret "" }
+  var scan_at:i32=at
+  whl scan_at>=0 {
+    at=scan_at
+    let rest:str=str.slice(e.var_types,scan_at+1,len(e.var_types))
+    let next:i32=str.find(rest,"|"+name+":")
+    if next<0 { scan_at=0-1 } els { scan_at=scan_at+1+next }
+  }
+  let start:i32=at+len(name)+2
+  var end:i32=start
+  whl end<len(e.var_types) && e.var_types[end]!=124 { end=end+1 }
+  ret str.slice(e.var_types,start,end)
+}
+fn e_field_type(var e:Eval,type_name:str,field:str)->str {
+  var at:i32=0
+  whl at+2<len(e.tokens) {
+    if (e_token_at(e,at)=="stc" || e_token_at(e,at)=="struct") && e_token_at(e,at+1)==type_name {
+      var j:i32=at+3
+      whl j<len(e.tokens) && e_token_at(e,j)!="}" {
+        if e_token_at(e,j)==field && e_token_at(e,j+1)==":" { ret e_token_at(e,j+2) }
+        j=j+1
+      }
+      ret ""
+    }
+    at=at+1
+  }
+  ret ""
 }
 
 fn e_var_index(var e:Eval,name:str)->i32 {
@@ -89,7 +137,7 @@ fn e_alloc_arr(var e:Eval,items:array)->Eval {
 
 fn e_token_at(var e:Eval,at:i32)->str {
   if at<0 || at>=len(e.tokens) { ret "" }
-  let tok:i32=e.tokens[at]
+  let tok:i64=e.tokens[at]
   ret str.slice(e.src,scan_start(tok),scan_start(tok)+scan_length(tok))
 }
 fn e_field_index(var e:Eval,type_name:str,field:str)->i32 {
@@ -280,6 +328,7 @@ fn e_call(var e:Eval,name:str)->Res {
   }
   let saved_pos:i32=e.pos
   let saved_names:str=e.names
+  let saved_var_types:str=e.var_types
   var saved_vals:array=e.vals
   var saved_floats:array=e.floats
   var saved_strs:array=e.strs
@@ -288,6 +337,7 @@ fn e_call(var e:Eval,name:str)->Res {
   e.pos=found+2
   whl e.pos<len(e.tokens) && !e_is(e,"(") { e=e_adv(e) }
   e.names="|"
+  e.var_types="|"
   e.vals=[]
   e.floats=[]
   e.strs=[]
@@ -303,6 +353,8 @@ fn e_call(var e:Eval,name:str)->Res {
     if e_is(e,":") { e=e_adv(e); ptype=e_text(e); e=e_adv(e) }
     var value:i64=0
     if argi<len(args) { value=args[argi] }
+    e=e_range_check(e,ptype,value)
+    if len(ptype)>0 { e.var_types=e.var_types+pname+":"+ptype+"|" }
     e=e_var_set(e,pname,value)
     if argi<len(arg_floats) { let pfidx:i32=e_var_index(e,pname); if pfidx>=0 { e.floats[pfidx]=arg_floats[argi] } }
     if argi<len(arg_offs) && arg_offs[argi]>=0 { e=e_var_set_arr(e,pname,arg_offs[argi],arg_lens[argi]) }
@@ -311,7 +363,8 @@ fn e_call(var e:Eval,name:str)->Res {
     e=e_accept(e,",")
   }
   e=e_accept(e,")")
-  if e_is(e,"->") { e=e_adv(e); e=e_adv(e) }
+  var ret_type:str=""
+  if e_is(e,"->") { e=e_adv(e); ret_type=e_text(e); e=e_adv(e) }
   e.done=0
   e.done_off=0-1
   e.done_len=0
@@ -321,8 +374,10 @@ fn e_call(var e:Eval,name:str)->Res {
   let result_off:i64=e.done_off
   let result_len:i64=e.done_len
   let result_str:str=e.ret_str
+  e=e_range_check(e,ret_type,result)
   e.pos=saved_pos
   e.names=saved_names
+  e.var_types=saved_var_types
   e.vals=saved_vals
   e.floats=saved_floats
   e.strs=saved_strs
@@ -412,10 +467,11 @@ fn e_primary_base(var e:Eval)->Res {
     var item_lens:array=[]
     var item_floats:array=[]
     whl !e_is(e,"}") && e.err_count==0 {
+      let fname:str=e_text(e)
       e=e_adv(e)
       e=e_accept(e,":")
       let r:Res=e_expr(e)
-      e=r.e
+      e=e_range_check(r.e,e_field_type(r.e,text,fname),r.v)
       items=push(items,r.v)
       item_strs=push(item_strs,r.s)
       item_offs=push(item_offs,r.a_off)
@@ -667,14 +723,17 @@ fn e_stmt(var e:Eval)->Eval {
     if e_is(e,":") { e=e_adv(e); declared_type=e_text(e); e=e_adv(e) }
     e=e_accept(e,"=")
     let r:Res=e_expr(e)
+    e=r.e
+    if len(declared_type)>0 { e.var_types=e.var_types+name+":"+declared_type+"|" }
+    if r.a_off<0 && len(r.s)==0 { e=e_range_check(e,declared_type,r.v) }
     if r.a_off>=0 {
-      var e2:Eval=e_var_set_arr(r.e,name,r.a_off,r.a_len)
+      var e2:Eval=e_var_set_arr(e,name,r.a_off,r.a_len)
       let vidx:i32=e_var_index(e2,name)
       if len(r.s)>0 { e2.strs[vidx]=r.s } els { e2.strs[vidx]=declared_type }
       ret e2
     }
-    if len(r.s)>0 || declared_type=="str" { ret e_var_set_str(r.e,name,r.s) }
-    var e3:Eval=e_var_set(r.e,name,r.v)
+    if len(r.s)>0 || declared_type=="str" { ret e_var_set_str(e,name,r.s) }
+    var e3:Eval=e_var_set(e,name,r.v)
     let fidx:i32=e_var_index(e3,name)
     if fidx>=0 { e3.floats[fidx]=r.f }
     ret e3
@@ -880,6 +939,7 @@ fn e_stmt(var e:Eval)->Eval {
           }
           ret e_error(e,"field array assignment out of bounds")
         }
+        e=e_range_check(e,e_field_type(e,e_var_get_str(e,name),field),r.v)
         e.arr_data[pos]=r.v
         e.arr_strs[pos]=r.s
         e.arr_floats[pos]=r.f
@@ -893,9 +953,11 @@ fn e_stmt(var e:Eval)->Eval {
   if e_is(e,"=") {
     e=e_adv(e)
     let r:Res=e_expr(e)
-    if r.a_off>=0 { ret e_var_set_arr(r.e,name,r.a_off,r.a_len) }
-    if len(r.s)>0 || len(e_var_get_str(r.e,name))>0 { ret e_var_set_str(r.e,name,r.s) }
-    var e3:Eval=e_var_set(r.e,name,r.v)
+    e=r.e
+    if r.a_off<0 && len(r.s)==0 { e=e_range_check(e,e_var_type(e,name),r.v) }
+    if r.a_off>=0 { ret e_var_set_arr(e,name,r.a_off,r.a_len) }
+    if len(r.s)>0 || len(e_var_get_str(e,name))>0 { ret e_var_set_str(e,name,r.s) }
+    var e3:Eval=e_var_set(e,name,r.v)
     let fidx:i32=e_var_index(e3,name)
     if fidx>=0 { e3.floats[fidx]=r.f }
     ret e3
@@ -907,7 +969,7 @@ fn e_stmt(var e:Eval)->Eval {
 
 fn interpret_mode(src_in:str,trace_mode:i32,break_word:str)->i64 {
   let src:str=script_expand(src_in)
-  var e:Eval=Eval{src:src, tokens:scan_text(src), pos:0, names:"|", vals:[], floats:[], strs:[], arr_data:[], arr_strs:[], arr_floats:[], fld_off:[], fld_len:[], arr_off:[], arr_len:[], done:0, done_val:0, done_f:0, done_off:0-1, done_len:0, ret_str:"", err_count:0, broke:0, cont:0, trace:trace_mode, break_word:break_word, fn_names:"|", fn_at:[]}
+  var e:Eval=Eval{src:src, tokens:scan_text(src), pos:0, names:"|", vals:[], floats:[], strs:[], arr_data:[], arr_strs:[], arr_floats:[], fld_off:[], fld_len:[], arr_off:[], arr_len:[], done:0, done_val:0, done_f:0, done_off:0-1, done_len:0, ret_str:"", err_count:0, broke:0, cont:0, trace:trace_mode, break_word:break_word, fn_names:"|", fn_at:[], var_types:"|"}
   // Cache function definition positions once: e_call used to scan
   // every token on every call, which dominated call-heavy scripts
   // with imported libraries.
@@ -927,17 +989,22 @@ fn interpret_mode(src_in:str,trace_mode:i32,break_word:str)->i64 {
   var at:i32=0
   var found:i32=0-1
   whl at+1<len(e.tokens) {
-    let tok:i32=e.tokens[at]
+    let tok:i64=e.tokens[at]
     let word:str=str.slice(src,scan_start(tok),scan_start(tok)+scan_length(tok))
-    let tok2:i32=e.tokens[at+1]
+    let tok2:i64=e.tokens[at+1]
     let word2:str=str.slice(src,scan_start(tok2),scan_start(tok2)+scan_length(tok2))
     if word=="fn" && word2=="main" { found=at }
     at=at+1
   }
   if found<0 { out("TK interpreter error: no fn main"); ret 0-1 }
   e.pos=found+2
-  whl e.pos<len(e.tokens) && !e_is(e,"{") { e=e_adv(e) }
+  var main_ret:str=""
+  whl e.pos<len(e.tokens) && !e_is(e,"{") {
+    if e_is(e,"->") { e=e_adv(e); main_ret=e_text(e) }
+    e=e_adv(e)
+  }
   e=e_block(e)
+  e=e_range_check(e,main_ret,e.done_val)
   if e.err_count>0 { ret 0-1 }
   ret e.done_val
 }

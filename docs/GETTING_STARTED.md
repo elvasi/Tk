@@ -6,13 +6,20 @@ This guide uses only commands that exist today.
 
 ## 1. Get the driver
 
-Download `tk-linux` or `tk-windows.exe` from a GitHub Release when
-published, or build from source on Linux:
+No GitHub Release is published yet, and `release/` in git contains
+only notes and checksums, not binaries. Build from source on Linux:
 
 ```sh
-make
-./build/tk_stage1 --version   # after: make bootstrap
+make            # C bootstrap 0.7.0 -> build/tk (reference, old -o syntax)
+make bootstrap  # Tk-written driver 0.9.165 -> build/tk_stage1
+./build/tk_stage1 --version
 ```
+
+`make` alone gives the old C bootstrap, whose build syntax is
+`./build/tk build hello.tk -o hello.tke`. The Tk driver uses
+positional output: `tk build hello.tk [output]`. Once a Release is
+published, download `tk-linux` or `tk-windows.exe` and use it in
+place of `./build/tk_stage1` (see RELEASING.md).
 
 On Windows, use the ready `tk.exe` and run it from Command Prompt in
 the folder that holds it. Double-clicking a console program opens and
@@ -88,9 +95,9 @@ fn main()->i32 {
 }
 ```
 
-Modules today: `math`, `json`, `collections`, `random`, `time`,
-`canvas`, `framebuffer`, `http`, `tensor`, `bitops`, `bytecell`,
-`u128`, `utf8_stream`. See `stdlib/README.md` and the matching
+Modules today: `math`, `json`, `csv`, `collections`, `random`,
+`time`, `text`, `canvas`, `framebuffer`, `http`, `tensor`, `bitops`,
+`bytecell`, `u128`, `utf8_stream`. See `stdlib/README.md` and the matching
 files in `examples/`.
 
 ## 6. Everyday commands
@@ -122,3 +129,7 @@ commands. Install the `.vsix` package from VS Code.
   `var xs:array=list_unique(values)` then `len(xs)`.
 - Some words are reserved names (`stack`, `queue`, `target`,
   `total`, `error`, `data`); rename variables that collide.
+- Narrow integers (`i8`/`i16`/`i32`/`u8`/`u16`/`u32`) trap when a
+  stored value is out of range; use `i64` for big counters.
+- Write `ret`, not `return`: `return` still works as a legacy alias,
+  but `ret` is canonical.

@@ -11,7 +11,7 @@ no claiming independence until the real build process proves it.
 | `make test` | C bootstrap interpreter/checker | Yes |
 | `make test-native` | C bootstrap builds `.tke` via generated C + host `cc` | Yes |
 | `make bootstrap` | C bootstrap builds driver0, then Tk driver compiles itself twice | First step only |
-| `tools/build_no_c.sh` | Shipped Tk binary compiles `compiler/driver.tk` | No |
+| `tools/build_no_c.sh` | Shipped Tk binary in `release/` compiles `compiler/driver.tk`; binary is not in git until a Release is published, script says so clearly | No |
 | Tk driver `build` | Tk scanner/parser/type checker/native codegen → ELF/PE/Mach-O bytes | No |
 | Tk driver `run/check/tokens/ast/keywords/repl/pkg` | Tk-written | No |
 | `tk suite` / `make suite` | Tk driver: check-ok, check-reject, native build+run via `sys_run` fork/exec/wait | No |
@@ -22,7 +22,7 @@ Active Tk-written stages: file scanner, parser/AST, type checker
 (stage 6), native codegen, ELF/PE/Mach-O/ARM64 writers, interpreter
 (stage 3), driver.
 
-Version records reconciled at v0.9.164 in README, STATUS,
+Version records reconciled at v0.9.165 in README, STATUS,
 SELF_HOSTING_PROGRESS, AI_GUIDE, PROGRESS, HISTORY, driver, tk.pkg.
 
 ## Priority 2 — Self-hosting proof
@@ -39,7 +39,9 @@ SELF_HOSTING_PROGRESS, AI_GUIDE, PROGRESS, HISTORY, driver, tk.pkg.
 ## What still prevents full independence
 
 1. No published GitHub Release with ready Tk binaries, so a new user
-   still needs the C bootstrap for the first build.
+   still needs the C bootstrap for the first build. The pack is
+   prepared by `tools/release.sh`; publishing is manual
+   (docs/RELEASING.md).
 2. `make test` / `make test-native` still run through the C bootstrap
    and generated C. `tk suite` (64 checks) now covers check-ok,
    all 24 invalid test files rejected by `tk check`, and native

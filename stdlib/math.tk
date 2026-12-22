@@ -5,33 +5,33 @@
 // GCD/ABS exclude INT64_MIN because its positive magnitude is not representable.
 
 fn i64_abs(value:i64)->i64 {
-    if value<0 { return 0-value }
-    return value
+    if value<0 { ret 0-value }
+    ret value
 }
 
 fn i64_min(a:i64,b:i64)->i64 {
-    if a<b { return a }
-    return b
+    if a<b { ret a }
+    ret b
 }
 
 fn i64_max(a:i64,b:i64)->i64 {
-    if a>b { return a }
-    return b
+    if a>b { ret a }
+    ret b
 }
 
 fn i64_clamp(value:i64,low:i64,high:i64)->i64 {
-    if low>high { return low }
-    if value<low { return low }
-    if value>high { return high }
-    return value
+    if low>high { ret low }
+    if value<low { ret low }
+    if value>high { ret high }
+    ret value
 }
 
 fn i64_is_even(value:i64)->bool {
-    return value%2==0
+    ret value%2==0
 }
 
 fn i64_is_odd(value:i64)->bool {
-    return value%2!=0
+    ret value%2!=0
 }
 
 fn i64_gcd(a0:i64,b0:i64)->i64 {
@@ -42,51 +42,51 @@ fn i64_gcd(a0:i64,b0:i64)->i64 {
         a=b
         b=r
     }
-    return a
+    ret a
 }
 
 fn i64_sign(value:i64)->i64 {
-    if value<0 { return 0-1 }
-    if value>0 { return 1 }
-    return 0
+    if value<0 { ret 0-1 }
+    if value>0 { ret 1 }
+    ret 0
 }
 
 fn i64_is_zero(value:i64)->bool {
-    return value==0
+    ret value==0
 }
 
 fn i64_is_positive(value:i64)->bool {
-    return value>0
+    ret value>0
 }
 
 fn i64_is_negative(value:i64)->bool {
-    return value<0
+    ret value<0
 }
 
 // A zero divisor is never considered a valid multiple test.
 fn i64_is_multiple(value:i64,divisor:i64)->bool {
-    if divisor==0 { return false }
-    return value%divisor==0
+    if divisor==0 { ret false }
+    ret value%divisor==0
 }
 
 // Trial division avoids multiplication in the loop condition, preventing
 // divisor*divisor overflow for large positive i64 values.
 fn i64_is_prime(value:i64)->bool {
-    if value<2 { return false }
-    if value==2 { return true }
-    if value%2==0 { return false }
+    if value<2 { ret false }
+    if value==2 { ret true }
+    if value%2==0 { ret false }
     var divisor:i64=3
     while divisor<=value/divisor {
-        if value%divisor==0 { return false }
+        if value%divisor==0 { ret false }
         divisor=divisor+2
     }
-    return true
+    ret true
 }
 
 // Returns floor(sqrt(value)); returns -1 for negative input.
 // Division in the search condition avoids squaring a large candidate.
 fn i64_sqrt(value:i64)->i64 {
-    if value<0 { return 0-1 }
+    if value<0 { ret 0-1 }
     var low:i64=0
     var high:i64=value/2+1
     while low<=high {
@@ -101,13 +101,13 @@ fn i64_sqrt(value:i64)->i64 {
             }
         }
     }
-    return high
+    ret high
 }
 
 fn i64_is_square(value:i64)->bool {
-    if value<0 { return false }
+    if value<0 { ret false }
     let root:i64=i64_sqrt(value)
-    return root*root==value
+    ret root*root==value
 }
 
 // Integer power for a non-negative exponent; 0 for negative.
@@ -211,11 +211,11 @@ fn f64_clamp(value:f64, low:f64, high:f64)->f64 {
 }
 
 fn main()->i32 {
-    if i64_abs(0-5)!=5 || i64_min(3,7)!=3 || i64_max(3,7)!=7 { out("Tk math: FAIL"); return 1 }
-    if i64_clamp(99,0,10)!=10 || !i64_is_even(42) { out("Tk math: FAIL"); return 1 }
-    if i64_pow(2,10)!=1024 || i64_lcm(4,6)!=12 || i64_factorial(5)!=120 { out("Tk math: FAIL"); return 1 }
-    if i64_fib(10)!=55 || i64_digit_sum(1234)!=10 || i64_reverse_digits(1203)!=3021 { out("Tk math: FAIL"); return 1 }
+    if i64_abs(0-5)!=5 || i64_min(3,7)!=3 || i64_max(3,7)!=7 { out("Tk math: FAIL"); ret 1 }
+    if i64_clamp(99,0,10)!=10 || !i64_is_even(42) { out("Tk math: FAIL"); ret 1 }
+    if i64_pow(2,10)!=1024 || i64_lcm(4,6)!=12 || i64_factorial(5)!=120 { out("Tk math: FAIL"); ret 1 }
+    if i64_fib(10)!=55 || i64_digit_sum(1234)!=10 || i64_reverse_digits(1203)!=3021 { out("Tk math: FAIL"); ret 1 }
     out("Tk math: PASS")
-    return 0
+    ret 0
 }
 

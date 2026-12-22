@@ -1,6 +1,6 @@
 # Tk self-hosting progress
 
-Current checkpoint: **v0.9.164**. The Tk-written scanner, parser, type
+Current checkpoint: **v0.9.165**. The Tk-written scanner, parser, type
 checker stage 6 and native codegen compile the driver byte-identically
 (`make bootstrap`). Tk is not fully independent yet: the C11 bootstrap
 in `src/tk.c` is still the first-build and reference path until release

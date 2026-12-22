@@ -8,8 +8,8 @@
 
 fn tk_u32_norm(value:i64)->i64 {
     let r:i64=value%4294967296
-    if r<0 { return r+4294967296 }
-    return r
+    if r<0 { ret r+4294967296 }
+    ret r
 }
 
 fn tk_bit_and(a0:i64,b0:i64)->i64 {
@@ -25,7 +25,7 @@ fn tk_bit_and(a0:i64,b0:i64)->i64 {
         weight=weight*2
         i=i+1
     }
-    return result
+    ret result
 }
 
 fn tk_bit_or(a0:i64,b0:i64)->i64 {
@@ -41,7 +41,7 @@ fn tk_bit_or(a0:i64,b0:i64)->i64 {
         weight=weight*2
         i=i+1
     }
-    return result
+    ret result
 }
 
 fn tk_bit_xor(a0:i64,b0:i64)->i64 {
@@ -57,59 +57,59 @@ fn tk_bit_xor(a0:i64,b0:i64)->i64 {
         weight=weight*2
         i=i+1
     }
-    return result
+    ret result
 }
 
 fn tk_bit_not(value:i64)->i64 {
-    return 4294967295-tk_u32_norm(value)
+    ret 4294967295-tk_u32_norm(value)
 }
 
 fn tk_bit_shl(value:i64,count:i32)->i64 {
-    if count<0 || count>31 { return -1 }
+    if count<0 || count>31 { ret -1 }
     var factor:i64=1
     var i:i32=0
     while i<count { factor=factor*2; i=i+1 }
-    return (tk_u32_norm(value)*factor)%4294967296
+    ret (tk_u32_norm(value)*factor)%4294967296
 }
 
 fn tk_bit_shr(value:i64,count:i32)->i64 {
-    if count<0 || count>31 { return -1 }
+    if count<0 || count>31 { ret -1 }
     var result:i64=tk_u32_norm(value)
     var i:i32=0
     while i<count { result=result/2; i=i+1 }
-    return result
+    ret result
 }
 
 fn tk_bit_test(value:i64,index:i32)->bool {
-    if index<0 || index>31 { return false }
+    if index<0 || index>31 { ret false }
     var shifted:i64=tk_u32_norm(value)
     var i:i32=0
     while i<index { shifted=shifted/2; i=i+1 }
-    return shifted%2==1
+    ret shifted%2==1
 }
 
 fn tk_bit_set(value:i64,index:i32)->i64 {
-    if index<0 || index>31 { return -1 }
+    if index<0 || index>31 { ret -1 }
     var mask:i64=1
     var i:i32=0
     while i<index { mask=mask*2; i=i+1 }
-    return tk_bit_or(value,mask)
+    ret tk_bit_or(value,mask)
 }
 
 fn tk_bit_clear(value:i64,index:i32)->i64 {
-    if index<0 || index>31 { return -1 }
+    if index<0 || index>31 { ret -1 }
     var mask:i64=1
     var i:i32=0
     while i<index { mask=mask*2; i=i+1 }
-    return tk_bit_and(value,4294967295-mask)
+    ret tk_bit_and(value,4294967295-mask)
 }
 
 fn tk_bit_toggle(value:i64,index:i32)->i64 {
-    if index<0 || index>31 { return -1 }
+    if index<0 || index>31 { ret -1 }
     var mask:i64=1
     var i:i32=0
     while i<index { mask=mask*2; i=i+1 }
-    return tk_bit_xor(value,mask)
+    ret tk_bit_xor(value,mask)
 }
 
 fn tk_bit_count(value:i64)->i32 {
@@ -121,19 +121,19 @@ fn tk_bit_count(value:i64)->i32 {
         n=n/2
         i=i+1
     }
-    return count
+    ret count
 }
 
 fn tk_bit_extract(value:i64,start:i32,width:i32)->i64 {
-    if start<0 || start>31 || width<1 || width>32 || start+width>32 { return -1 }
+    if start<0 || start>31 || width<1 || width>32 || start+width>32 { ret -1 }
     var limit:i64=1
     var i:i32=0
     while i<width { limit=limit*2; i=i+1 }
-    return tk_bit_shr(value,start)%limit
+    ret tk_bit_shr(value,start)%limit
 }
 
 fn tk_bit_replace(value:i64,start:i32,width:i32,replacement:i64)->i64 {
-    if start<0 || start>31 || width<1 || width>32 || start+width>32 { return -1 }
+    if start<0 || start>31 || width<1 || width>32 || start+width>32 { ret -1 }
     var limit:i64=1
     var i:i32=0
     while i<width { limit=limit*2; i=i+1 }
@@ -144,43 +144,43 @@ fn tk_bit_replace(value:i64,start:i32,width:i32,replacement:i64)->i64 {
     let cleared:i64=tk_bit_and(value,4294967295-shifted_mask)
     let field:i64=(tk_u32_norm(replacement)%limit)
     let shifted:i64=tk_bit_shl(field,start)
-    return tk_bit_or(cleared,shifted)
+    ret tk_bit_or(cleared,shifted)
 }
 
 fn tk_bit_rotate_left(value:i64,count:i32)->i64 {
     var c:i32=count%32
     if c<0 { c=c+32 }
-    if c==0 { return tk_u32_norm(value) }
-    return tk_bit_or(tk_bit_shl(value,c),tk_bit_shr(value,32-c))
+    if c==0 { ret tk_u32_norm(value) }
+    ret tk_bit_or(tk_bit_shl(value,c),tk_bit_shr(value,32-c))
 }
 
 fn tk_bit_rotate_right(value:i64,count:i32)->i64 {
     var c:i32=count%32
     if c<0 { c=c+32 }
-    if c==0 { return tk_u32_norm(value) }
-    return tk_bit_or(tk_bit_shr(value,c),tk_bit_shl(value,32-c))
+    if c==0 { ret tk_u32_norm(value) }
+    ret tk_bit_or(tk_bit_shr(value,c),tk_bit_shl(value,32-c))
 }
 
 fn tk_bit_scan_forward(value:i64)->i32 {
     var i:i32=0
     while i<32 {
-        if tk_bit_test(value,i) { return i }
+        if tk_bit_test(value,i) { ret i }
         i=i+1
     }
-    return -1
+    ret -1
 }
 
 fn tk_bit_scan_reverse(value:i64)->i32 {
     var i:i32=31
     while i>=0 {
-        if tk_bit_test(value,i) { return i }
+        if tk_bit_test(value,i) { ret i }
         i=i-1
     }
-    return -1
+    ret -1
 }
 
 fn tk_bit_parity(value:i64)->bool {
-    return tk_bit_count(value)%2==1
+    ret tk_bit_count(value)%2==1
 }
 
 fn tk_bit_reverse(value:i64)->i64 {
@@ -192,7 +192,7 @@ fn tk_bit_reverse(value:i64)->i64 {
         n=n/2
         i=i+1
     }
-    return result
+    ret result
 }
 
 // Signed i64 bit patterns are split into two unsigned 32-bit limbs.
@@ -201,13 +201,13 @@ fn tk_i64_bit_hi(value:i64)->i64 {
     var high:i64=value/4294967296
     let remainder:i64=value%4294967296
     if remainder<0 { high=high-1 }
-    return high
+    ret high
 }
 
 fn tk_i64_bit_lo(value:i64)->i64 {
     var low:i64=value%4294967296
     if low<0 { low=low+4294967296 }
-    return low
+    ret low
 }
 
 // Exact comparisons avoid converting a complete i64 to floating point.
@@ -215,69 +215,69 @@ fn tk_i64_bit_lo(value:i64)->i64 {
 fn tk_i64_bit_cmp(a:i64,b:i64)->i32 {
     let ah:i64=tk_i64_bit_hi(a)
     let bh:i64=tk_i64_bit_hi(b)
-    if ah<bh { return -1 }
-    if ah>bh { return 1 }
+    if ah<bh { ret -1 }
+    if ah>bh { ret 1 }
     let al:i64=tk_i64_bit_lo(a)
     let bl:i64=tk_i64_bit_lo(b)
-    if al<bl { return -1 }
-    if al>bl { return 1 }
-    return 0
+    if al<bl { ret -1 }
+    if al>bl { ret 1 }
+    ret 0
 }
 
 // Compare the same 64-bit patterns as unsigned integers.
 fn tk_u64_bit_cmp(a:i64,b:i64)->i32 {
     let ah: i64=tk_u32_norm(tk_i64_bit_hi(a))
     let bh: i64=tk_u32_norm(tk_i64_bit_hi(b))
-    if ah<bh { return -1 }
-    if ah>bh { return 1 }
+    if ah<bh { ret -1 }
+    if ah>bh { ret 1 }
     let al:i64=tk_i64_bit_lo(a)
     let bl:i64=tk_i64_bit_lo(b)
-    if al<bl { return -1 }
-    if al>bl { return 1 }
-    return 0
+    if al<bl { ret -1 }
+    if al>bl { ret 1 }
+    ret 0
 }
 
 fn tk_i64_bit_eq(a:i64,b:i64)->bool {
-    return tk_i64_bit_hi(a)==tk_i64_bit_hi(b) && tk_i64_bit_lo(a)==tk_i64_bit_lo(b)
+    ret tk_i64_bit_hi(a)==tk_i64_bit_hi(b) && tk_i64_bit_lo(a)==tk_i64_bit_lo(b)
 }
 
 fn tk_i64_bit_pack(high0:i64,low0:i64)->i64 {
     var high:i64=tk_u32_norm(high0)
     if high>=2147483648 { high=high-4294967296 }
-    return high*4294967296+tk_u32_norm(low0)
+    ret high*4294967296+tk_u32_norm(low0)
 }
 
 fn tk_i64_bit_and(a:i64,b:i64)->i64 {
-    return tk_i64_bit_pack(tk_bit_and(tk_i64_bit_hi(a),tk_i64_bit_hi(b)),tk_bit_and(tk_i64_bit_lo(a),tk_i64_bit_lo(b)))
+    ret tk_i64_bit_pack(tk_bit_and(tk_i64_bit_hi(a),tk_i64_bit_hi(b)),tk_bit_and(tk_i64_bit_lo(a),tk_i64_bit_lo(b)))
 }
 
 fn tk_i64_bit_or(a:i64,b:i64)->i64 {
-    return tk_i64_bit_pack(tk_bit_or(tk_i64_bit_hi(a),tk_i64_bit_hi(b)),tk_bit_or(tk_i64_bit_lo(a),tk_i64_bit_lo(b)))
+    ret tk_i64_bit_pack(tk_bit_or(tk_i64_bit_hi(a),tk_i64_bit_hi(b)),tk_bit_or(tk_i64_bit_lo(a),tk_i64_bit_lo(b)))
 }
 
 fn tk_i64_bit_xor(a:i64,b:i64)->i64 {
-    return tk_i64_bit_pack(tk_bit_xor(tk_i64_bit_hi(a),tk_i64_bit_hi(b)),tk_bit_xor(tk_i64_bit_lo(a),tk_i64_bit_lo(b)))
+    ret tk_i64_bit_pack(tk_bit_xor(tk_i64_bit_hi(a),tk_i64_bit_hi(b)),tk_bit_xor(tk_i64_bit_lo(a),tk_i64_bit_lo(b)))
 }
 
 fn tk_i64_bit_not(value:i64)->i64 {
-    return tk_i64_bit_pack(tk_bit_not(tk_i64_bit_hi(value)),tk_bit_not(tk_i64_bit_lo(value)))
+    ret tk_i64_bit_pack(tk_bit_not(tk_i64_bit_hi(value)),tk_bit_not(tk_i64_bit_lo(value)))
 }
 
 fn tk_i64_bit_test(value:i64,index:i32)->bool {
-    if index<0 || index>63 { return false }
-    if index<32 { return tk_bit_test(tk_i64_bit_lo(value),index) }
-    return tk_bit_test(tk_i64_bit_hi(value),index-32)
+    if index<0 || index>63 { ret false }
+    if index<32 { ret tk_bit_test(tk_i64_bit_lo(value),index) }
+    ret tk_bit_test(tk_i64_bit_hi(value),index-32)
 }
 
 fn tk_i64_bit_count(value:i64)->i32 {
-    return tk_bit_count(tk_i64_bit_lo(value))+tk_bit_count(tk_i64_bit_hi(value))
+    ret tk_bit_count(tk_i64_bit_lo(value))+tk_bit_count(tk_i64_bit_hi(value))
 }
 
 // Full-width shifts operate on unsigned 32-bit limbs and then repack the
 // exact 64-bit pattern. Logical right shift always fills with zero bits.
 fn tk_i64_bit_shl(value:i64,count:i32)->i64 {
-    if count<0 || count>63 { return 0-9223372036854775807-1 }
-    if count==0 { return value }
+    if count<0 || count>63 { ret 0-9223372036854775807-1 }
+    if count==0 { ret value }
     let hi:i64=tk_u32_norm(tk_i64_bit_hi(value))
     let lo:i64=tk_i64_bit_lo(value)
     if count<32 {
@@ -285,14 +285,14 @@ fn tk_i64_bit_shl(value:i64,count:i32)->i64 {
         let carry:i64=tk_bit_shr(lo,32-count)
         let new_hi:i64=(hi*factor+carry)%4294967296
         let new_lo:i64=tk_bit_shl(lo,count)
-        return tk_i64_bit_pack(new_hi,new_lo)
+        ret tk_i64_bit_pack(new_hi,new_lo)
     }
-    return tk_i64_bit_pack(tk_bit_shl(lo,count-32),0)
+    ret tk_i64_bit_pack(tk_bit_shl(lo,count-32),0)
 }
 
 fn tk_i64_bit_shr(value:i64,count:i32)->i64 {
-    if count<0 || count>63 { return 0-9223372036854775807-1 }
-    if count==0 { return value }
+    if count<0 || count>63 { ret 0-9223372036854775807-1 }
+    if count==0 { ret value }
     let hi:i64=tk_u32_norm(tk_i64_bit_hi(value))
     let lo:i64=tk_i64_bit_lo(value)
     if count<32 {
@@ -301,50 +301,50 @@ fn tk_i64_bit_shr(value:i64,count:i32)->i64 {
         let carry:i64=(hi%divisor)*factor
         let new_lo:i64=tk_bit_shr(lo,count)+carry
         let new_hi:i64=tk_bit_shr(hi,count)
-        return tk_i64_bit_pack(new_hi,new_lo)
+        ret tk_i64_bit_pack(new_hi,new_lo)
     }
-    return tk_i64_bit_pack(0,tk_bit_shr(hi,count-32))
+    ret tk_i64_bit_pack(0,tk_bit_shr(hi,count-32))
 }
 
 fn tk_i64_bit_sar(value:i64,count:i32)->i64 {
-    if count<0 || count>63 { return 0-9223372036854775807-1 }
-    if count==0 { return value }
+    if count<0 || count>63 { ret 0-9223372036854775807-1 }
+    if count==0 { ret value }
     var result:i64=tk_i64_bit_shr(value,count)
     if value<0 {
         var i:i32=64-count
         while i<64 { result=tk_i64_bit_set(result,i); i=i+1 }
     }
-    return result
+    ret result
 }
 
 fn tk_i64_bit_rol(value:i64,count:i32)->i64 {
     var c:i32=count%64
     if c<0 { c=c+64 }
-    if c==0 { return value }
-    return tk_i64_bit_or(tk_i64_bit_shl(value,c),tk_i64_bit_shr(value,64-c))
+    if c==0 { ret value }
+    ret tk_i64_bit_or(tk_i64_bit_shl(value,c),tk_i64_bit_shr(value,64-c))
 }
 
 fn tk_i64_bit_ror(value:i64,count:i32)->i64 {
     var c:i32=count%64
     if c<0 { c=c+64 }
-    if c==0 { return value }
-    return tk_i64_bit_or(tk_i64_bit_shr(value,c),tk_i64_bit_shl(value,64-c))
+    if c==0 { ret value }
+    ret tk_i64_bit_or(tk_i64_bit_shr(value,c),tk_i64_bit_shl(value,64-c))
 }
 
 fn tk_i64_bit_scan_forward(value:i64)->i32 {
     var i:i32=0
-    while i<64 { if tk_i64_bit_test(value,i) { return i }; i=i+1 }
-    return -1
+    while i<64 { if tk_i64_bit_test(value,i) { ret i }; i=i+1 }
+    ret -1
 }
 
 fn tk_i64_bit_scan_reverse(value:i64)->i32 {
     var i:i32=63
-    while i>=0 { if tk_i64_bit_test(value,i) { return i }; i=i-1 }
-    return -1
+    while i>=0 { if tk_i64_bit_test(value,i) { ret i }; i=i-1 }
+    ret -1
 }
 
 fn tk_i64_bit_parity(value:i64)->bool {
-    return tk_i64_bit_count(value)%2==1
+    ret tk_i64_bit_count(value)%2==1
 }
 
 fn tk_i64_bit_reverse(value:i64)->i64 {
@@ -354,111 +354,111 @@ fn tk_i64_bit_reverse(value:i64)->i64 {
         if tk_i64_bit_test(value,i) { result=tk_i64_bit_set(result,63-i) }
         i=i+1
     }
-    return result
+    ret result
 }
 
 fn tk_i64_bit_set(value:i64,index:i32)->i64 {
-    if index<0 || index>63 { return value }
-    if index<32 { return tk_i64_bit_or(value,tk_i64_bit_pack(0,tk_bit_shl(1,index))) }
-    return tk_i64_bit_or(value,tk_i64_bit_pack(tk_bit_shl(1,index-32),0))
+    if index<0 || index>63 { ret value }
+    if index<32 { ret tk_i64_bit_or(value,tk_i64_bit_pack(0,tk_bit_shl(1,index))) }
+    ret tk_i64_bit_or(value,tk_i64_bit_pack(tk_bit_shl(1,index-32),0))
 }
 
 fn tk_i64_bit_clear(value:i64,index:i32)->i64 {
-    if index<0 || index>63 { return value }
-    if index<32 { return tk_i64_bit_and(value,tk_i64_bit_not(tk_i64_bit_pack(0,tk_bit_shl(1,index)))) }
-    return tk_i64_bit_and(value,tk_i64_bit_not(tk_i64_bit_pack(tk_bit_shl(1,index-32),0)))
+    if index<0 || index>63 { ret value }
+    if index<32 { ret tk_i64_bit_and(value,tk_i64_bit_not(tk_i64_bit_pack(0,tk_bit_shl(1,index)))) }
+    ret tk_i64_bit_and(value,tk_i64_bit_not(tk_i64_bit_pack(tk_bit_shl(1,index-32),0)))
 }
 
 fn tk_i64_bit_toggle(value:i64,index:i32)->i64 {
-    if index<0 || index>63 { return value }
-    if index<32 { return tk_i64_bit_xor(value,tk_i64_bit_pack(0,tk_bit_shl(1,index))) }
-    return tk_i64_bit_xor(value,tk_i64_bit_pack(tk_bit_shl(1,index-32),0))
+    if index<0 || index>63 { ret value }
+    if index<32 { ret tk_i64_bit_xor(value,tk_i64_bit_pack(0,tk_bit_shl(1,index))) }
+    ret tk_i64_bit_xor(value,tk_i64_bit_pack(tk_bit_shl(1,index-32),0))
 }
 
 // Construct a checked mask for a 64-bit field. The returned value is
 // the exact signed i64 representation of the mask bit pattern.
 fn tk_i64_bit_mask(start:i32,width:i32)->i64 {
-    if start<0 || start>63 || width<1 || width>64 || start+width>64 { return 0-9223372036854775807-1 }
-    if width==64 { return -1 }
+    if start<0 || start>63 || width<1 || width>64 || start+width>64 { ret 0-9223372036854775807-1 }
+    if width==64 { ret -1 }
     var mask:i64=0
     if width==63 { mask=tk_i64_bit_not(tk_i64_bit_shl(1,63)) }
     else { mask=tk_i64_bit_shl(1,width)-1 }
-    return tk_i64_bit_shl(mask,start)
+    ret tk_i64_bit_shl(mask,start)
 }
 
 // Extract a bit field as an unsigned 64-bit bit pattern. A full-width
 // extraction is represented by the original signed i64 bit pattern.
 fn tk_i64_bit_extract(value:i64,start:i32,width:i32)->i64 {
-    if start<0 || start>63 || width<1 || width>64 || start+width>64 { return 0-9223372036854775807-1 }
-    if width==64 { return value }
+    if start<0 || start>63 || width<1 || width>64 || start+width>64 { ret 0-9223372036854775807-1 }
+    if width==64 { ret value }
     let mask:i64=tk_i64_bit_mask(0,width)
-    return tk_i64_bit_and(tk_i64_bit_shr(value,start),mask)
+    ret tk_i64_bit_and(tk_i64_bit_shr(value,start),mask)
 }
 
 // Extract and sign-extend a field using its highest selected bit as sign.
 fn tk_i64_bit_extract_signed(value:i64,start:i32,width:i32)->i64 {
-    if start<0 || start>63 || width<1 || width>64 || start+width>64 { return 0-9223372036854775807-1 }
-    if width==64 { return value }
+    if start<0 || start>63 || width<1 || width>64 || start+width>64 { ret 0-9223372036854775807-1 }
+    if width==64 { ret value }
     let left:i32=64-(start+width)
     let right:i32=64-width
-    return tk_i64_bit_sar(tk_i64_bit_shl(value,left),right)
+    ret tk_i64_bit_sar(tk_i64_bit_shl(value,left),right)
 }
 
 // Replace a field while preserving every bit outside [start,start+width).
 fn tk_i64_bit_replace(value:i64,start:i32,width:i32,replacement:i64)->i64 {
-    if start<0 || start>63 || width<1 || width>64 || start+width>64 { return 0-9223372036854775807-1 }
-    if width==64 { return replacement }
+    if start<0 || start>63 || width<1 || width>64 || start+width>64 { ret 0-9223372036854775807-1 }
+    if width==64 { ret replacement }
     let mask:i64=tk_i64_bit_mask(0,width)
     let shifted_mask:i64=tk_i64_bit_mask(start,width)
     let cleared:i64=tk_i64_bit_and(value,tk_i64_bit_not(shifted_mask))
     let field:i64=tk_i64_bit_and(replacement,mask)
-    return tk_i64_bit_or(cleared,tk_i64_bit_shl(field,start))
+    ret tk_i64_bit_or(cleared,tk_i64_bit_shl(field,start))
 }
 
 fn tk_i64_bit_set_range(value:i64,start:i32,width:i32)->i64 {
-    if start<0 || start>63 || width<1 || width>64 || start+width>64 { return 0-9223372036854775807-1 }
+    if start<0 || start>63 || width<1 || width>64 || start+width>64 { ret 0-9223372036854775807-1 }
     let mask:i64=tk_i64_bit_mask(start,width)
-    return tk_i64_bit_or(value,mask)
+    ret tk_i64_bit_or(value,mask)
 }
 
 fn tk_i64_bit_clear_range(value:i64,start:i32,width:i32)->i64 {
-    if start<0 || start>63 || width<1 || width>64 || start+width>64 { return 0-9223372036854775807-1 }
+    if start<0 || start>63 || width<1 || width>64 || start+width>64 { ret 0-9223372036854775807-1 }
     let mask:i64=tk_i64_bit_mask(start,width)
-    return tk_i64_bit_and(value,tk_i64_bit_not(mask))
+    ret tk_i64_bit_and(value,tk_i64_bit_not(mask))
 }
 
 fn tk_i64_bit_toggle_range(value:i64,start:i32,width:i32)->i64 {
-    if start<0 || start>63 || width<1 || width>64 || start+width>64 { return 0-9223372036854775807-1 }
+    if start<0 || start>63 || width<1 || width>64 || start+width>64 { ret 0-9223372036854775807-1 }
     let mask:i64=tk_i64_bit_mask(start,width)
-    return tk_i64_bit_xor(value,mask)
+    ret tk_i64_bit_xor(value,mask)
 }
 
 fn tk_i64_bit_range_any(value:i64,start:i32,width:i32)->bool {
-    if start<0 || start>63 || width<1 || width>64 || start+width>64 { return false }
+    if start<0 || start>63 || width<1 || width>64 || start+width>64 { ret false }
     let mask:i64=tk_i64_bit_mask(start,width)
-    return tk_i64_bit_and(value,mask)!=0
+    ret tk_i64_bit_and(value,mask)!=0
 }
 
 fn tk_i64_bit_range_all(value:i64,start:i32,width:i32)->bool {
-    if start<0 || start>63 || width<1 || width>64 || start+width>64 { return false }
+    if start<0 || start>63 || width<1 || width>64 || start+width>64 { ret false }
     let mask:i64=tk_i64_bit_mask(start,width)
-    return tk_i64_bit_and(value,mask)==mask
+    ret tk_i64_bit_and(value,mask)==mask
 }
 
 fn tk_i64_bit_count_trailing_zeros(value:i64)->i32 {
     let index:i32=tk_i64_bit_scan_forward(value)
-    if index<0 { return 64 }
-    return index
+    if index<0 { ret 64 }
+    ret index
 }
 
 fn tk_i64_bit_count_leading_zeros(value:i64)->i32 {
     let index:i32=tk_i64_bit_scan_reverse(value)
-    if index<0 { return 64 }
-    return 63-index
+    if index<0 { ret 64 }
+    ret 63-index
 }
 
 fn tk_i64_bit_is_power_of_two(value:i64)->bool {
-    return value!=0 && tk_i64_bit_count(value)==1
+    ret value!=0 && tk_i64_bit_count(value)==1
 }
 
 // Exact wrapping arithmetic over the signed i64 bit pattern. Each limb
@@ -469,7 +469,7 @@ fn tk_i64_add_wrap(a:i64,b:i64)->i64 {
     if low_sum>=4294967296 { carry=1 }
     let low:i64=low_sum%4294967296
     let high:i64=tk_u32_norm(tk_i64_bit_hi(a))+tk_u32_norm(tk_i64_bit_hi(b))+carry
-    return tk_i64_bit_pack(high,low)
+    ret tk_i64_bit_pack(high,low)
 }
 
 fn tk_i64_sub_wrap(a:i64,b:i64)->i64 {
@@ -477,17 +477,17 @@ fn tk_i64_sub_wrap(a:i64,b:i64)->i64 {
     var borrow:i64=0
     if low<0 { low=low+4294967296; borrow=1 }
     let high:i64=tk_u32_norm(tk_i64_bit_hi(a))-tk_u32_norm(tk_i64_bit_hi(b))-borrow
-    return tk_i64_bit_pack(high,low)
+    ret tk_i64_bit_pack(high,low)
 }
 
 fn tk_i64_add_overflow(a:i64,b:i64)->bool {
     let result:i64=tk_i64_add_wrap(a,b)
-    return (a<0 && b<0 && result>=0) || (a>=0 && b>=0 && result<0)
+    ret (a<0 && b<0 && result>=0) || (a>=0 && b>=0 && result<0)
 }
 
 fn tk_i64_sub_overflow(a:i64,b:i64)->bool {
     let result:i64=tk_i64_sub_wrap(a,b)
-    return (a<0 && b>=0 && result>=0) || (a>=0 && b<0 && result<0)
+    ret (a<0 && b>=0 && result>=0) || (a>=0 && b<0 && result<0)
 }
 
 fn tk_u64_add_carry(a:i64,b:i64)->bool {
@@ -495,11 +495,11 @@ fn tk_u64_add_carry(a:i64,b:i64)->bool {
     var carry:i64=0
     if low_sum>=4294967296 { carry=1 }
     let high_sum:i64=tk_u32_norm(tk_i64_bit_hi(a))+tk_u32_norm(tk_i64_bit_hi(b))+carry
-    return high_sum>=4294967296
+    ret high_sum>=4294967296
 }
 
 fn tk_u64_sub_borrow(a:i64,b:i64)->bool {
-    return tk_u64_bit_cmp(a,b)<0
+    ret tk_u64_bit_cmp(a,b)<0
 }
 
 // 64x64 -> 128 multiplication using four base-65536 limbs per operand.
@@ -528,7 +528,7 @@ fn tk_u64_mul_low(a:i64,b:i64)->i64 {
     let c2:i64=p2/65536
     let p3:i64=a0*b3+a1*b2+a2*b1+a3*b0+c2
     let d3:i64=p3%65536
-    return tk_i64_bit_pack(d2+d3*65536,d0+d1*65536)
+    ret tk_i64_bit_pack(d2+d3*65536,d0+d1*65536)
 }
 
 fn tk_u64_mul_high(a:i64,b:i64)->i64 {
@@ -561,11 +561,11 @@ fn tk_u64_mul_high(a:i64,b:i64)->i64 {
     let p6:i64=a3*b3+c5
     let d6:i64=p6%65536
     let d7:i64=p6/65536
-    return tk_i64_bit_pack(d6+d7*65536,d4+d5*65536)
+    ret tk_i64_bit_pack(d6+d7*65536,d4+d5*65536)
 }
 
 fn tk_i64_mul_wrap(a:i64,b:i64)->i64 {
-    return tk_u64_mul_low(a,b)
+    ret tk_u64_mul_low(a,b)
 }
 
 fn tk_i64_mul_overflow(a:i64,b:i64)->bool {
@@ -575,7 +575,7 @@ fn tk_i64_mul_overflow(a:i64,b:i64)->bool {
     // high limb by subtracting each negative operand's counterpart.
     if a<0 { high=tk_i64_sub_wrap(high,b) }
     if b<0 { high=tk_i64_sub_wrap(high,a) }
-    return !((high==0 && low>=0) || (high==-1 && low<0))
+    ret !((high==0 && low>=0) || (high==-1 && low<0))
 }
 
 // Restoring unsigned division over 64 bits. The remainder is kept as a
@@ -583,23 +583,23 @@ fn tk_i64_mul_overflow(a:i64,b:i64)->bool {
 // A zero divisor returns the documented sentinel (min i64); check validity
 // with tk_u64_div_valid before consuming the result.
 fn tk_u64_div_valid(divisor:i64)->bool {
-    return divisor!=0
+    ret divisor!=0
 }
 
 fn tk_u64_div_core(numerator:i64,divisor:i64,want_remainder:bool)->i64 {
-    if divisor==0 { return 0-9223372036854775807-1 }
+    if divisor==0 { ret 0-9223372036854775807-1 }
     if tk_u64_bit_cmp(numerator,divisor)<0 {
-        if want_remainder { return numerator }
-        return 0
+        if want_remainder { ret numerator }
+        ret 0
     }
     if divisor==1 {
-        if want_remainder { return 0 }
-        return numerator
+        if want_remainder { ret 0 }
+        ret numerator
     }
     if tk_i64_bit_is_power_of_two(divisor) {
         let shift:i32=tk_i64_bit_scan_forward(divisor)
-        if want_remainder { return tk_i64_bit_and(numerator,tk_i64_bit_mask(0,shift)) }
-        return tk_i64_bit_shr(numerator,shift)
+        if want_remainder { ret tk_i64_bit_and(numerator,tk_i64_bit_mask(0,shift)) }
+        ret tk_i64_bit_shr(numerator,shift)
     }
     var quotient:i64=0
     var remainder:i64=0
@@ -614,31 +614,31 @@ fn tk_u64_div_core(numerator:i64,divisor:i64,want_remainder:bool)->i64 {
         }
         bit_index=bit_index-1
     }
-    if want_remainder { return remainder }
-    return quotient
+    if want_remainder { ret remainder }
+    ret quotient
 }
 
 fn tk_u64_div(numerator:i64,divisor:i64)->i64 {
-    return tk_u64_div_core(numerator,divisor,false)
+    ret tk_u64_div_core(numerator,divisor,false)
 }
 
 fn tk_u64_mod(numerator:i64,divisor:i64)->i64 {
-    return tk_u64_div_core(numerator,divisor,true)
+    ret tk_u64_div_core(numerator,divisor,true)
 }
 
 // Signed division truncates toward zero; the remainder has the numerator's
 // sign. MIN/-1 wraps to MIN and is separately detectable as overflow.
 fn tk_i64_div_valid(divisor:i64)->bool {
-    return divisor!=0
+    ret divisor!=0
 }
 
 fn tk_i64_div_overflow(numerator:i64,divisor:i64)->bool {
     let min_i64:i64=0-9223372036854775807-1
-    return numerator==min_i64 && divisor==-1
+    ret numerator==min_i64 && divisor==-1
 }
 
 fn tk_i64_div_wrap(numerator:i64,divisor:i64)->i64 {
-    if divisor==0 { return 0-9223372036854775807-1 }
+    if divisor==0 { ret 0-9223372036854775807-1 }
     let a_negative:bool=numerator<0
     let b_negative:bool=divisor<0
     var a_magnitude:i64=numerator
@@ -647,11 +647,11 @@ fn tk_i64_div_wrap(numerator:i64,divisor:i64)->i64 {
     if b_negative { b_magnitude=tk_i64_sub_wrap(0,divisor) }
     var quotient:i64=tk_u64_div(a_magnitude,b_magnitude)
     if a_negative!=b_negative { quotient=tk_i64_sub_wrap(0,quotient) }
-    return quotient
+    ret quotient
 }
 
 fn tk_i64_mod_trunc(numerator:i64,divisor:i64)->i64 {
-    if divisor==0 { return 0-9223372036854775807-1 }
+    if divisor==0 { ret 0-9223372036854775807-1 }
     let a_negative:bool=numerator<0
     var a_magnitude:i64=numerator
     var b_magnitude:i64=divisor
@@ -659,139 +659,139 @@ fn tk_i64_mod_trunc(numerator:i64,divisor:i64)->i64 {
     if divisor<0 { b_magnitude=tk_i64_sub_wrap(0,divisor) }
     var remainder:i64=tk_u64_mod(a_magnitude,b_magnitude)
     if a_negative { remainder=tk_i64_sub_wrap(0,remainder) }
-    return remainder
+    ret remainder
 }
 
 fn main()->i32 {
     let min_i64:i64=0-9223372036854775807-1
-    if tk_u32_norm(0)!=0 || tk_u32_norm(4294967295)!=4294967295 || tk_u32_norm(-1)!=4294967295 { out("FAIL normalize"); return 1 }
-    if tk_bit_and(61680,4080)!=240 { out("FAIL AND"); return 1 }
-    if tk_bit_or(61680,4080)!=65520 { out("FAIL OR"); return 1 }
-    if tk_bit_xor(61680,4080)!=65280 { out("FAIL XOR"); return 1 }
-    if tk_bit_and(-1,4660)!=4660 { out("FAIL signed input normalization"); return 1 }
-    if tk_bit_not(0)!=4294967295 || tk_bit_not(-1)!=0 || tk_bit_not(4294967295)!=0 { out("FAIL NOT"); return 1 }
-    if tk_bit_shl(1,0)!=1 || tk_bit_shl(1,31)!=2147483648 || tk_bit_shl(2147483648,1)!=0 { out("FAIL shift left"); return 1 }
-    if tk_bit_shr(2147483648,0)!=2147483648 || tk_bit_shr(2147483648,31)!=1 || tk_bit_shr(-1,1)!=2147483647 { out("FAIL logical shift right"); return 1 }
-    if tk_bit_shl(1,32)!=-1 || tk_bit_shr(1,-1)!=-1 { out("FAIL shift bounds"); return 1 }
-    if !tk_bit_test(2147483648,31) || tk_bit_test(2147483648,30) || tk_bit_test(1,32) || tk_bit_test(1,-1) { out("FAIL bit test"); return 1 }
-    if tk_bit_set(0,31)!=2147483648 || tk_bit_set(1,0)!=1 || tk_bit_set(0,32)!=-1 { out("FAIL bit set"); return 1 }
-    if tk_bit_clear(4294967295,31)!=2147483647 || tk_bit_clear(4294967295,0)!=4294967294 || tk_bit_clear(0,32)!=-1 { out("FAIL bit clear"); return 1 }
-    if tk_bit_toggle(0,31)!=2147483648 || tk_bit_toggle(1,0)!=0 || tk_bit_toggle(1,32)!=-1 { out("FAIL bit toggle"); return 1 }
-    if tk_bit_count(0)!=0 || tk_bit_count(-1)!=32 || tk_bit_count(1431655765)!=16 { out("FAIL population count"); return 1 }
-    if tk_bit_extract(4294967295,0,32)!=4294967295 || tk_bit_extract(4294967295,4,8)!=255 || tk_bit_extract(4294967295,31,2)!=-1 { out("FAIL bit extract"); return 1 }
-    if tk_bit_replace(0,4,8,255)!=4080 || tk_bit_replace(4294967295,4,8,0)!=4294963215 || tk_bit_replace(0,31,2,1)!=-1 { out("FAIL bit replace"); return 1 }
-    if tk_bit_and(2863311530,1431655765)!=0 || tk_bit_or(2863311530,1431655765)!=4294967295 || tk_bit_not(2863311530)!=1431655765 { out("FAIL alternating bit patterns"); return 1 }
-    if tk_bit_shl(4294967295,1)!=4294967294 || tk_bit_shr(4294967295,31)!=1 { out("FAIL all-ones shifts"); return 1 }
-    if tk_bit_rotate_left(2147483649,1)!=3 || tk_bit_rotate_right(3,1)!=2147483649 { out("FAIL rotate"); return 1 }
-    if tk_bit_rotate_left(123,32)!=123 || tk_bit_rotate_right(123,-1)!=246 { out("FAIL rotate count normalization"); return 1 }
-    if tk_bit_scan_forward(0)!=-1 || tk_bit_scan_forward(2147483656)!=3 || tk_bit_scan_reverse(2147483656)!=31 { out("FAIL bit scan"); return 1 }
-    if tk_bit_parity(0) || tk_bit_parity(-1) || !tk_bit_parity(1) || tk_bit_parity(3) { out("FAIL parity"); return 1 }
-    if tk_bit_reverse(1)!=2147483648 || tk_bit_reverse(2147483648)!=1 || tk_bit_reverse(4026531840)!=15 { out("FAIL bit reverse"); return 1 }
+    if tk_u32_norm(0)!=0 || tk_u32_norm(4294967295)!=4294967295 || tk_u32_norm(-1)!=4294967295 { out("FAIL normalize"); ret 1 }
+    if tk_bit_and(61680,4080)!=240 { out("FAIL AND"); ret 1 }
+    if tk_bit_or(61680,4080)!=65520 { out("FAIL OR"); ret 1 }
+    if tk_bit_xor(61680,4080)!=65280 { out("FAIL XOR"); ret 1 }
+    if tk_bit_and(-1,4660)!=4660 { out("FAIL signed input normalization"); ret 1 }
+    if tk_bit_not(0)!=4294967295 || tk_bit_not(-1)!=0 || tk_bit_not(4294967295)!=0 { out("FAIL NOT"); ret 1 }
+    if tk_bit_shl(1,0)!=1 || tk_bit_shl(1,31)!=2147483648 || tk_bit_shl(2147483648,1)!=0 { out("FAIL shift left"); ret 1 }
+    if tk_bit_shr(2147483648,0)!=2147483648 || tk_bit_shr(2147483648,31)!=1 || tk_bit_shr(-1,1)!=2147483647 { out("FAIL logical shift right"); ret 1 }
+    if tk_bit_shl(1,32)!=-1 || tk_bit_shr(1,-1)!=-1 { out("FAIL shift bounds"); ret 1 }
+    if !tk_bit_test(2147483648,31) || tk_bit_test(2147483648,30) || tk_bit_test(1,32) || tk_bit_test(1,-1) { out("FAIL bit test"); ret 1 }
+    if tk_bit_set(0,31)!=2147483648 || tk_bit_set(1,0)!=1 || tk_bit_set(0,32)!=-1 { out("FAIL bit set"); ret 1 }
+    if tk_bit_clear(4294967295,31)!=2147483647 || tk_bit_clear(4294967295,0)!=4294967294 || tk_bit_clear(0,32)!=-1 { out("FAIL bit clear"); ret 1 }
+    if tk_bit_toggle(0,31)!=2147483648 || tk_bit_toggle(1,0)!=0 || tk_bit_toggle(1,32)!=-1 { out("FAIL bit toggle"); ret 1 }
+    if tk_bit_count(0)!=0 || tk_bit_count(-1)!=32 || tk_bit_count(1431655765)!=16 { out("FAIL population count"); ret 1 }
+    if tk_bit_extract(4294967295,0,32)!=4294967295 || tk_bit_extract(4294967295,4,8)!=255 || tk_bit_extract(4294967295,31,2)!=-1 { out("FAIL bit extract"); ret 1 }
+    if tk_bit_replace(0,4,8,255)!=4080 || tk_bit_replace(4294967295,4,8,0)!=4294963215 || tk_bit_replace(0,31,2,1)!=-1 { out("FAIL bit replace"); ret 1 }
+    if tk_bit_and(2863311530,1431655765)!=0 || tk_bit_or(2863311530,1431655765)!=4294967295 || tk_bit_not(2863311530)!=1431655765 { out("FAIL alternating bit patterns"); ret 1 }
+    if tk_bit_shl(4294967295,1)!=4294967294 || tk_bit_shr(4294967295,31)!=1 { out("FAIL all-ones shifts"); ret 1 }
+    if tk_bit_rotate_left(2147483649,1)!=3 || tk_bit_rotate_right(3,1)!=2147483649 { out("FAIL rotate"); ret 1 }
+    if tk_bit_rotate_left(123,32)!=123 || tk_bit_rotate_right(123,-1)!=246 { out("FAIL rotate count normalization"); ret 1 }
+    if tk_bit_scan_forward(0)!=-1 || tk_bit_scan_forward(2147483656)!=3 || tk_bit_scan_reverse(2147483656)!=31 { out("FAIL bit scan"); ret 1 }
+    if tk_bit_parity(0) || tk_bit_parity(-1) || !tk_bit_parity(1) || tk_bit_parity(3) { out("FAIL parity"); ret 1 }
+    if tk_bit_reverse(1)!=2147483648 || tk_bit_reverse(2147483648)!=1 || tk_bit_reverse(4026531840)!=15 { out("FAIL bit reverse"); ret 1 }
     var bit_index:i32=0
     while bit_index<32 {
         let one:i64=tk_bit_shl(1,bit_index)
-        if tk_bit_count(one)!=1 || !tk_bit_test(one,bit_index) { out("FAIL single-bit position"); return 1 }
-        if tk_bit_clear(one,bit_index)!=0 || tk_bit_toggle(one,bit_index)!=0 { out("FAIL single-bit clear/toggle"); return 1 }
-        if tk_bit_replace(0,bit_index,1,1)!=one || tk_bit_extract(one,bit_index,1)!=1 { out("FAIL single-bit field"); return 1 }
-        if tk_bit_shr(one,bit_index)!=1 { out("FAIL single-bit shift roundtrip"); return 1 }
+        if tk_bit_count(one)!=1 || !tk_bit_test(one,bit_index) { out("FAIL single-bit position"); ret 1 }
+        if tk_bit_clear(one,bit_index)!=0 || tk_bit_toggle(one,bit_index)!=0 { out("FAIL single-bit clear/toggle"); ret 1 }
+        if tk_bit_replace(0,bit_index,1,1)!=one || tk_bit_extract(one,bit_index,1)!=1 { out("FAIL single-bit field"); ret 1 }
+        if tk_bit_shr(one,bit_index)!=1 { out("FAIL single-bit shift roundtrip"); ret 1 }
         bit_index=bit_index+1
     }
-    if tk_i64_bit_hi(-1)!=-1 || tk_i64_bit_lo(-1)!=4294967295 { out("FAIL i64 limb split"); return 1 }
-    if tk_i64_bit_pack(-1,4294967295)!=-1 || tk_i64_bit_pack(2147483648,0)!=min_i64 { out("FAIL i64 limb pack"); return 1 }
+    if tk_i64_bit_hi(-1)!=-1 || tk_i64_bit_lo(-1)!=4294967295 { out("FAIL i64 limb split"); ret 1 }
+    if tk_i64_bit_pack(-1,4294967295)!=-1 || tk_i64_bit_pack(2147483648,0)!=min_i64 { out("FAIL i64 limb pack"); ret 1 }
     // Values adjacent above 2^53 must remain distinguishable.
-    if tk_i64_bit_cmp(9007199254740993,9007199254740992)!=1 || tk_i64_bit_cmp(9007199254740992,9007199254740993)!=-1 { out("FAIL exact signed i64 comparison"); return 1 }
-    if tk_i64_bit_cmp(-9007199254740993,-9007199254740992)!=-1 || tk_i64_bit_cmp(min_i64,0)!=-1 || tk_i64_bit_cmp(9223372036854775807,0)!=1 { out("FAIL signed i64 comparison boundaries"); return 1 }
-    if tk_u64_bit_cmp(-1,0)!=1 || tk_u64_bit_cmp(min_i64,0)!=1 || tk_u64_bit_cmp(0,-1)!=-1 { out("FAIL unsigned u64 comparison"); return 1 }
-    if !tk_i64_bit_eq(9007199254740993,9007199254740993) || tk_i64_bit_eq(9007199254740993,9007199254740992) { out("FAIL exact i64 equality"); return 1 }
-    if tk_i64_bit_and(-1,81985529216486895)!=81985529216486895 || tk_i64_bit_or(0,min_i64)!=min_i64 { out("FAIL i64 AND/OR"); return 1 }
-    if tk_i64_bit_xor(-1,0)!=-1 || tk_i64_bit_xor(-1,-1)!=0 { out("FAIL i64 XOR"); return 1 }
-    if tk_i64_bit_not(0)!=-1 || tk_i64_bit_not(-1)!=0 || tk_i64_bit_not(min_i64)!=9223372036854775807 { out("FAIL i64 NOT"); return 1 }
-    if !tk_i64_bit_test(-1,63) || !tk_i64_bit_test(-1,0) || !tk_i64_bit_test(min_i64,63) || tk_i64_bit_test(min_i64,62) || tk_i64_bit_test(1,64) { out("FAIL i64 bit test"); return 1 }
-    if tk_i64_bit_count(0)!=0 || tk_i64_bit_count(-1)!=64 || tk_i64_bit_count(min_i64)!=1 || tk_i64_bit_count(81985529216486895)!=32 { out("FAIL i64 population count"); return 1 }
-    if tk_i64_bit_set(0,63)!=min_i64 || tk_i64_bit_set(0,0)!=1 || tk_i64_bit_set(1,64)!=1 { out("FAIL i64 bit set"); return 1 }
-    if tk_i64_bit_clear(min_i64,63)!=0 || tk_i64_bit_clear(-1,0)!=-2 || tk_i64_bit_clear(1,64)!=1 { out("FAIL i64 bit clear"); return 1 }
-    if tk_i64_bit_toggle(min_i64,63)!=0 || tk_i64_bit_toggle(0,0)!=1 || tk_i64_bit_toggle(1,64)!=1 { out("FAIL i64 bit toggle"); return 1 }
-    if tk_i64_bit_shl(1,0)!=1 || tk_i64_bit_shl(1,31)!=2147483648 || tk_i64_bit_shl(1,32)!=4294967296 || tk_i64_bit_shl(1,63)!=min_i64 { out("FAIL i64 shift left boundaries"); return 1 }
-    if tk_i64_bit_shr(min_i64,0)!=min_i64 || tk_i64_bit_shr(min_i64,1)!=4611686018427387904 || tk_i64_bit_shr(min_i64,63)!=1 || tk_i64_bit_shr(-1,63)!=1 { out("FAIL i64 logical shift right"); return 1 }
-    if tk_i64_bit_shr(20015998343868,28)!=74565 || tk_i64_bit_shr(20015998343868,31)!=9320 || tk_i64_bit_shr(20015998343868,32)!=4660 { out("FAIL i64 cross-limb logical shift"); return 1 }
-    if tk_i64_bit_sar(-1,1)!=-1 || tk_i64_bit_sar(min_i64,1)!=min_i64/2 || tk_i64_bit_sar(8,2)!=2 || tk_i64_bit_sar(1,64)!=min_i64 { out("FAIL i64 arithmetic shift right"); return 1 }
-    if tk_i64_bit_rol(min_i64,1)!=1 || tk_i64_bit_ror(1,1)!=min_i64 || tk_i64_bit_rol(123,64)!=123 || tk_i64_bit_ror(123,-1)!=246 { out("FAIL i64 rotate"); return 1 }
-    if tk_i64_bit_scan_forward(0)!=-1 || tk_i64_bit_scan_forward(min_i64)!=63 || tk_i64_bit_scan_reverse(1)!=0 || tk_i64_bit_scan_reverse(-1)!=63 { out("FAIL i64 scan"); return 1 }
-    if tk_i64_bit_parity(0) || tk_i64_bit_parity(-1) || !tk_i64_bit_parity(1) || tk_i64_bit_parity(3) { out("FAIL i64 parity"); return 1 }
-    if tk_i64_bit_reverse(1)!=min_i64 || tk_i64_bit_reverse(min_i64)!=1 || tk_i64_bit_reverse(-1)!=-1 { out("FAIL i64 reverse"); return 1 }
-    if tk_i64_bit_shl(1,-1)!=min_i64 || tk_i64_bit_shr(1,64)!=min_i64 || tk_i64_bit_sar(1,-1)!=min_i64 { out("FAIL i64 shift range"); return 1 }
+    if tk_i64_bit_cmp(9007199254740993,9007199254740992)!=1 || tk_i64_bit_cmp(9007199254740992,9007199254740993)!=-1 { out("FAIL exact signed i64 comparison"); ret 1 }
+    if tk_i64_bit_cmp(-9007199254740993,-9007199254740992)!=-1 || tk_i64_bit_cmp(min_i64,0)!=-1 || tk_i64_bit_cmp(9223372036854775807,0)!=1 { out("FAIL signed i64 comparison boundaries"); ret 1 }
+    if tk_u64_bit_cmp(-1,0)!=1 || tk_u64_bit_cmp(min_i64,0)!=1 || tk_u64_bit_cmp(0,-1)!=-1 { out("FAIL unsigned u64 comparison"); ret 1 }
+    if !tk_i64_bit_eq(9007199254740993,9007199254740993) || tk_i64_bit_eq(9007199254740993,9007199254740992) { out("FAIL exact i64 equality"); ret 1 }
+    if tk_i64_bit_and(-1,81985529216486895)!=81985529216486895 || tk_i64_bit_or(0,min_i64)!=min_i64 { out("FAIL i64 AND/OR"); ret 1 }
+    if tk_i64_bit_xor(-1,0)!=-1 || tk_i64_bit_xor(-1,-1)!=0 { out("FAIL i64 XOR"); ret 1 }
+    if tk_i64_bit_not(0)!=-1 || tk_i64_bit_not(-1)!=0 || tk_i64_bit_not(min_i64)!=9223372036854775807 { out("FAIL i64 NOT"); ret 1 }
+    if !tk_i64_bit_test(-1,63) || !tk_i64_bit_test(-1,0) || !tk_i64_bit_test(min_i64,63) || tk_i64_bit_test(min_i64,62) || tk_i64_bit_test(1,64) { out("FAIL i64 bit test"); ret 1 }
+    if tk_i64_bit_count(0)!=0 || tk_i64_bit_count(-1)!=64 || tk_i64_bit_count(min_i64)!=1 || tk_i64_bit_count(81985529216486895)!=32 { out("FAIL i64 population count"); ret 1 }
+    if tk_i64_bit_set(0,63)!=min_i64 || tk_i64_bit_set(0,0)!=1 || tk_i64_bit_set(1,64)!=1 { out("FAIL i64 bit set"); ret 1 }
+    if tk_i64_bit_clear(min_i64,63)!=0 || tk_i64_bit_clear(-1,0)!=-2 || tk_i64_bit_clear(1,64)!=1 { out("FAIL i64 bit clear"); ret 1 }
+    if tk_i64_bit_toggle(min_i64,63)!=0 || tk_i64_bit_toggle(0,0)!=1 || tk_i64_bit_toggle(1,64)!=1 { out("FAIL i64 bit toggle"); ret 1 }
+    if tk_i64_bit_shl(1,0)!=1 || tk_i64_bit_shl(1,31)!=2147483648 || tk_i64_bit_shl(1,32)!=4294967296 || tk_i64_bit_shl(1,63)!=min_i64 { out("FAIL i64 shift left boundaries"); ret 1 }
+    if tk_i64_bit_shr(min_i64,0)!=min_i64 || tk_i64_bit_shr(min_i64,1)!=4611686018427387904 || tk_i64_bit_shr(min_i64,63)!=1 || tk_i64_bit_shr(-1,63)!=1 { out("FAIL i64 logical shift right"); ret 1 }
+    if tk_i64_bit_shr(20015998343868,28)!=74565 || tk_i64_bit_shr(20015998343868,31)!=9320 || tk_i64_bit_shr(20015998343868,32)!=4660 { out("FAIL i64 cross-limb logical shift"); ret 1 }
+    if tk_i64_bit_sar(-1,1)!=-1 || tk_i64_bit_sar(min_i64,1)!=min_i64/2 || tk_i64_bit_sar(8,2)!=2 || tk_i64_bit_sar(1,64)!=min_i64 { out("FAIL i64 arithmetic shift right"); ret 1 }
+    if tk_i64_bit_rol(min_i64,1)!=1 || tk_i64_bit_ror(1,1)!=min_i64 || tk_i64_bit_rol(123,64)!=123 || tk_i64_bit_ror(123,-1)!=246 { out("FAIL i64 rotate"); ret 1 }
+    if tk_i64_bit_scan_forward(0)!=-1 || tk_i64_bit_scan_forward(min_i64)!=63 || tk_i64_bit_scan_reverse(1)!=0 || tk_i64_bit_scan_reverse(-1)!=63 { out("FAIL i64 scan"); ret 1 }
+    if tk_i64_bit_parity(0) || tk_i64_bit_parity(-1) || !tk_i64_bit_parity(1) || tk_i64_bit_parity(3) { out("FAIL i64 parity"); ret 1 }
+    if tk_i64_bit_reverse(1)!=min_i64 || tk_i64_bit_reverse(min_i64)!=1 || tk_i64_bit_reverse(-1)!=-1 { out("FAIL i64 reverse"); ret 1 }
+    if tk_i64_bit_shl(1,-1)!=min_i64 || tk_i64_bit_shr(1,64)!=min_i64 || tk_i64_bit_sar(1,-1)!=min_i64 { out("FAIL i64 shift range"); ret 1 }
     var wide_index:i32=0
     while wide_index<64 {
         let wide_one:i64=tk_i64_bit_set(0,wide_index)
-        if tk_i64_bit_count(wide_one)!=1 || !tk_i64_bit_test(wide_one,wide_index) { out("FAIL i64 one-hot position"); return 1 }
-        if tk_i64_bit_clear(wide_one,wide_index)!=0 || tk_i64_bit_toggle(wide_one,wide_index)!=0 { out("FAIL i64 one-hot mutation"); return 1 }
+        if tk_i64_bit_count(wide_one)!=1 || !tk_i64_bit_test(wide_one,wide_index) { out("FAIL i64 one-hot position"); ret 1 }
+        if tk_i64_bit_clear(wide_one,wide_index)!=0 || tk_i64_bit_toggle(wide_one,wide_index)!=0 { out("FAIL i64 one-hot mutation"); ret 1 }
         let next_index:i32=(wide_index+1)%64
         let prior_index:i32=(wide_index+63)%64
         let reverse_index:i32=63-wide_index
-        if tk_i64_bit_rol(wide_one,1)!=tk_i64_bit_set(0,next_index) { out("FAIL i64 one-hot rotate-left"); return 1 }
-        if tk_i64_bit_ror(wide_one,1)!=tk_i64_bit_set(0,prior_index) { out("FAIL i64 one-hot rotate-right"); return 1 }
-        if tk_i64_bit_reverse(wide_one)!=tk_i64_bit_set(0,reverse_index) { out("FAIL i64 one-hot reverse"); return 1 }
-        if tk_i64_bit_scan_forward(wide_one)!=wide_index || tk_i64_bit_scan_reverse(wide_one)!=wide_index { out("FAIL i64 one-hot scan"); return 1 }
+        if tk_i64_bit_rol(wide_one,1)!=tk_i64_bit_set(0,next_index) { out("FAIL i64 one-hot rotate-left"); ret 1 }
+        if tk_i64_bit_ror(wide_one,1)!=tk_i64_bit_set(0,prior_index) { out("FAIL i64 one-hot rotate-right"); ret 1 }
+        if tk_i64_bit_reverse(wide_one)!=tk_i64_bit_set(0,reverse_index) { out("FAIL i64 one-hot reverse"); ret 1 }
+        if tk_i64_bit_scan_forward(wide_one)!=wide_index || tk_i64_bit_scan_reverse(wide_one)!=wide_index { out("FAIL i64 one-hot scan"); ret 1 }
         if wide_index<63 {
-            if tk_i64_bit_shl(wide_one,1)!=tk_i64_bit_set(0,wide_index+1) { out("FAIL i64 one-hot left shift"); return 1 }
-        } else if tk_i64_bit_shl(wide_one,1)!=0 { out("FAIL i64 top-bit left shift"); return 1 }
+            if tk_i64_bit_shl(wide_one,1)!=tk_i64_bit_set(0,wide_index+1) { out("FAIL i64 one-hot left shift"); ret 1 }
+        } else if tk_i64_bit_shl(wide_one,1)!=0 { out("FAIL i64 top-bit left shift"); ret 1 }
         if wide_index>0 {
-            if tk_i64_bit_shr(wide_one,1)!=tk_i64_bit_set(0,wide_index-1) { out("FAIL i64 one-hot right shift"); return 1 }
-        } else if tk_i64_bit_shr(wide_one,1)!=0 { out("FAIL i64 low-bit right shift"); return 1 }
+            if tk_i64_bit_shr(wide_one,1)!=tk_i64_bit_set(0,wide_index-1) { out("FAIL i64 one-hot right shift"); ret 1 }
+        } else if tk_i64_bit_shr(wide_one,1)!=0 { out("FAIL i64 low-bit right shift"); ret 1 }
         wide_index=wide_index+1
     }
     // 64-bit field extraction/replacement, including cross-limb and sign bit.
-    if tk_i64_bit_extract(127,0,7)!=127 || tk_i64_bit_extract(20015998343868,8,16)!=30874 || tk_i64_bit_extract(20015998343868,28,12)!=837 || tk_i64_bit_extract(min_i64,63,1)!=1 { out("FAIL i64 field extraction"); return 1 }
-    if tk_i64_bit_extract(min_i64,0,64)!=min_i64 || tk_i64_bit_extract(1,63,2)!=min_i64 { out("FAIL i64 full/invalid extraction"); return 1 }
-    if tk_i64_bit_replace(0,0,8,255)!=255 || tk_i64_bit_replace(0,32,8,255)!=1095216660480 || tk_i64_bit_replace(20015998343868,28,12,2748)!=20528978500284 || tk_i64_bit_replace(0,63,1,1)!=min_i64 { out("FAIL i64 field replacement"); return 1 }
-    if tk_i64_bit_replace(-1,8,8,0)!=-65281 || tk_i64_bit_replace(123,0,64,min_i64)!=min_i64 || tk_i64_bit_replace(0,63,2,1)!=min_i64 { out("FAIL i64 field replacement boundaries"); return 1 }
-    if tk_i64_bit_mask(0,64)!=-1 || tk_i64_bit_mask(63,1)!=min_i64 || tk_i64_bit_mask(1,63)!=-2 { out("FAIL i64 field mask"); return 1 }
-    if tk_i64_bit_set_range(0,28,12)!=1099243192320 || tk_i64_bit_clear_range(-1,28,12)!=-1099243192321 || tk_i64_bit_toggle_range(0,63,1)!=min_i64 { out("FAIL i64 range mutation"); return 1 }
-    if !tk_i64_bit_range_any(min_i64,63,1) || tk_i64_bit_range_any(0,0,64) || !tk_i64_bit_range_all(-1,0,64) || tk_i64_bit_range_all(7,0,4) || tk_i64_bit_range_all(0,0,0) { out("FAIL i64 range queries"); return 1 }
-    if tk_i64_bit_extract_signed(0,0,8)!=0 || tk_i64_bit_extract_signed(32768,8,8)!=-128 || tk_i64_bit_extract_signed(32512,8,8)!=127 { out("FAIL signed field extraction"); return 1 }
-    if tk_i64_bit_extract_signed(min_i64,0,64)!=min_i64 || tk_i64_bit_extract_signed(0,63,2)!=min_i64 { out("FAIL signed field extraction boundaries"); return 1 }
-    if tk_i64_bit_count_trailing_zeros(0)!=64 || tk_i64_bit_count_trailing_zeros(min_i64)!=63 || tk_i64_bit_count_trailing_zeros(40)!=3 { out("FAIL i64 trailing zeros"); return 1 }
-    if tk_i64_bit_count_leading_zeros(0)!=64 || tk_i64_bit_count_leading_zeros(min_i64)!=0 || tk_i64_bit_count_leading_zeros(1)!=63 { out("FAIL i64 leading zeros"); return 1 }
-    if !tk_i64_bit_is_power_of_two(1) || !tk_i64_bit_is_power_of_two(min_i64) || tk_i64_bit_is_power_of_two(0) || tk_i64_bit_is_power_of_two(-1) || tk_i64_bit_is_power_of_two(12) { out("FAIL i64 power-of-two test"); return 1 }
+    if tk_i64_bit_extract(127,0,7)!=127 || tk_i64_bit_extract(20015998343868,8,16)!=30874 || tk_i64_bit_extract(20015998343868,28,12)!=837 || tk_i64_bit_extract(min_i64,63,1)!=1 { out("FAIL i64 field extraction"); ret 1 }
+    if tk_i64_bit_extract(min_i64,0,64)!=min_i64 || tk_i64_bit_extract(1,63,2)!=min_i64 { out("FAIL i64 full/invalid extraction"); ret 1 }
+    if tk_i64_bit_replace(0,0,8,255)!=255 || tk_i64_bit_replace(0,32,8,255)!=1095216660480 || tk_i64_bit_replace(20015998343868,28,12,2748)!=20528978500284 || tk_i64_bit_replace(0,63,1,1)!=min_i64 { out("FAIL i64 field replacement"); ret 1 }
+    if tk_i64_bit_replace(-1,8,8,0)!=-65281 || tk_i64_bit_replace(123,0,64,min_i64)!=min_i64 || tk_i64_bit_replace(0,63,2,1)!=min_i64 { out("FAIL i64 field replacement boundaries"); ret 1 }
+    if tk_i64_bit_mask(0,64)!=-1 || tk_i64_bit_mask(63,1)!=min_i64 || tk_i64_bit_mask(1,63)!=-2 { out("FAIL i64 field mask"); ret 1 }
+    if tk_i64_bit_set_range(0,28,12)!=1099243192320 || tk_i64_bit_clear_range(-1,28,12)!=-1099243192321 || tk_i64_bit_toggle_range(0,63,1)!=min_i64 { out("FAIL i64 range mutation"); ret 1 }
+    if !tk_i64_bit_range_any(min_i64,63,1) || tk_i64_bit_range_any(0,0,64) || !tk_i64_bit_range_all(-1,0,64) || tk_i64_bit_range_all(7,0,4) || tk_i64_bit_range_all(0,0,0) { out("FAIL i64 range queries"); ret 1 }
+    if tk_i64_bit_extract_signed(0,0,8)!=0 || tk_i64_bit_extract_signed(32768,8,8)!=-128 || tk_i64_bit_extract_signed(32512,8,8)!=127 { out("FAIL signed field extraction"); ret 1 }
+    if tk_i64_bit_extract_signed(min_i64,0,64)!=min_i64 || tk_i64_bit_extract_signed(0,63,2)!=min_i64 { out("FAIL signed field extraction boundaries"); ret 1 }
+    if tk_i64_bit_count_trailing_zeros(0)!=64 || tk_i64_bit_count_trailing_zeros(min_i64)!=63 || tk_i64_bit_count_trailing_zeros(40)!=3 { out("FAIL i64 trailing zeros"); ret 1 }
+    if tk_i64_bit_count_leading_zeros(0)!=64 || tk_i64_bit_count_leading_zeros(min_i64)!=0 || tk_i64_bit_count_leading_zeros(1)!=63 { out("FAIL i64 leading zeros"); ret 1 }
+    if !tk_i64_bit_is_power_of_two(1) || !tk_i64_bit_is_power_of_two(min_i64) || tk_i64_bit_is_power_of_two(0) || tk_i64_bit_is_power_of_two(-1) || tk_i64_bit_is_power_of_two(12) { out("FAIL i64 power-of-two test"); ret 1 }
     // Limb-based wrapping arithmetic remains exact across the 32-bit seam.
-    if tk_i64_add_wrap(4294967295,1)!=4294967296 || tk_i64_add_wrap(-1,1)!=0 { out("FAIL i64 wrapping addition carry"); return 1 }
-    if tk_i64_add_wrap(9223372036854775807,1)!=min_i64 || tk_i64_add_wrap(min_i64,-1)!=9223372036854775807 { out("FAIL i64 wrapping addition sign boundary"); return 1 }
-    if tk_i64_sub_wrap(4294967296,1)!=4294967295 || tk_i64_sub_wrap(0,1)!=-1 { out("FAIL i64 wrapping subtraction borrow"); return 1 }
-    if tk_i64_sub_wrap(min_i64,1)!=9223372036854775807 || tk_i64_sub_wrap(9223372036854775807,-1)!=min_i64 { out("FAIL i64 wrapping subtraction sign boundary"); return 1 }
-    if !tk_i64_add_overflow(9223372036854775807,1) || !tk_i64_add_overflow(min_i64,-1) || tk_i64_add_overflow(10,20) || tk_i64_add_overflow(-10,20) { out("FAIL signed addition overflow detection"); return 1 }
-    if !tk_i64_sub_overflow(min_i64,1) || !tk_i64_sub_overflow(9223372036854775807,-1) || tk_i64_sub_overflow(20,10) || tk_i64_sub_overflow(-20,10) { out("FAIL signed subtraction overflow detection"); return 1 }
-    if !tk_u64_add_carry(-1,1) || !tk_u64_add_carry(-1,-1) || tk_u64_add_carry(1,2) { out("FAIL unsigned addition carry"); return 1 }
-    if !tk_u64_sub_borrow(0,1) || !tk_u64_sub_borrow(0,min_i64) || tk_u64_sub_borrow(min_i64,0) || tk_u64_sub_borrow(2,1) { out("FAIL unsigned subtraction borrow"); return 1 }
-    if tk_i64_mul_wrap(-1,2)!=-2 || tk_i64_mul_wrap(4294967296,4294967296)!=0 { out("FAIL wrapping i64 multiplication"); return 1 }
-    if tk_i64_mul_wrap(81985529216486895,-81985529216486896)!=2465395958572223728 { out("FAIL i64 multiplication cross-limb result"); return 1 }
-    if tk_u64_mul_high(-1,2)!=1 || tk_u64_mul_high(81985529216486895,-81985529216486896)!=81621149086635842 { out("FAIL unsigned multiplication high half"); return 1 }
-    if tk_i64_mul_overflow(3037000499,3037000499) || !tk_i64_mul_overflow(3037000500,3037000500) || !tk_i64_mul_overflow(min_i64,-1) || !tk_i64_mul_overflow(9223372036854775807,2) || tk_i64_mul_overflow(-2,3) { out("FAIL signed multiplication overflow"); return 1 }
-    if !tk_u64_div_valid(1) || tk_u64_div_valid(0) { out("FAIL unsigned division validity"); return 1 }
-    if tk_u64_div(100,7)!=14 || tk_u64_mod(100,7)!=2 { out("FAIL unsigned division basic"); return 1 }
-    if tk_u64_div(-1,3)!=6148914691236517205 || tk_u64_mod(-1,3)!=0 { out("FAIL unsigned division all-ones"); return 1 }
-    if tk_u64_div(-1,min_i64)!=1 || tk_u64_mod(-1,min_i64)!=9223372036854775807 { out("FAIL unsigned division high-bit divisor"); return 1 }
-    if tk_u64_div(-81985529216486896,81985529216486895)!=224 || tk_u64_mod(-81985529216486896,81985529216486895)!=240 { out("FAIL unsigned division cross-limb"); return 1 }
-    if tk_u64_div(123,0)!=min_i64 || tk_u64_mod(123,0)!=min_i64 { out("FAIL unsigned division zero sentinel"); return 1 }
-    if !tk_i64_div_valid(1) || tk_i64_div_valid(0) || !tk_i64_div_overflow(min_i64,-1) || tk_i64_div_overflow(10,2) { out("FAIL signed division validity/overflow query"); return 1 }
-    if tk_i64_div_wrap(17,5)!=3 || tk_i64_mod_trunc(17,5)!=2 || tk_i64_div_wrap(-17,5)!=-3 || tk_i64_mod_trunc(-17,5)!=-2 { out("FAIL signed division truncation"); return 1 }
-    if tk_i64_div_wrap(17,-5)!=-3 || tk_i64_mod_trunc(17,-5)!=2 || tk_i64_div_wrap(-17,-5)!=3 || tk_i64_mod_trunc(-17,-5)!=-2 { out("FAIL signed division signs"); return 1 }
-    if tk_i64_div_wrap(min_i64,1)!=min_i64 || tk_i64_div_wrap(min_i64,-1)!=min_i64 || tk_i64_mod_trunc(min_i64,-1)!=0 { out("FAIL signed division minimum boundary"); return 1 }
-    if tk_i64_div_wrap(7,0)!=min_i64 || tk_i64_mod_trunc(7,0)!=min_i64 { out("FAIL signed division zero sentinel"); return 1 }
+    if tk_i64_add_wrap(4294967295,1)!=4294967296 || tk_i64_add_wrap(-1,1)!=0 { out("FAIL i64 wrapping addition carry"); ret 1 }
+    if tk_i64_add_wrap(9223372036854775807,1)!=min_i64 || tk_i64_add_wrap(min_i64,-1)!=9223372036854775807 { out("FAIL i64 wrapping addition sign boundary"); ret 1 }
+    if tk_i64_sub_wrap(4294967296,1)!=4294967295 || tk_i64_sub_wrap(0,1)!=-1 { out("FAIL i64 wrapping subtraction borrow"); ret 1 }
+    if tk_i64_sub_wrap(min_i64,1)!=9223372036854775807 || tk_i64_sub_wrap(9223372036854775807,-1)!=min_i64 { out("FAIL i64 wrapping subtraction sign boundary"); ret 1 }
+    if !tk_i64_add_overflow(9223372036854775807,1) || !tk_i64_add_overflow(min_i64,-1) || tk_i64_add_overflow(10,20) || tk_i64_add_overflow(-10,20) { out("FAIL signed addition overflow detection"); ret 1 }
+    if !tk_i64_sub_overflow(min_i64,1) || !tk_i64_sub_overflow(9223372036854775807,-1) || tk_i64_sub_overflow(20,10) || tk_i64_sub_overflow(-20,10) { out("FAIL signed subtraction overflow detection"); ret 1 }
+    if !tk_u64_add_carry(-1,1) || !tk_u64_add_carry(-1,-1) || tk_u64_add_carry(1,2) { out("FAIL unsigned addition carry"); ret 1 }
+    if !tk_u64_sub_borrow(0,1) || !tk_u64_sub_borrow(0,min_i64) || tk_u64_sub_borrow(min_i64,0) || tk_u64_sub_borrow(2,1) { out("FAIL unsigned subtraction borrow"); ret 1 }
+    if tk_i64_mul_wrap(-1,2)!=-2 || tk_i64_mul_wrap(4294967296,4294967296)!=0 { out("FAIL wrapping i64 multiplication"); ret 1 }
+    if tk_i64_mul_wrap(81985529216486895,-81985529216486896)!=2465395958572223728 { out("FAIL i64 multiplication cross-limb result"); ret 1 }
+    if tk_u64_mul_high(-1,2)!=1 || tk_u64_mul_high(81985529216486895,-81985529216486896)!=81621149086635842 { out("FAIL unsigned multiplication high half"); ret 1 }
+    if tk_i64_mul_overflow(3037000499,3037000499) || !tk_i64_mul_overflow(3037000500,3037000500) || !tk_i64_mul_overflow(min_i64,-1) || !tk_i64_mul_overflow(9223372036854775807,2) || tk_i64_mul_overflow(-2,3) { out("FAIL signed multiplication overflow"); ret 1 }
+    if !tk_u64_div_valid(1) || tk_u64_div_valid(0) { out("FAIL unsigned division validity"); ret 1 }
+    if tk_u64_div(100,7)!=14 || tk_u64_mod(100,7)!=2 { out("FAIL unsigned division basic"); ret 1 }
+    if tk_u64_div(-1,3)!=6148914691236517205 || tk_u64_mod(-1,3)!=0 { out("FAIL unsigned division all-ones"); ret 1 }
+    if tk_u64_div(-1,min_i64)!=1 || tk_u64_mod(-1,min_i64)!=9223372036854775807 { out("FAIL unsigned division high-bit divisor"); ret 1 }
+    if tk_u64_div(-81985529216486896,81985529216486895)!=224 || tk_u64_mod(-81985529216486896,81985529216486895)!=240 { out("FAIL unsigned division cross-limb"); ret 1 }
+    if tk_u64_div(123,0)!=min_i64 || tk_u64_mod(123,0)!=min_i64 { out("FAIL unsigned division zero sentinel"); ret 1 }
+    if !tk_i64_div_valid(1) || tk_i64_div_valid(0) || !tk_i64_div_overflow(min_i64,-1) || tk_i64_div_overflow(10,2) { out("FAIL signed division validity/overflow query"); ret 1 }
+    if tk_i64_div_wrap(17,5)!=3 || tk_i64_mod_trunc(17,5)!=2 || tk_i64_div_wrap(-17,5)!=-3 || tk_i64_mod_trunc(-17,5)!=-2 { out("FAIL signed division truncation"); ret 1 }
+    if tk_i64_div_wrap(17,-5)!=-3 || tk_i64_mod_trunc(17,-5)!=2 || tk_i64_div_wrap(-17,-5)!=3 || tk_i64_mod_trunc(-17,-5)!=-2 { out("FAIL signed division signs"); ret 1 }
+    if tk_i64_div_wrap(min_i64,1)!=min_i64 || tk_i64_div_wrap(min_i64,-1)!=min_i64 || tk_i64_mod_trunc(min_i64,-1)!=0 { out("FAIL signed division minimum boundary"); ret 1 }
+    if tk_i64_div_wrap(7,0)!=min_i64 || tk_i64_mod_trunc(7,0)!=min_i64 { out("FAIL signed division zero sentinel"); ret 1 }
     // Exhaustive small-domain cross-check against the bootstrap's exact small integers.
     var div_n:i32=0
     while div_n<32 {
         var div_d:i32=1
         while div_d<8 {
-            if tk_u64_div(div_n,div_d)!=div_n/div_d || tk_u64_mod(div_n,div_d)!=div_n%div_d { out("FAIL unsigned small-domain division cross-check"); return 1 }
+            if tk_u64_div(div_n,div_d)!=div_n/div_d || tk_u64_mod(div_n,div_d)!=div_n%div_d { out("FAIL unsigned small-domain division cross-check"); ret 1 }
             div_d=div_d+1
         }
         div_n=div_n+1
     }
-    if tk_u64_div(-1,2)!=9223372036854775807 || tk_u64_mod(-1,2)!=1 || tk_u64_div(-1,min_i64)!=1 || tk_u64_mod(-1,min_i64)!=9223372036854775807 { out("FAIL unsigned power-of-two fast paths"); return 1 }
+    if tk_u64_div(-1,2)!=9223372036854775807 || tk_u64_mod(-1,2)!=1 || tk_u64_div(-1,min_i64)!=1 || tk_u64_mod(-1,min_i64)!=9223372036854775807 { out("FAIL unsigned power-of-two fast paths"); ret 1 }
     out("Tk pure-language 32/64-bit bitops: PASS")
     out("Operations: AND OR XOR NOT SHL logical-SHR test set clear toggle popcount extract replace rotate scan parity reverse i64-and/or/xor/not/test/count/set/clear/toggle/shl/logical-shr/arithmetic-shr/rotate/scan/parity/reverse/exact-signed-compare/exact-unsigned-compare/equality/wrapping-add/sub/mul/div/mod/power-of-two-div-fast-path/signed-div/mod/signed-overflow/unsigned-carry-borrow/field-mask/signed-field-extract/field-extract/field-replace/range-set/range-clear/range-toggle/range-any/range-all/leading-trailing-zeros/power-of-two")
     out("Semantics: unsigned 32-bit wrap; signed 64-bit limb operations; shift/index 0..31 or 0..63")
     out("Implementation: arithmetic fallback; native operator lowering remains pending")
-    return 0
+    ret 0
 }
 

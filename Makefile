@@ -1,3 +1,26 @@
+# Tk build file.
+#
+# Two different programs are both called "tk" here; do not mix them:
+#
+#   make            builds build/tk, the C bootstrap 0.7.0
+#                   (src/tk.c). It is the first-build tool and the
+#                   reference interpreter/test runner. Its build
+#                   syntax is the old one, via generated C:
+#                     ./build/tk build hello.tk -o hello.tke
+#
+#   make bootstrap  uses that C bootstrap once to build the
+#                   Tk-written driver, then proves the driver
+#                   compiles itself byte-identically
+#                   (build/tk_stage1 == build/tk_stage2).
+#                   The driver is the real 0.9.x compiler and uses
+#                   positional output, no -o:
+#                     ./build/tk_stage1 build hello.tk [output]
+#                     ./build/tk_stage1 run hello.tk
+#
+# Most test targets below run the C bootstrap (build/tk) because it
+# is the reference; `make suite` and `make trap-test` also exercise
+# the Tk driver. Run `make help` for the target list.
+#
 CC ?= cc
 CFLAGS ?= -std=c11 -O2 -Wall -Wextra -Wpedantic
 
@@ -10,6 +33,17 @@ endif
 TK := build/tk$(EXEEXT)
 
 all: $(TK)
+
+help:
+	@echo "make            C bootstrap 0.7.0 -> build/tk (old syntax: build file.tk -o out.tke)"
+	@echo "make bootstrap  Tk-written driver -> build/tk_stage1 (positional: build file.tk [output])"
+	@echo "make test       C reference interpreter suite"
+	@echo "make test-native generated-C native suite"
+	@echo "make suite      Tk driver suite (native build+run, check ok/reject)"
+	@echo "make trap-test  runtime traps in native/interp/C/generated-C"
+	@echo "make clean      remove build outputs"
+
+.PHONY: help
 
 windows-ucrt64:
 	bash tools/windows-ucrt64.sh
@@ -122,6 +156,7 @@ test: $(TK)
 	! ./$(TK) run tests/invalid_immutable.tk
 	./$(TK) run compiler/primitive_types.tk
 	./$(TK) run tests/primitive_types.tk
+	./$(TK) run tests/narrow_ints.tk
 	./$(TK) run compiler/type_semantics.tk
 	./$(TK) run tests/type_semantics.tk
 
@@ -260,6 +295,8 @@ test-native: $(TK)
 	./build/while.tke
 	./$(TK) build examples/calendar.tk -o build/calendar.tke
 	./build/calendar.tke
+	./$(TK) build tests/narrow_ints.tk -o build/narrow_ints.tke
+	./build/narrow_ints.tke
 
 benchmark: $(TK)
 	./$(TK) build bench/cpu_loop.tk -o build/cpu_loop.tke
@@ -391,6 +428,15 @@ feature-models: $(TK)
 feature-models-native: $(TK)
 	$(MAKE) test-native
 
+
+# Runtime trap tests in every backend (native, Tk interpreter,
+# C reference, generated C). Builds the C bootstrap first if needed,
+# then the Tk driver stage1 via bootstrap when missing.
+trap-test: $(TK)
+	@test -x build/tk_stage1 || sh tools/bootstrap.sh
+	sh tools/trap_tests.sh
+
+.PHONY: trap-test
 
 # Tk-native harness: no C bootstrap, shell test logic, or Python.
 suite:

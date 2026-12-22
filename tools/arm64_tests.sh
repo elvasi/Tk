@@ -171,6 +171,17 @@ out(msg+"!", msg[0], len(msg))
 out(msg=="hi", msg!="yo")'
 check bounds_trap 'xs=[1,2]
 out(xs[5])'
+check overflow_i32 'fn main()->i32 {
+  var x:i32=2147483647
+  x=x+1
+  out(x)
+  ret 0
+}'
+check narrow_u8 'fn main()->i32 {
+  var x:u8=255
+  out(x)
+  ret 0
+}'
 check string_negative_trap 'msg="hi"
 out(msg[0-1])'
 reject float 'out(1.5)'

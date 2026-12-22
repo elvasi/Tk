@@ -1,0 +1,33 @@
+// Narrow integer boundaries: every value here is exactly in range
+// and must be accepted by native codegen, the Tk interpreter, the
+// C reference interpreter and generated C. Out-of-range stores are
+// covered by tools/trap_tests.sh (they must trap, not print).
+stc NarrowPoint { x:i32, y:u16 }
+fn narrow_id(v:i8)->i8 { ret v }
+fn main()->i32 {
+  var a:i8=127
+  a=a-255
+  if a!=0-128 { out("FAIL i8"); ret 1 }
+  var b:i16=32767
+  b=b-65535
+  if b!=0-32768 { out("FAIL i16"); ret 1 }
+  var c:i32=2147483647
+  c=c-1
+  if c!=2147483646 { out("FAIL i32"); ret 1 }
+  var d:u8=255
+  d=d-255
+  if d!=0 { out("FAIL u8"); ret 1 }
+  var e:u16=65535
+  e=e-1
+  if e!=65534 { out("FAIL u16"); ret 1 }
+  var f:u32=4294967295
+  f=f-1
+  if f!=4294967294 { out("FAIL u32"); ret 1 }
+  if narrow_id(0-128)!=0-128 { out("FAIL param/return"); ret 1 }
+  var p:NarrowPoint=NarrowPoint{x:2147483647, y:65535}
+  p.x=p.x-1
+  p.y=p.y-1
+  if p.x!=2147483646 || p.y!=65534 { out("FAIL field"); ret 1 }
+  out("narrow integer boundaries: PASS")
+  ret 0
+}

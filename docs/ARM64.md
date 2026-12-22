@@ -13,8 +13,11 @@ compound assignment (including `xs[i] += expr`), `if`/`els`/`elif`,
 `whl`/`while`, `for` ranges with `step`, `brk`/`cnt`,
 `out(integer)`, `out("literal")`, `out(string name)` in main,
 `ret` value/exit code. Division/modulo by zero prints the same
-runtime error as native and exits 1. Overflow is not trapped on
-ARM64 yet.
+runtime error as native and exits 1. Narrow integer stores
+(`i8`/`i16`/`i32`/`u8`/`u16`/`u32` declaration, assignment,
+parameters, returns and `i32` struct fields) trap on range overflow
+with the same message; general `i64` arithmetic overflow is not
+trapped on ARM64 yet.
 
 Stage 4 adds, in main only: static integer arrays (literal,
 index load/store, `len`, `for x in xs`, bounds trap with the native
@@ -64,7 +67,8 @@ instruction subset (hello, loops/if, expressions, comparisons,
 nested break/continue, step, string variables, division by zero,
 fn main, function calls, fib recursion, function locals, mutual
 recursion, Android PIE, ARM64 Mach-O, arrays, for-in, string
-stage 4 arrays/strings, bounds traps, structs, enums/match, plus rejection cases).
+stage 4 arrays/strings, bounds traps, structs, enums/match, narrow
+integer overflow trap, plus rejection cases; 37 checks).
 `tools/fuzz_differential.py` generates 60 deterministic script
 programs and checks native, interpreter, ARM64 ELF and ARM64
 Mach-O outputs agree.

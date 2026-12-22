@@ -10,12 +10,12 @@ use "elf_writer.tk"
 use "file_scanner.tk"
 use "script_mode.tk"
 
-stc NGen { src:str, tokens:array, pos:i32, names:str, code:array, label_id:i32, err_id:i32, break_labels:array, cont_labels:array, label_pos:array, fix_pos:array, fix_label:array, fn_names:str, fn_str_names:str, fn_float_names:str, fn_arr_names:str, fn_labels:array, fn_argcs:array, cur_fn:str, data:array, data_fix_pos:array, data_fix_off:array, str_names:str, arr_names:str, expr_str:bol, expr_float:bol, expr_arr:bol, expr_arr_float:bol, expr_arr_str:bol, struct_names:str, struct_fields:str, struct_field_types:str, enum_names:str, enum_variants:str, var_types:str, const_names:str, const_pos:array, target_val:i32, cache_pos:i32, cache_text:str, cache_slot_name:str, cache_slot:i32, cache_slot_len:i32, cache_vt_name:str, cache_vt:str, cache_vt_len:i32, cache_fn_name:str, cache_fn:i32, cache_fn_len:i32 }
+stc NGen { src:str, tokens:array, pos:i32, names:str, code:array, label_id:i32, err_id:i32, break_labels:array, cont_labels:array, label_pos:array, fix_pos:array, fix_label:array, fn_names:str, fn_str_names:str, fn_float_names:str, fn_arr_names:str, fn_ret_types:str, fn_labels:array, fn_argcs:array, cur_fn:str, data:array, data_fix_pos:array, data_fix_off:array, str_names:str, arr_names:str, expr_str:bol, expr_float:bol, expr_arr:bol, expr_arr_float:bol, expr_arr_str:bol, struct_names:str, struct_fields:str, struct_field_types:str, enum_names:str, enum_variants:str, var_types:str, const_names:str, const_pos:array, target_val:i32, cache_pos:i32, cache_text:str, cache_slot_name:str, cache_slot:i32, cache_slot_len:i32, cache_vt_name:str, cache_vt:str, cache_vt_len:i32, cache_fn_name:str, cache_fn:i32, cache_fn_len:i32 }
 
 fn ng_text(var g:NGen)->str {
   if g.pos>=len(g.tokens) { ret "" }
   if g.cache_pos==g.pos { ret g.cache_text }
-  let tok:i32=g.tokens[g.pos]
+  let tok:i64=g.tokens[g.pos]
   let text:str=str.slice(g.src,scan_start(tok),scan_start(tok)+scan_length(tok))
   g.cache_pos=g.pos
   g.cache_text=text
@@ -126,6 +126,21 @@ fn ng_fn_argc(var g:NGen,name:str)->i32 {
   if idx<0 { ret 0 }
   ret g.fn_argcs[idx]
 }
+fn ng_fn_ret_type(var g:NGen,name:str)->str {
+  var at:i32=str.find(g.fn_ret_types,"|"+name+":")
+  if at<0 { ret "" }
+  var scan_at:i32=at
+  whl scan_at>=0 {
+    at=scan_at
+    let rest:str=str.slice(g.fn_ret_types,scan_at+1,len(g.fn_ret_types))
+    let next:i32=str.find(rest,"|"+name+":")
+    if next<0 { scan_at=0-1 } els { scan_at=scan_at+1+next }
+  }
+  let start:i32=at+len(name)+2
+  var end:i32=start
+  whl end<len(g.fn_ret_types) && g.fn_ret_types[end]!=124 { end=end+1 }
+  ret str.slice(g.fn_ret_types,start,end)
+}
 fn ng_group_index(names:str,name:str)->i32 {
   let at:i32=str.find(names,"|"+name+"|")
   if at<0 { ret 0-1 }
@@ -170,6 +185,9 @@ fn ng_field_type(var g:NGen,var_name:str,field:str)->str {
   if sidx<0 { ret "" }
   let fidx:i32=ng_group_item(g.struct_fields,sidx,field)
   if fidx<0 { ret "" }
+  ret ng_field_type_at(g,sidx,fidx)
+}
+fn ng_field_type_at(var g:NGen,sidx:i32,fidx:i32)->str {
   var group:i32=0
   var pos:i32=1
   whl group<sidx {
@@ -249,6 +267,22 @@ fn ng_load(var g:NGen,slot:i32)->NGen {
 fn ng_store(var g:NGen,slot:i32)->NGen {
   g=ng_b3(g,72,137,133)
   ret ng_imm32(g,4294967296-(slot+1)*8)
+}
+// Narrow integer range check: rax must already hold the value and
+// rcx is scratch. Sign/zero-extend the low bits into rcx and trap
+// (integer overflow, label -34) when they differ from the full
+// 64-bit value, so i8/i16/i32/u8/u16/u32 values can never be
+// stored out of range. Other types emit nothing.
+fn ng_range_check(var g:NGen,vtype:str)->NGen {
+  if vtype=="i8" { g=ng_b4(g,72,15,190,200) }
+  els if vtype=="i16" { g=ng_b4(g,72,15,191,200) }
+  els if vtype=="i32" { g=ng_b3(g,72,99,200) }
+  els if vtype=="u8" { g=ng_b4(g,72,15,182,200) }
+  els if vtype=="u16" { g=ng_b4(g,72,15,183,200) }
+  els if vtype=="u32" { g=ng_b2(g,137,193) }
+  els { ret g }
+  g=ng_b3(g,72,59,200)
+  ret ng_jump2(g,15,133,0-34)
 }
 fn ng_mov_imm(var g:NGen,v:i64)->NGen {
   if v>=0-2147483648 && v<=2147483647 {
@@ -424,8 +458,9 @@ fn ng_primary(var g:NGen)->NGen {
       var more:bol=true
       whl more {
         let fname:str=ng_text(g); g=ng_adv(g); g=ng_accept(g,":")
-        field_idx=push(field_idx,ng_group_item(g.struct_fields,sidx,fname))
-        g=ng_expr(g); g=ng_byte(g,80)
+        let fidx:i32=ng_group_item(g.struct_fields,sidx,fname)
+        field_idx=push(field_idx,fidx)
+        g=ng_expr(g); g=ng_range_check(g,ng_field_type_at(g,sidx,fidx)); g=ng_byte(g,80)
         if ng_is(g,",") { g=ng_adv(g) } els { more=false }
       }
     }
@@ -462,8 +497,8 @@ fn ng_primary(var g:NGen)->NGen {
     if scan_blob_has(g.arr_names,ng_text(g),0,len(ng_text(g))) { arg_is_arr=true }
     if ng_is(g,"[") { arg_is_arr=true }
     if g.pos+2<len(g.tokens) {
-      let dtok:i32=g.tokens[g.pos+1]
-      let ftok:i32=g.tokens[g.pos+2]
+      let dtok:i64=g.tokens[g.pos+1]
+      let ftok:i64=g.tokens[g.pos+2]
       if str.slice(g.src,scan_start(dtok),scan_start(dtok)+scan_length(dtok))=="." {
         let fname2:str=str.slice(g.src,scan_start(ftok),scan_start(ftok)+scan_length(ftok))
         if ng_field_type(g,ng_text(g),fname2)=="array" { arg_is_arr=true }
@@ -853,7 +888,7 @@ fn ng_exit(var g:NGen)->NGen {
 fn ng_stmt(var g:NGen)->NGen {
   let text:str=ng_text(g)
   if (text=="fs" || text=="str" || text=="net") && g.pos+1<len(g.tokens) {
-    let ntok:i32=g.tokens[g.pos+1]
+    let ntok:i64=g.tokens[g.pos+1]
     if str.slice(g.src,scan_start(ntok),scan_start(ntok)+scan_length(ntok))=="." {
       ret ng_expr(g)
     }
@@ -867,17 +902,17 @@ fn ng_stmt(var g:NGen)->NGen {
     g=ng_accept(g,"=")
     let rhs:str=ng_text(g)
     var after_rhs:str=""
-    if g.pos+1<len(g.tokens) { let rtok:i32=g.tokens[g.pos+1]; after_rhs=str.slice(g.src,scan_start(rtok),scan_start(rtok)+scan_length(rtok)) }
+    if g.pos+1<len(g.tokens) { let rtok:i64=g.tokens[g.pos+1]; after_rhs=str.slice(g.src,scan_start(rtok),scan_start(rtok)+scan_length(rtok)) }
     var simple_rhs:bol=after_rhs==";" || after_rhs=="}" || after_rhs==")" || after_rhs=="," || g.pos+1>=len(g.tokens)
     var rhs_str_elem:bol=false
     if rhs=="[" && g.pos+1<len(g.tokens) && scan_kind(g.tokens[g.pos+1])==5 { rhs_str_elem=true }
     var rhs_float_elem:bol=false
     if rhs=="[" && g.pos+1<len(g.tokens) && scan_kind(g.tokens[g.pos+1])==2 {
-      let ftok:i32=g.tokens[g.pos+1]
+      let ftok:i64=g.tokens[g.pos+1]
       if str.contains(str.slice(g.src,scan_start(ftok),scan_start(ftok)+scan_length(ftok)),".") { rhs_float_elem=true }
     }
     if rhs=="[" && g.pos+2<len(g.tokens) && scan_kind(g.tokens[g.pos+2])==2 {
-      let ftok2:i32=g.tokens[g.pos+2]
+      let ftok2:i64=g.tokens[g.pos+2]
       if str.contains(str.slice(g.src,scan_start(ftok2),scan_start(ftok2)+scan_length(ftok2)),".") { rhs_float_elem=true }
     }
     if typed {
@@ -917,11 +952,13 @@ fn ng_stmt(var g:NGen)->NGen {
         g.var_types=g.var_types+name+":i64|"
       }
     }
+    g=ng_range_check(g,ng_var_type(g,name))
     ret ng_store(g,ng_slot(g,name))
   }
   if text=="ret" || text=="return" {
     g=ng_adv(g)
     if ng_is(g,"}") || ng_is(g,";") { g=ng_mov_imm(g,0) } els { g=ng_expr(g) }
+    g=ng_range_check(g,ng_fn_ret_type(g,g.cur_fn))
     if g.cur_fn=="main" { ret ng_exit(g) }
     ret ng_b2(g,201,195)
   }
@@ -976,7 +1013,7 @@ fn ng_stmt(var g:NGen)->NGen {
     whl more {
       var is_str:bol=false
       var after:str=""
-      if g.pos+1<len(g.tokens) { let atok:i32=g.tokens[g.pos+1]; after=str.slice(g.src,scan_start(atok),scan_start(atok)+scan_length(atok)) }
+      if g.pos+1<len(g.tokens) { let atok:i64=g.tokens[g.pos+1]; after=str.slice(g.src,scan_start(atok),scan_start(atok)+scan_length(atok)) }
       var cmp_after:bol=after=="==" || after=="!=" || after=="<" || after==">" || after=="<=" || after==">=" || after=="&&" || after=="||"
       if g.pos<len(g.tokens) && scan_kind(g.tokens[g.pos])==5 && !cmp_after { is_str=true }
       if scan_blob_has(g.str_names,ng_text(g),0,len(ng_text(g))) {
@@ -1063,7 +1100,7 @@ fn ng_stmt(var g:NGen)->NGen {
       g=ng_jump1(g,233,astart)
       ret ng_mark(g,aend)
     }
-    g=ng_expr(g); g=ng_store(g,slot)
+    g=ng_expr(g); g=ng_range_check(g,ng_var_type(g,name)); g=ng_store(g,slot)
     var inclusive:bol=false
     if ng_is(g,"..=") { inclusive=true }
     g=ng_adv(g)
@@ -1093,6 +1130,7 @@ fn ng_stmt(var g:NGen)->NGen {
     g=ng_mark(g,cont_label)
     g=ng_load(g,slot)
     g=ng_b3(g,72,131,192); g=ng_byte(g,step_val)
+    g=ng_range_check(g,ng_var_type(g,name))
     g=ng_store(g,slot)
     g=ng_jump1(g,233,start_label)
     ret ng_mark(g,end_label)
@@ -1118,6 +1156,7 @@ fn ng_stmt(var g:NGen)->NGen {
     g=ng_accept(g,"=")
     g=ng_load(g,ng_slot(g,name)); g=ng_byte(g,80)
     g=ng_expr(g)
+    g=ng_range_check(g,ng_field_type(g,name,fname))
     g=ng_b4(g,72,137,193,88)
     let vtype:str=ng_var_type(g,name)
     let fidx:i32=ng_group_item(g.struct_fields,ng_group_index(g.struct_names,vtype),fname)
@@ -1138,6 +1177,7 @@ fn ng_stmt(var g:NGen)->NGen {
     let push_rhs:bol=ng_text(g)=="push"
     g=ng_expr(g)
     if push_rhs && g.expr_float { g.var_types=g.var_types+name+":array_f64|" }
+    g=ng_range_check(g,ng_var_type(g,name))
     ret ng_store(g,ng_slot(g,name))
   }
   g.pos=g.pos-1
@@ -1159,18 +1199,18 @@ fn ng_print_routine()->array {
 
 fn native_codegen_target(src_in:str,target_val:i32)->array {
   let src:str=script_expand(src_in)
-  var g:NGen=NGen{src:src, tokens:scan_text(src), pos:0, names:"|", code:[], label_id:0, err_id:0, break_labels:[], cont_labels:[], label_pos:[0-1], fix_pos:[], fix_label:[], fn_names:"|", fn_str_names:"|", fn_float_names:"|", fn_arr_names:"|", fn_labels:[], fn_argcs:[], cur_fn:"", data:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], data_fix_pos:[], data_fix_off:[], str_names:"|", arr_names:"|", expr_str:false, expr_float:false, expr_arr:false, expr_arr_float:false, expr_arr_str:false, struct_names:"|", struct_fields:";", struct_field_types:";", enum_names:"|", enum_variants:";", var_types:"|", const_names:"|", const_pos:[], target_val:target_val, cache_pos:0-1, cache_text:"", cache_slot_name:"", cache_slot:0-1, cache_slot_len:0-1, cache_vt_name:"", cache_vt:"", cache_vt_len:0-1, cache_fn_name:"", cache_fn:0-1, cache_fn_len:0-1}
+  var g:NGen=NGen{src:src, tokens:scan_text(src), pos:0, names:"|", code:[], label_id:0, err_id:0, break_labels:[], cont_labels:[], label_pos:[0-1], fix_pos:[], fix_label:[], fn_names:"|", fn_str_names:"|", fn_float_names:"|", fn_arr_names:"|", fn_ret_types:"|", fn_labels:[], fn_argcs:[], cur_fn:"", data:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], data_fix_pos:[], data_fix_off:[], str_names:"|", arr_names:"|", expr_str:false, expr_float:false, expr_arr:false, expr_arr_float:false, expr_arr_str:false, struct_names:"|", struct_fields:";", struct_field_types:";", enum_names:"|", enum_variants:";", var_types:"|", const_names:"|", const_pos:[], target_val:target_val, cache_pos:0-1, cache_text:"", cache_slot_name:"", cache_slot:0-1, cache_slot_len:0-1, cache_vt_name:"", cache_vt:"", cache_vt_len:0-1, cache_fn_name:"", cache_fn:0-1, cache_fn_len:0-1}
   // collect const declarations
   var cat:i32=0
   whl cat+1<len(g.tokens) {
-    let ctok:i32=g.tokens[cat]
+    let ctok:i64=g.tokens[cat]
     let cword:str=str.slice(src,scan_start(ctok),scan_start(ctok)+scan_length(ctok))
     if cword=="const" {
-      let ntok2:i32=g.tokens[cat+1]
+      let ntok2:i64=g.tokens[cat+1]
       let cname:str=str.slice(src,scan_start(ntok2),scan_start(ntok2)+scan_length(ntok2))
       var scan2:i32=cat+2
       whl scan2<len(g.tokens) {
-        let etok:i32=g.tokens[scan2]
+        let etok:i64=g.tokens[scan2]
         let eword:str=str.slice(src,scan_start(etok),scan_start(etok)+scan_length(etok))
         if eword=="=" { scan2=len(g.tokens) } els { scan2=scan2+1 }
       }
@@ -1178,7 +1218,7 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
       scan2=cat+2
       var found:bol=false
       whl !found && scan2<len(g.tokens) {
-        let etok2:i32=g.tokens[scan2]
+        let etok2:i64=g.tokens[scan2]
         let eword2:str=str.slice(src,scan_start(etok2),scan_start(etok2)+scan_length(etok2))
         if eword2=="=" { found=true } els { scan2=scan2+1 }
       }
@@ -1190,18 +1230,18 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
   // collect struct/enum declarations
   var sat:i32=0
   whl sat+1<len(g.tokens) {
-    let stok:i32=g.tokens[sat]
+    let stok:i64=g.tokens[sat]
     let sword:str=str.slice(src,scan_start(stok),scan_start(stok)+scan_length(stok))
     if sword=="stc" || sword=="struct" || sword=="enm" || sword=="enum" {
       let is_struct:bol=sword=="stc" || sword=="struct"
-      let ntok:i32=g.tokens[sat+1]
+      let ntok:i64=g.tokens[sat+1]
       let dname:str=str.slice(src,scan_start(ntok),scan_start(ntok)+scan_length(ntok))
       var items:str="|"
       var item_types:str="|"
       var scan:i32=sat+2
       var depth:i32=0
       whl scan<len(g.tokens) {
-        let ttok:i32=g.tokens[scan]
+        let ttok:i64=g.tokens[scan]
         let tword:str=str.slice(src,scan_start(ttok),scan_start(ttok)+scan_length(ttok))
         if tword=="{" { depth=depth+1; scan=scan+1 }
         els {
@@ -1211,7 +1251,7 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
               // field/variant name: next token is : (struct) or , ) } ( (enum)
               var take:bol=false
               if scan+1<len(g.tokens) {
-                let xtok:i32=g.tokens[scan+1]
+                let xtok:i64=g.tokens[scan+1]
                 let xword:str=str.slice(src,scan_start(xtok),scan_start(xtok)+scan_length(xtok))
                 if is_struct && xword==":" { take=true }
                 if !is_struct && (xword=="," || xword=="}" || xword=="(") { take=true }
@@ -1219,7 +1259,7 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
               if take {
                 items=items+tword+"|"
                 if is_struct && scan+2<len(g.tokens) {
-                  let ytok:i32=g.tokens[scan+2]
+                  let ytok:i64=g.tokens[scan+2]
                   item_types=item_types+str.slice(src,scan_start(ytok),scan_start(ytok)+scan_length(ytok))+"|"
                 } els { item_types=item_types+"i64|" }
               }
@@ -1242,15 +1282,15 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
   // collect function definitions and assign labels
   var at:i32=0
   whl at+1<len(g.tokens) {
-    let tok:i32=g.tokens[at]
+    let tok:i64=g.tokens[at]
     let word:str=str.slice(src,scan_start(tok),scan_start(tok)+scan_length(tok))
-    let tok2:i32=g.tokens[at+1]
+    let tok2:i64=g.tokens[at+1]
     let word2:str=str.slice(src,scan_start(tok2),scan_start(tok2)+scan_length(tok2))
     if word=="fn" {
       g=ng_new_label(g)
       g.fn_names=g.fn_names+word2+"|"
       if at+2<len(g.tokens) {
-        let gtok:i32=g.tokens[at+2]
+        let gtok:i64=g.tokens[at+2]
         if str.slice(src,scan_start(gtok),scan_start(gtok)+scan_length(gtok))=="<" { g.fn_str_names=g.fn_str_names+word2+"<T>|" }
       }
       g.fn_labels=push(g.fn_labels,g.label_id)
@@ -1258,7 +1298,7 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
       var argc:i32=0
       var depth:i32=0
       whl scan<len(g.tokens) {
-        let stok:i32=g.tokens[scan]
+        let stok:i64=g.tokens[scan]
         let sword:str=str.slice(src,scan_start(stok),scan_start(stok)+scan_length(stok))
         if sword=="(" { depth=depth+1 }
         if sword==")" { depth=depth-1; if depth==0 { scan=len(g.tokens) } }
@@ -1270,22 +1310,23 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
       var rscan:i32=at+2
       var rdepth:i32=0
       whl rscan+2<len(g.tokens) {
-        let rtok:i32=g.tokens[rscan]
+        let rtok:i64=g.tokens[rscan]
         let rword:str=str.slice(src,scan_start(rtok),scan_start(rtok)+scan_length(rtok))
         if rword=="(" { rdepth=rdepth+1 }
         if rword==")" {
           rdepth=rdepth-1
           if rdepth==0 {
-            let atok:i32=g.tokens[rscan+1]
+            let atok:i64=g.tokens[rscan+1]
             let aword:str=str.slice(src,scan_start(atok),scan_start(atok)+scan_length(atok))
             if aword=="->" {
-              let ttok:i32=g.tokens[rscan+2]
+              let ttok:i64=g.tokens[rscan+2]
               let tword:str=str.slice(src,scan_start(ttok),scan_start(ttok)+scan_length(ttok))
               if tword=="str" { g.fn_str_names=g.fn_str_names+word2+"|" }
               if tword=="f64" || tword=="f32" || tword=="float" { g.fn_float_names=g.fn_float_names+word2+"|" }
               if tword=="array" { g.fn_arr_names=g.fn_arr_names+word2+"|" }
               if tword=="array_str" { g.fn_arr_names=g.fn_arr_names+word2+"|"+word2+"<s>|" }
               if tword=="array_f64" { g.fn_arr_names=g.fn_arr_names+word2+"|"+word2+"<f>|" }
+              g.fn_ret_types=g.fn_ret_types+word2+":"+tword+"|"
             }
             rscan=len(g.tokens)
           }
@@ -1302,7 +1343,7 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
   // emit each function
   at=0
   whl at+1<len(g.tokens) && g.err_id==0 {
-    let tok:i32=g.tokens[at]
+    let tok:i64=g.tokens[at]
     let word:str=str.slice(src,scan_start(tok),scan_start(tok)+scan_length(tok))
     if word=="fn" {
       g.pos=at+1
@@ -1316,7 +1357,7 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
       var fscan:i32=g.pos
       var is_fwd:bol=false
       whl fscan<len(g.tokens) {
-        let ftok:i32=g.tokens[fscan]
+        let ftok:i64=g.tokens[fscan]
         let fword:str=str.slice(src,scan_start(ftok),scan_start(ftok)+scan_length(ftok))
         if fword==";" { is_fwd=true; fscan=len(g.tokens) }
         if fword=="{" { fscan=len(g.tokens) }
@@ -1346,6 +1387,7 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
           g=ng_declare(g,pname)
           // copy stack argument (rbp+16+param*8, pushed in order) to slot
           g=ng_b3(g,72,139,69); g=ng_byte(g,16+(ng_fn_argc(g,fname)-1-param)*8)
+          g=ng_range_check(g,ng_var_type(g,pname))
           g=ng_store(g,ng_slot(g,pname))
           param=param+1
           if ng_is(g,",") { g=ng_adv(g) } els { more=false }
@@ -1721,16 +1763,16 @@ fn ng_strip_main(src:str)->str {
   var out_src:str=src
   var i:i32=0
   whl i+1<len(tokens) {
-    let tok:i32=tokens[i]
+    let tok:i64=tokens[i]
     let word:str=str.slice(src,scan_start(tok),scan_start(tok)+scan_length(tok))
-    let ntok:i32=tokens[i+1]
+    let ntok:i64=tokens[i+1]
     let nword:str=str.slice(src,scan_start(ntok),scan_start(ntok)+scan_length(ntok))
     if word=="fn" && nword=="main" {
       var scan:i32=i+2
       var depth:i32=0
       var started:bol=false
       whl scan<len(tokens) {
-        let ttok:i32=tokens[scan]
+        let ttok:i64=tokens[scan]
         let tword:str=str.slice(src,scan_start(ttok),scan_start(ttok)+scan_length(ttok))
         if tword=="{" { depth=depth+1; started=true }
         if tword=="}" {
@@ -1755,10 +1797,10 @@ fn ng_load_module(path:str,seen:str,is_root:bol)->str {
   var combined:str=""
   var i:i32=0
   whl i+1<len(tokens) {
-    let tok:i32=tokens[i]
+    let tok:i64=tokens[i]
     let word:str=str.slice(src,scan_start(tok),scan_start(tok)+scan_length(tok))
     if word=="use" && scan_kind(tokens[i+1])==5 {
-      let ptok:i32=tokens[i+1]
+      let ptok:i64=tokens[i+1]
       let rel:str=str.slice(src,scan_start(ptok)+1,scan_start(ptok)+scan_length(ptok)-1)
       combined=combined+ng_load_module(ng_dir_of(path)+rel,seen+"|"+path+"|",false)
     }

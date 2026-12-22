@@ -49,13 +49,13 @@ fn tc_fn_name_at(var p:Parser,node:i32)->str {
   // fn node token index points just past "fn"; name is the next token
   let at:i32=p.ast[node]/32
   if at>=len(p.tokens) { ret "" }
-  let tok:i32=p.tokens[at]
+  let tok:i64=p.tokens[at]
   ret str.slice(p.src,scan_start(tok),scan_start(tok)+scan_length(tok))
 }
 
 fn tc_token_text(var p:Parser,at:i32)->str {
   if at<0 || at>=len(p.tokens) { ret "" }
-  let tok:i32=p.tokens[at]
+  let tok:i64=p.tokens[at]
   ret str.slice(p.src,scan_start(tok),scan_start(tok)+scan_length(tok))
 }
 
@@ -948,7 +948,7 @@ fn tc_imported_names_seen(path:str,src:str,seen_in:str)->str {
   }
   for i in 0..len(ptoks) {
     if scan_token_is(src,ptoks[i],"use") && i+1<len(ptoks) {
-      let tok:i32=ptoks[i+1]
+      let tok:i64=ptoks[i+1]
       let rel:str=str.slice(src,scan_start(tok)+1,scan_start(tok)+scan_length(tok)-1)
       let full:str=dir+rel
       if fs.exists(full) && !str.contains(seen,"|"+full+"|") {
@@ -957,7 +957,7 @@ fn tc_imported_names_seen(path:str,src:str,seen_in:str)->str {
         let qtoks:array=scan_text(qsrc)
         for j in 0..len(qtoks)-1 {
           if scan_token_is(qsrc,qtoks[j],"fn") || scan_token_is(qsrc,qtoks[j],"stc") || scan_token_is(qsrc,qtoks[j],"struct") {
-            let ntok:i32=qtoks[j+1]
+            let ntok:i64=qtoks[j+1]
             names=names+str.slice(qsrc,scan_start(ntok),scan_start(ntok)+scan_length(ntok))+"|"
           }
         }

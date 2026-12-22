@@ -34,13 +34,15 @@ fn main()->i32 {
     ret 2
   }
   if argv(1)=="--help" || argv(1)=="help" {
-    out("Tk driver 0.9.164 (written in Tk)")
+    out("Tk driver 0.9.165 (written in Tk)")
     out("usage: tk build|run|check|tokens|ast input.tk [output]")
     out("       tk repl | tk pkg [init|check|build|publish|list|search|install] | tk doctor | tk fmt file.tk | tk test file.tk | tk suite | tk interp file.tk | tk debug file.tk [break-word]")
     out("       tk keywords | tk --version")
+    out("note: this is the Tk-written driver; output is positional, no -o flag.")
+    out("      the C bootstrap 0.7.0 (make -> build/tk) uses the old -o out.tke syntax.")
     ret 0
   }
-  if argv(1)=="--version" { out("Tk driver 0.9.164 (written in Tk)"); ret 0 }
+  if argv(1)=="--version" { out("Tk driver 0.9.165 (written in Tk)"); ret 0 }
   if argv(1)=="keywords" || argv(1)=="keyword" {
     let words:str="fn|let|var|if|else|while|return|use|true|false|for|in|break|continue|match|case|default|when|loop|until|then|yield|defer|try|catch|finally|throw|panic|recover|outcome|option|some|none|success|err|struct|enum|union|type|trait|impl|where|self|Self|mut|const|static|ref|move|copy|shared|alloc|free|arena|stack|heap|unsafe|safe|volatile|atomic|thread|async|await|spawn|parallel|mutex|lock|unlock|channel|select|module|import|export|package|public|private|protected|internal|extern|link|abi|inline|noinline|comptime|compile|runtime|vector|simd|gpu|kernel|device|target|feature|debug|release|test|bench|reflect|macro|asm|els|whl|ret|brk|cnt|stc|enm|mtc|typ|step|as|"
     let active:str="|fn|let|var|if|else|while|return|use|true|false|for|in|match|some|none|err|struct|enum|const|els|whl|ret|brk|cnt|stc|enm|mtc|typ|as|"
@@ -66,7 +68,7 @@ fn main()->i32 {
   }
   if argv(1)=="doctor" {
     out("Tk doctor")
-    out("version 0.9.164")
+    out("version 0.9.165")
     if fs.exists("tk.pkg") { out("tk.pkg found") } els { out("tk.pkg missing (tk pkg init creates one)") }
     if fs.exists("examples/hello.tk") { out("examples/hello.tk found") } els { out("examples not in this folder") }
     out("targets: .tke Linux ELF, .exe Windows PE, .mac Mach-O stage 1, .arm ARM64 ELF stage 5, .apie ARM64 PIE stage 2, .amach ARM64 Mach-O stage 1")
@@ -124,7 +126,7 @@ fn main()->i32 {
         start=i+1
       }
     }
-    let run_list:str="examples/hello.tk|examples/math.tk|examples/compact_names.tk|examples/compact.tk|examples/arrays.tk|examples/script.tk|examples/script_import.tk|examples/map.tk|examples/float_native.tk|tests/valid_while.tk|tests/arrays.tk|tests/file_io.tk|tests/audit_regressions.tk|tests/for_loops.tk|tests/correctness_regressions.tk|tests/module_main.tk|tests/structs_enums_match.tk|tests/everyday_tools.tk|tests/valid_functions.tk|tests/math_stdlib.tk|tests/geom_stdlib.tk|tests/compact_registry.tk|tests/logic_values.tk|stdlib/math.tk|stdlib/bitops.tk|stdlib/bytecell.tk|stdlib/u128.tk|stdlib/utf8_stream.tk|examples/canvas.tk|examples/http_server.tk|examples/tensor.tk|examples/tensor_f64.tk|examples/canvas_game.tk|examples/framebuffer.tk|examples/debug_trace.tk|examples/divmod.tk|examples/const_ops.tk|examples/json.tk|examples/collections.tk|examples/random.tk|examples/time.tk|examples/stdlib_math.tk|examples/text.tk|stdlib/text.tk|examples/csv.tk|stdlib/csv.tk|tests/empty_string.tk|"
+    let run_list:str="examples/hello.tk|examples/math.tk|examples/compact_names.tk|examples/compact.tk|examples/arrays.tk|examples/script.tk|examples/script_import.tk|examples/map.tk|examples/float_native.tk|tests/valid_while.tk|tests/arrays.tk|tests/file_io.tk|tests/audit_regressions.tk|tests/for_loops.tk|tests/correctness_regressions.tk|tests/module_main.tk|tests/structs_enums_match.tk|tests/everyday_tools.tk|tests/valid_functions.tk|tests/math_stdlib.tk|tests/geom_stdlib.tk|tests/compact_registry.tk|tests/logic_values.tk|stdlib/math.tk|stdlib/bitops.tk|stdlib/bytecell.tk|stdlib/u128.tk|stdlib/utf8_stream.tk|examples/canvas.tk|examples/http_server.tk|examples/tensor.tk|examples/tensor_f64.tk|examples/canvas_game.tk|examples/framebuffer.tk|examples/debug_trace.tk|examples/divmod.tk|examples/const_ops.tk|examples/json.tk|examples/collections.tk|examples/random.tk|examples/time.tk|examples/stdlib_math.tk|examples/text.tk|stdlib/text.tk|examples/csv.tk|stdlib/csv.tk|tests/empty_string.tk|tests/narrow_ints.tk|"
     start=0
     for i in 0..len(run_list) {
       if run_list[i]==124 {
@@ -260,7 +262,7 @@ fn main()->i32 {
         repl_prefix=""
         out("cleared")
       } els if line=="version" {
-        out("Tk driver 0.9.164 (written in Tk)")
+        out("Tk driver 0.9.165 (written in Tk)")
       } els if str.starts(line,"let ") || str.starts(line,"var ") {
         repl_prefix=repl_prefix+line+"; "
         out("stored")

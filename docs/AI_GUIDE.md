@@ -1,6 +1,6 @@
 # Tk — AI quick reference
 
-Current checkpoint: **v0.9.164**. The Tk-written driver compiles Tk
+Current checkpoint: **v0.9.165**. The Tk-written driver compiles Tk
 byte-identically (`make bootstrap`); the C11 bootstrap remains for the
 first build and as reference. `tk build` emits native executables
 directly, no C/cc/linker.
@@ -23,7 +23,12 @@ fn main()->i32 {
 ```
 
 - Compact spellings: `els`, `whl`, `ret`, `brk`, `cnt`, `bol`, `v0d`
-  (legacy `else`/`while`/`return`/`break`/`continue`/`bool`/`void` also work).
+  (legacy `else`/`while`/`return`/`break`/`continue`/`bool`/`void` also work;
+  write `ret`, not `return`, in new code).
+- Narrow integers `i8`/`i16`/`i32`/`u8`/`u16`/`u32` trap on
+  out-of-range declaration, assignment, parameter, return and
+  struct-field stores in every backend. Use `i64` for counters and
+  packed values that can exceed the narrow range.
 - `let` immutable, `var` mutable; typed functions; blocks are scopes.
 - Integer arrays: literals, indexing, `len`, index assignment, `push`.
 - Text file I/O: `fs.read`, `fs.write`, `fs.exists`; `len(text)`, `text[i]`.

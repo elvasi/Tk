@@ -2,7 +2,7 @@
 #mode app
 
 fn cal_pw(val:f64)->f64 {
-    return val*val
+    ret val*val
 }
 
 fn main()->i32 {
@@ -10,6 +10,6 @@ fn main()->i32 {
     let mey:i32=500
     let pw:f64=cal_pw(5.0)
     out("tm",tm,"mey",mey,"pw",pw)
-    return 0
+    ret 0
 }
 

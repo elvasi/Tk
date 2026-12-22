@@ -4,35 +4,35 @@
 // Seven bytes are packed into one signed i64 (maximum 2^56-1).
 // This is real value storage, not a dynamic heap buffer or byte pointer.
 
-fn tk_cell_capacity()->i32 { return 7 }
-fn tk_cell_valid(packed:i64)->bool { if packed<0 { return false }
-    return packed/72057594037927936==0 }
+fn tk_cell_capacity()->i32 { ret 7 }
+fn tk_cell_valid(packed:i64)->bool { if packed<0 { ret false }
+    ret packed/72057594037927936==0 }
 fn tk_cell_pow256(index:i32)->i64 {
-    if index<0 || index>6 { return -1 }
+    if index<0 || index>6 { ret -1 }
     var p:i64=1
     var i:i32=0
     while i<index { p=p*256; i=i+1 }
-    return p
+    ret p
 }
 fn tk_cell_get(packed:i64,index:i32)->i32 {
-    if !tk_cell_valid(packed) { return -1 }
+    if !tk_cell_valid(packed) { ret -1 }
     let place:i64=tk_cell_pow256(index)
-    if place<0 { return -1 }
-    return (packed/place)%256
+    if place<0 { ret -1 }
+    ret (packed/place)%256
 }
 fn tk_cell_set(packed:i64,index:i32,value:i32)->i64 {
-    if !tk_cell_valid(packed) || value<0 || value>255 { return -1 }
+    if !tk_cell_valid(packed) || value<0 || value>255 { ret -1 }
     let place:i64=tk_cell_pow256(index)
-    if place<0 { return -1 }
+    if place<0 { ret -1 }
     let old:i64=(packed/place)%256
-    return packed-old*place+value*place
+    ret packed-old*place+value*place
 }
 fn tk_cell_append(packed:i64,len:i32,value:i32)->i64 {
-    if !tk_cell_valid(packed) || len<0 || len>=7 || value<0 || value>255 { return -1 }
-    return tk_cell_set(packed,len,value)
+    if !tk_cell_valid(packed) || len<0 || len>=7 || value<0 || value>255 { ret -1 }
+    ret tk_cell_set(packed,len,value)
 }
 fn tk_cell_insert(packed:i64,len:i32,index:i32,value:i32)->i64 {
-    if !tk_cell_valid(packed) || len<0 || len>=7 || index<0 || index>len || value<0 || value>255 { return -1 }
+    if !tk_cell_valid(packed) || len<0 || len>=7 || index<0 || index>len || value<0 || value>255 { ret -1 }
     var result:i64=packed
     var i:i32=len
     while i>index {
@@ -40,10 +40,10 @@ fn tk_cell_insert(packed:i64,len:i32,index:i32,value:i32)->i64 {
         result=tk_cell_set(result,i,prior)
         i=i-1
     }
-    return tk_cell_set(result,index,value)
+    ret tk_cell_set(result,index,value)
 }
 fn tk_cell_remove(packed:i64,len:i32,index:i32)->i64 {
-    if !tk_cell_valid(packed) || len<0 || len>7 || index<0 || index>=len { return -1 }
+    if !tk_cell_valid(packed) || len<0 || len>7 || index<0 || index>=len { ret -1 }
     var result:i64=packed
     var i:i32=index
     while i<len-1 {
@@ -51,91 +51,91 @@ fn tk_cell_remove(packed:i64,len:i32,index:i32)->i64 {
         result=tk_cell_set(result,i,next)
         i=i+1
     }
-    return tk_cell_set(result,len-1,0)
+    ret tk_cell_set(result,len-1,0)
 }
 fn tk_cell_equal_prefix(a:i64,b:i64,len:i32)->bool {
-    if !tk_cell_valid(a) || !tk_cell_valid(b) || len<0 || len>7 { return false }
+    if !tk_cell_valid(a) || !tk_cell_valid(b) || len<0 || len>7 { ret false }
     var i:i32=0
-    while i<len { if tk_cell_get(a,i)!=tk_cell_get(b,i) { return false }; i=i+1 }
-    return true
+    while i<len { if tk_cell_get(a,i)!=tk_cell_get(b,i) { ret false }; i=i+1 }
+    ret true
 }
 fn tk_cell_fill(len:i32,value:i32)->i64 {
-    if len<0 || len>7 || value<0 || value>255 { return -1 }
+    if len<0 || len>7 || value<0 || value>255 { ret -1 }
     var result:i64=0
     var i:i32=0
     while i<len { result=tk_cell_set(result,i,value); i=i+1 }
-    return result
+    ret result
 }
 fn tk_cell_reverse(packed:i64,len:i32)->i64 {
-    if !tk_cell_valid(packed) || len<0 || len>7 { return -1 }
+    if !tk_cell_valid(packed) || len<0 || len>7 { ret -1 }
     var result:i64=0
     var i:i32=0
     while i<len { result=tk_cell_set(result,i,tk_cell_get(packed,len-1-i)); i=i+1 }
-    return result
+    ret result
 }
 fn tk_cell_find(packed:i64,len:i32,value:i32)->i32 {
-    if !tk_cell_valid(packed) || len<0 || len>7 || value<0 || value>255 { return -1 }
+    if !tk_cell_valid(packed) || len<0 || len>7 || value<0 || value>255 { ret -1 }
     var i:i32=0
-    while i<len { if tk_cell_get(packed,i)==value { return i }; i=i+1 }
-    return -1
+    while i<len { if tk_cell_get(packed,i)==value { ret i }; i=i+1 }
+    ret -1
 }
 fn tk_cell_compare(a:i64,b:i64,len:i32)->i32 {
-    if !tk_cell_valid(a) || !tk_cell_valid(b) || len<0 || len>7 { return 2 }
+    if !tk_cell_valid(a) || !tk_cell_valid(b) || len<0 || len>7 { ret 2 }
     var i:i32=0
     while i<len {
         let av:i32=tk_cell_get(a,i)
         let bv:i32=tk_cell_get(b,i)
-        if av<bv { return -1 }
-        if av>bv { return 1 }
+        if av<bv { ret -1 }
+        if av>bv { ret 1 }
         i=i+1
     }
-    return 0
+    ret 0
 }
 fn tk_cell_copy(packed:i64,source_len:i32,start:i32,count:i32)->i64 {
-    if !tk_cell_valid(packed) || source_len<0 || source_len>7 || start<0 || count<0 || start>source_len || count>source_len-start { return -1 }
+    if !tk_cell_valid(packed) || source_len<0 || source_len>7 || start<0 || count<0 || start>source_len || count>source_len-start { ret -1 }
     var result:i64=0
     var i:i32=0
     while i<count { result=tk_cell_set(result,i,tk_cell_get(packed,start+i)); i=i+1 }
-    return result
+    ret result
 }
 fn tk_cell_sum(packed:i64,len:i32)->i32 {
-    if !tk_cell_valid(packed) || len<0 || len>7 { return -1 }
+    if !tk_cell_valid(packed) || len<0 || len>7 { ret -1 }
     var total:i32=0
     var i:i32=0
     while i<len { total=total+tk_cell_get(packed,i); i=i+1 }
-    return total
+    ret total
 }
 fn main()->i32 {
-    if tk_cell_capacity()!=7 { out("BYTECELL CAPACITY FAIL"); return 1 }
+    if tk_cell_capacity()!=7 { out("BYTECELL CAPACITY FAIL"); ret 1 }
     let empty:i64=0
-    if !tk_cell_valid(empty) || tk_cell_valid(-1) || tk_cell_valid(72057594037927936) { out("BYTECELL VALIDATION FAIL"); return 1 }
+    if !tk_cell_valid(empty) || tk_cell_valid(-1) || tk_cell_valid(72057594037927936) { out("BYTECELL VALIDATION FAIL"); ret 1 }
     let a:i64=tk_cell_append(empty,0,65)
     let ab:i64=tk_cell_append(a,1,66)
     let abc:i64=tk_cell_append(ab,2,255)
-    if tk_cell_get(abc,0)!=65 || tk_cell_get(abc,1)!=66 || tk_cell_get(abc,2)!=255 { out("BYTECELL APPEND/GET FAIL"); return 1 }
-    if tk_cell_get(abc,7)!=-1 || tk_cell_set(abc,0,256)!=-1 || tk_cell_append(abc,7,1)!=-1 { out("BYTECELL BOUNDS FAIL"); return 1 }
+    if tk_cell_get(abc,0)!=65 || tk_cell_get(abc,1)!=66 || tk_cell_get(abc,2)!=255 { out("BYTECELL APPEND/GET FAIL"); ret 1 }
+    if tk_cell_get(abc,7)!=-1 || tk_cell_set(abc,0,256)!=-1 || tk_cell_append(abc,7,1)!=-1 { out("BYTECELL BOUNDS FAIL"); ret 1 }
     let changed:i64=tk_cell_set(abc,1,90)
-    if tk_cell_get(changed,1)!=90 || tk_cell_get(abc,1)!=66 { out("BYTECELL IMMUTABLE UPDATE FAIL"); return 1 }
+    if tk_cell_get(changed,1)!=90 || tk_cell_get(abc,1)!=66 { out("BYTECELL IMMUTABLE UPDATE FAIL"); ret 1 }
     let inserted:i64=tk_cell_insert(abc,3,1,88)
-    if tk_cell_get(inserted,0)!=65 || tk_cell_get(inserted,1)!=88 || tk_cell_get(inserted,2)!=66 || tk_cell_get(inserted,3)!=255 { out("BYTECELL INSERT FAIL"); return 1 }
+    if tk_cell_get(inserted,0)!=65 || tk_cell_get(inserted,1)!=88 || tk_cell_get(inserted,2)!=66 || tk_cell_get(inserted,3)!=255 { out("BYTECELL INSERT FAIL"); ret 1 }
     let removed:i64=tk_cell_remove(inserted,4,1)
-    if tk_cell_get(removed,0)!=65 || tk_cell_get(removed,1)!=66 || tk_cell_get(removed,2)!=255 || tk_cell_get(removed,3)!=0 { out("BYTECELL REMOVE FAIL"); return 1 }
-    if !tk_cell_equal_prefix(abc,removed,3) || tk_cell_equal_prefix(abc,changed,3) || tk_cell_equal_prefix(abc,removed,8) { out("BYTECELL PREFIX FAIL"); return 1 }
+    if tk_cell_get(removed,0)!=65 || tk_cell_get(removed,1)!=66 || tk_cell_get(removed,2)!=255 || tk_cell_get(removed,3)!=0 { out("BYTECELL REMOVE FAIL"); ret 1 }
+    if !tk_cell_equal_prefix(abc,removed,3) || tk_cell_equal_prefix(abc,changed,3) || tk_cell_equal_prefix(abc,removed,8) { out("BYTECELL PREFIX FAIL"); ret 1 }
     let full:i64=72057594037927935
-    if tk_cell_get(full,6)!=255 || tk_cell_set(full,6,0)!=281474976710655 { out("BYTECELL TOP BYTE FAIL"); return 1 }
+    if tk_cell_get(full,6)!=255 || tk_cell_set(full,6,0)!=281474976710655 { out("BYTECELL TOP BYTE FAIL"); ret 1 }
     let filled:i64=tk_cell_fill(7,170)
-    if !tk_cell_valid(filled) || tk_cell_get(filled,0)!=170 || tk_cell_get(filled,6)!=170 || tk_cell_fill(8,1)!=-1 { out("BYTECELL FILL FAIL"); return 1 }
+    if !tk_cell_valid(filled) || tk_cell_get(filled,0)!=170 || tk_cell_get(filled,6)!=170 || tk_cell_fill(8,1)!=-1 { out("BYTECELL FILL FAIL"); ret 1 }
     let reversed:i64=tk_cell_reverse(abc,3)
-    if tk_cell_get(reversed,0)!=255 || tk_cell_get(reversed,1)!=66 || tk_cell_get(reversed,2)!=65 || tk_cell_reverse(abc,8)!=-1 { out("BYTECELL REVERSE FAIL"); return 1 }
-    if tk_cell_find(abc,3,66)!=1 || tk_cell_find(abc,3,7)!=-1 || tk_cell_find(abc,3,256)!=-1 { out("BYTECELL FIND FAIL"); return 1 }
-    if tk_cell_compare(abc,abc,3)!=0 || tk_cell_compare(abc,changed,3)!=-1 || tk_cell_compare(changed,abc,3)!=1 || tk_cell_compare(abc,abc,8)!=2 { out("BYTECELL COMPARE FAIL"); return 1 }
+    if tk_cell_get(reversed,0)!=255 || tk_cell_get(reversed,1)!=66 || tk_cell_get(reversed,2)!=65 || tk_cell_reverse(abc,8)!=-1 { out("BYTECELL REVERSE FAIL"); ret 1 }
+    if tk_cell_find(abc,3,66)!=1 || tk_cell_find(abc,3,7)!=-1 || tk_cell_find(abc,3,256)!=-1 { out("BYTECELL FIND FAIL"); ret 1 }
+    if tk_cell_compare(abc,abc,3)!=0 || tk_cell_compare(abc,changed,3)!=-1 || tk_cell_compare(changed,abc,3)!=1 || tk_cell_compare(abc,abc,8)!=2 { out("BYTECELL COMPARE FAIL"); ret 1 }
     let copied:i64=tk_cell_copy(abc,3,1,2)
-    if tk_cell_get(copied,0)!=66 || tk_cell_get(copied,1)!=255 || tk_cell_get(copied,2)!=0 || tk_cell_copy(abc,3,2,2)!=-1 { out("BYTECELL COPY FAIL"); return 1 }
-    if tk_cell_sum(abc,3)!=386 || tk_cell_sum(abc,8)!=-1 { out("BYTECELL SUM FAIL"); return 1 }
+    if tk_cell_get(copied,0)!=66 || tk_cell_get(copied,1)!=255 || tk_cell_get(copied,2)!=0 || tk_cell_copy(abc,3,2,2)!=-1 { out("BYTECELL COPY FAIL"); ret 1 }
+    if tk_cell_sum(abc,3)!=386 || tk_cell_sum(abc,8)!=-1 { out("BYTECELL SUM FAIL"); ret 1 }
     out("Tk inline byte-cell: PASS")
     out("7-byte packed storage, checked get/set, append, insert, remove: PASS")
     out("Operations: fill, reverse, find, lexicographic compare, checked copy and byte sum")
     out("Limit: fixed-width scalar cell; not a dynamic byte buffer")
-    return 0
+    ret 0
 }
 

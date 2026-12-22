@@ -235,6 +235,17 @@ class Emu:
             else:
                 self.set(rd, self.get(ra) + product)
                 name = f"madd x{rd}, x{rn}, x{rm}, x{ra}"
+        elif word & 0xFFC00000 in (0x93400000, 0xD3400000):
+            # sbfm/ubfm x, x, #0, #imms: sxtb/sxth/sxtw/uxtb/uxth/uxtw
+            immr, imms = (word >> 16) & 63, (word >> 10) & 63
+            if immr != 0:
+                raise ValueError(f"undecoded sbfm/ubfm {word:#010x} at {pc:#x}")
+            bits = imms + 1
+            value = self.get(rn) & ((1 << bits) - 1)
+            if word & 0xFFC00000 == 0x93400000:
+                value = sx(value, bits) & MASK64
+            self.set(rd, value)
+            name = f"{'s' if word & 0xFFC00000 == 0x93400000 else 'u'}xt{bits} x{rd}, w{rn}"
         elif word & 0xFF200000 in (0x8B000000, 0xCB000000, 0xEB000000,
                                     0xAA000000, 0x8A000000):
             a, b = self.get(rn), self.get(rm)

@@ -12,36 +12,36 @@ fn tk_u128_word_limb(value:i64,index:i32)->i64 {
     if high<0 { high=high+4294967296 }
     var low:i64=rem
     if low<0 { low=low+4294967296 }
-    if index==0 { return low%65536 }
-    if index==1 { return low/65536 }
-    if index==2 { return high%65536 }
-    if index==3 { return high/65536 }
-    return -1
+    if index==0 { ret low%65536 }
+    if index==1 { ret low/65536 }
+    if index==2 { ret high%65536 }
+    if index==3 { ret high/65536 }
+    ret -1
 }
 
 fn tk_u128_get_limb(hi:i64,lo:i64,index:i32)->i64 {
-    if index<0 || index>7 { return -1 }
-    if index<4 { return tk_u128_word_limb(lo,index) }
-    return tk_u128_word_limb(hi,index-4)
+    if index<0 || index>7 { ret -1 }
+    if index<4 { ret tk_u128_word_limb(lo,index) }
+    ret tk_u128_word_limb(hi,index-4)
 }
 
 fn tk_u128_pack_words(l0:i64,l1:i64,l2:i64,l3:i64)->i64 {
     var high:i64=l3*65536+l2
     let low:i64=l1*65536+l0
     if high>=2147483648 { high=high-4294967296 }
-    return high*4294967296+low
+    ret high*4294967296+low
 }
 
 fn tk_u128_set_word(lo:i64,index:i32,value:i64)->i64 {
-    if index<0 || index>3 || value<0 || value>65535 { return -1 }
-    if index==0 { return tk_u128_pack_words(value,tk_u128_word_limb(lo,1),tk_u128_word_limb(lo,2),tk_u128_word_limb(lo,3)) }
-    if index==1 { return tk_u128_pack_words(tk_u128_word_limb(lo,0),value,tk_u128_word_limb(lo,2),tk_u128_word_limb(lo,3)) }
-    if index==2 { return tk_u128_pack_words(tk_u128_word_limb(lo,0),tk_u128_word_limb(lo,1),value,tk_u128_word_limb(lo,3)) }
-    return tk_u128_pack_words(tk_u128_word_limb(lo,0),tk_u128_word_limb(lo,1),tk_u128_word_limb(lo,2),value)
+    if index<0 || index>3 || value<0 || value>65535 { ret -1 }
+    if index==0 { ret tk_u128_pack_words(value,tk_u128_word_limb(lo,1),tk_u128_word_limb(lo,2),tk_u128_word_limb(lo,3)) }
+    if index==1 { ret tk_u128_pack_words(tk_u128_word_limb(lo,0),value,tk_u128_word_limb(lo,2),tk_u128_word_limb(lo,3)) }
+    if index==2 { ret tk_u128_pack_words(tk_u128_word_limb(lo,0),tk_u128_word_limb(lo,1),value,tk_u128_word_limb(lo,3)) }
+    ret tk_u128_pack_words(tk_u128_word_limb(lo,0),tk_u128_word_limb(lo,1),tk_u128_word_limb(lo,2),value)
 }
 
 fn tk_u128_add_limb(ah:i64,al:i64,bh:i64,bl:i64,index:i32)->i64 {
-    if index<0 || index>7 { return -1 }
+    if index<0 || index>7 { ret -1 }
     var carry:i64=0
     var result:i64=0
     var i:i32=0
@@ -51,7 +51,7 @@ fn tk_u128_add_limb(ah:i64,al:i64,bh:i64,bl:i64,index:i32)->i64 {
         carry=sum/65536
         i=i+1
     }
-    return result
+    ret result
 }
 
 fn tk_u128_add_carry(ah:i64,al:i64,bh:i64,bl:i64)->i32 {
@@ -62,18 +62,18 @@ fn tk_u128_add_carry(ah:i64,al:i64,bh:i64,bl:i64)->i32 {
         carry=sum/65536
         i=i+1
     }
-    return carry
+    ret carry
 }
 
 fn tk_u128_add_part(ah:i64,al:i64,bh:i64,bl:i64,part:i32)->i64 {
-    if part==0 { return tk_u128_pack_words(tk_u128_add_limb(ah,al,bh,bl,0),tk_u128_add_limb(ah,al,bh,bl,1),tk_u128_add_limb(ah,al,bh,bl,2),tk_u128_add_limb(ah,al,bh,bl,3)) }
-    if part==1 { return tk_u128_pack_words(tk_u128_add_limb(ah,al,bh,bl,4),tk_u128_add_limb(ah,al,bh,bl,5),tk_u128_add_limb(ah,al,bh,bl,6),tk_u128_add_limb(ah,al,bh,bl,7)) }
-    if part==2 { return tk_u128_add_carry(ah,al,bh,bl) }
-    return -1
+    if part==0 { ret tk_u128_pack_words(tk_u128_add_limb(ah,al,bh,bl,0),tk_u128_add_limb(ah,al,bh,bl,1),tk_u128_add_limb(ah,al,bh,bl,2),tk_u128_add_limb(ah,al,bh,bl,3)) }
+    if part==1 { ret tk_u128_pack_words(tk_u128_add_limb(ah,al,bh,bl,4),tk_u128_add_limb(ah,al,bh,bl,5),tk_u128_add_limb(ah,al,bh,bl,6),tk_u128_add_limb(ah,al,bh,bl,7)) }
+    if part==2 { ret tk_u128_add_carry(ah,al,bh,bl) }
+    ret -1
 }
 
 fn tk_u128_sub_limb(ah:i64,al:i64,bh:i64,bl:i64,index:i32)->i64 {
-    if index<0 || index>7 { return -1 }
+    if index<0 || index>7 { ret -1 }
     var borrow:i64=0
     var result:i64=0
     var i:i32=0
@@ -84,14 +84,14 @@ fn tk_u128_sub_limb(ah:i64,al:i64,bh:i64,bl:i64,index:i32)->i64 {
         result=diff
         i=i+1
     }
-    return result
+    ret result
 }
 
 fn tk_u128_sub_part(ah:i64,al:i64,bh:i64,bl:i64,part:i32)->i64 {
-    if part==0 { return tk_u128_pack_words(tk_u128_sub_limb(ah,al,bh,bl,0),tk_u128_sub_limb(ah,al,bh,bl,1),tk_u128_sub_limb(ah,al,bh,bl,2),tk_u128_sub_limb(ah,al,bh,bl,3)) }
-    if part==1 { return tk_u128_pack_words(tk_u128_sub_limb(ah,al,bh,bl,4),tk_u128_sub_limb(ah,al,bh,bl,5),tk_u128_sub_limb(ah,al,bh,bl,6),tk_u128_sub_limb(ah,al,bh,bl,7)) }
-    if part==2 { if tk_u128_cmp(ah,al,bh,bl)<0 { return 1 }; return 0 }
-    return -1
+    if part==0 { ret tk_u128_pack_words(tk_u128_sub_limb(ah,al,bh,bl,0),tk_u128_sub_limb(ah,al,bh,bl,1),tk_u128_sub_limb(ah,al,bh,bl,2),tk_u128_sub_limb(ah,al,bh,bl,3)) }
+    if part==1 { ret tk_u128_pack_words(tk_u128_sub_limb(ah,al,bh,bl,4),tk_u128_sub_limb(ah,al,bh,bl,5),tk_u128_sub_limb(ah,al,bh,bl,6),tk_u128_sub_limb(ah,al,bh,bl,7)) }
+    if part==2 { if tk_u128_cmp(ah,al,bh,bl)<0 { ret 1 }; ret 0 }
+    ret -1
 }
 
 fn tk_u128_cmp(ah:i64,al:i64,bh:i64,bl:i64)->i32 {
@@ -99,90 +99,90 @@ fn tk_u128_cmp(ah:i64,al:i64,bh:i64,bl:i64)->i32 {
     while i>=0 {
         let a:i64=tk_u128_get_limb(ah,al,i)
         let b:i64=tk_u128_get_limb(bh,bl,i)
-        if a<b { return -1 }
-        if a>b { return 1 }
+        if a<b { ret -1 }
+        if a>b { ret 1 }
         i=i-1
     }
-    return 0
+    ret 0
 }
 
 fn tk_u128_shl_limb(hi:i64,lo:i64,index:i32,count:i32)->i64 {
     let words:i32=count/16
     let bits:i32=count%16
     let src:i32=index-words
-    if src<0 { return 0 }
+    if src<0 { ret 0 }
     var f:i64=1
     var j:i32=0
     while j<bits { f=f*2; j=j+1 }
     let base:i64=tk_u128_get_limb(hi,lo,src)
     var result:i64=(base*f)%65536
     if bits>0 && src>0 { result=result+tk_u128_get_limb(hi,lo,src-1)/(65536/f) }
-    return result
+    ret result
 }
 
 fn tk_u128_shr_limb(hi:i64,lo:i64,index:i32,count:i32)->i64 {
     let words:i32=count/16
     let bits:i32=count%16
     let src:i32=index+words
-    if src>7 { return 0 }
+    if src>7 { ret 0 }
     var divisor:i64=1
     var j:i32=0
     while j<bits { divisor=divisor*2; j=j+1 }
     var result:i64=tk_u128_get_limb(hi,lo,src)/divisor
     if bits>0 && src<7 { result=result+(tk_u128_get_limb(hi,lo,src+1)%divisor)*(65536/divisor) }
-    return result
+    ret result
 }
 
 fn tk_u128_shl_part(hi:i64,lo:i64,count:i32,part:i32)->i64 {
-    if count<0 || count>127 || part<0 || part>1 { return -1 }
-    if part==0 { return tk_u128_pack_words(tk_u128_shl_limb(hi,lo,0,count),tk_u128_shl_limb(hi,lo,1,count),tk_u128_shl_limb(hi,lo,2,count),tk_u128_shl_limb(hi,lo,3,count)) }
-    return tk_u128_pack_words(tk_u128_shl_limb(hi,lo,4,count),tk_u128_shl_limb(hi,lo,5,count),tk_u128_shl_limb(hi,lo,6,count),tk_u128_shl_limb(hi,lo,7,count))
+    if count<0 || count>127 || part<0 || part>1 { ret -1 }
+    if part==0 { ret tk_u128_pack_words(tk_u128_shl_limb(hi,lo,0,count),tk_u128_shl_limb(hi,lo,1,count),tk_u128_shl_limb(hi,lo,2,count),tk_u128_shl_limb(hi,lo,3,count)) }
+    ret tk_u128_pack_words(tk_u128_shl_limb(hi,lo,4,count),tk_u128_shl_limb(hi,lo,5,count),tk_u128_shl_limb(hi,lo,6,count),tk_u128_shl_limb(hi,lo,7,count))
 }
 
 fn tk_u128_shr_part(hi:i64,lo:i64,count:i32,part:i32)->i64 {
-    if count<0 || count>127 || part<0 || part>1 { return -1 }
-    if part==0 { return tk_u128_pack_words(tk_u128_shr_limb(hi,lo,0,count),tk_u128_shr_limb(hi,lo,1,count),tk_u128_shr_limb(hi,lo,2,count),tk_u128_shr_limb(hi,lo,3,count)) }
-    return tk_u128_pack_words(tk_u128_shr_limb(hi,lo,4,count),tk_u128_shr_limb(hi,lo,5,count),tk_u128_shr_limb(hi,lo,6,count),tk_u128_shr_limb(hi,lo,7,count))
+    if count<0 || count>127 || part<0 || part>1 { ret -1 }
+    if part==0 { ret tk_u128_pack_words(tk_u128_shr_limb(hi,lo,0,count),tk_u128_shr_limb(hi,lo,1,count),tk_u128_shr_limb(hi,lo,2,count),tk_u128_shr_limb(hi,lo,3,count)) }
+    ret tk_u128_pack_words(tk_u128_shr_limb(hi,lo,4,count),tk_u128_shr_limb(hi,lo,5,count),tk_u128_shr_limb(hi,lo,6,count),tk_u128_shr_limb(hi,lo,7,count))
 }
 
 fn tk_u128_test(hi:i64,lo:i64,index:i32)->bool {
-    if index<0 || index>127 { return false }
+    if index<0 || index>127 { ret false }
     let limb:i64=tk_u128_get_limb(hi,lo,index/16)
     let bit:i32=index%16
     var divisor:i64=1
     var i:i32=0
     while i<bit { divisor=divisor*2; i=i+1 }
-    return (limb/divisor)%2==1
+    ret (limb/divisor)%2==1
 }
 
 fn tk_u128_set_part(hi:i64,lo:i64,index:i32,part:i32)->i64 {
-    if index<0 || index>127 || part<0 || part>1 { return -1 }
+    if index<0 || index>127 || part<0 || part>1 { ret -1 }
     if part==0 {
-        if index>=64 { return lo }
+        if index>=64 { ret lo }
         let local:i32=index/16
         let old:i64=tk_u128_get_limb(hi,lo,index/16)
             var bit:i32=0
         var factor:i64=1
         while bit<index%16 { factor=factor*2; bit=bit+1 }
-        if (old/factor)%2==1 { return lo }
-        return tk_u128_set_word(lo,local,old+factor)
+        if (old/factor)%2==1 { ret lo }
+        ret tk_u128_set_word(lo,local,old+factor)
     }
-    if index<64 { return hi }
+    if index<64 { ret hi }
     let local:i32=(index-64)/16
     let old:i64=tk_u128_get_limb(hi,lo,4+local)
     var factor:i64=1
     var bit:i32=0
     while bit<(index-64)%16 { factor=factor*2; bit=bit+1 }
-    if (old/factor)%2==1 { return hi }
+    if (old/factor)%2==1 { ret hi }
     // Repack the high word from its four 16-bit limbs.
-    if local==0 { return tk_u128_pack_words(tk_u128_word_limb(hi,0)+factor,tk_u128_word_limb(hi,1),tk_u128_word_limb(hi,2),tk_u128_word_limb(hi,3)) }
-    if local==1 { return tk_u128_pack_words(tk_u128_word_limb(hi,0),tk_u128_word_limb(hi,1)+factor,tk_u128_word_limb(hi,2),tk_u128_word_limb(hi,3)) }
-    if local==2 { return tk_u128_pack_words(tk_u128_word_limb(hi,0),tk_u128_word_limb(hi,1),tk_u128_word_limb(hi,2)+factor,tk_u128_word_limb(hi,3)) }
-    return tk_u128_pack_words(tk_u128_word_limb(hi,0),tk_u128_word_limb(hi,1),tk_u128_word_limb(hi,2),tk_u128_word_limb(hi,3)+factor)
+    if local==0 { ret tk_u128_pack_words(tk_u128_word_limb(hi,0)+factor,tk_u128_word_limb(hi,1),tk_u128_word_limb(hi,2),tk_u128_word_limb(hi,3)) }
+    if local==1 { ret tk_u128_pack_words(tk_u128_word_limb(hi,0),tk_u128_word_limb(hi,1)+factor,tk_u128_word_limb(hi,2),tk_u128_word_limb(hi,3)) }
+    if local==2 { ret tk_u128_pack_words(tk_u128_word_limb(hi,0),tk_u128_word_limb(hi,1),tk_u128_word_limb(hi,2)+factor,tk_u128_word_limb(hi,3)) }
+    ret tk_u128_pack_words(tk_u128_word_limb(hi,0),tk_u128_word_limb(hi,1),tk_u128_word_limb(hi,2),tk_u128_word_limb(hi,3)+factor)
 }
 
 fn tk_u128_mul_limb(ah:i64,al:i64,bh:i64,bl:i64,upto:i32)->i64 {
-    if upto<0 || upto>7 { return -1 }
+    if upto<0 || upto>7 { ret -1 }
     var carry:i64=0
     var output:i64=0
     var k:i32=0
@@ -197,13 +197,13 @@ fn tk_u128_mul_limb(ah:i64,al:i64,bh:i64,bl:i64,upto:i32)->i64 {
         carry=total/65536
         k=k+1
     }
-    return output
+    ret output
 }
 
 fn tk_u128_mul_part(ah:i64,al:i64,bh:i64,bl:i64,part:i32)->i64 {
-    if part==0 { return tk_u128_pack_words(tk_u128_mul_limb(ah,al,bh,bl,0),tk_u128_mul_limb(ah,al,bh,bl,1),tk_u128_mul_limb(ah,al,bh,bl,2),tk_u128_mul_limb(ah,al,bh,bl,3)) }
-    if part==1 { return tk_u128_pack_words(tk_u128_mul_limb(ah,al,bh,bl,4),tk_u128_mul_limb(ah,al,bh,bl,5),tk_u128_mul_limb(ah,al,bh,bl,6),tk_u128_mul_limb(ah,al,bh,bl,7)) }
-    return -1
+    if part==0 { ret tk_u128_pack_words(tk_u128_mul_limb(ah,al,bh,bl,0),tk_u128_mul_limb(ah,al,bh,bl,1),tk_u128_mul_limb(ah,al,bh,bl,2),tk_u128_mul_limb(ah,al,bh,bl,3)) }
+    if part==1 { ret tk_u128_pack_words(tk_u128_mul_limb(ah,al,bh,bl,4),tk_u128_mul_limb(ah,al,bh,bl,5),tk_u128_mul_limb(ah,al,bh,bl,6),tk_u128_mul_limb(ah,al,bh,bl,7)) }
+    ret -1
 }
 
 
@@ -212,20 +212,20 @@ fn tk_u128_mul_part(ah:i64,al:i64,bh:i64,bl:i64,part:i32)->i64 {
 // divisor has its top bit set. Result selectors: 0=q_hi, 1=q_lo,
 // 2=r_hi, 3=r_lo, 4=valid (1); invalid divisor returns -1.
 fn tk_u128_divmod_part(nhi:i64,nlo:i64,dhi:i64,dlo:i64,part:i32)->i64 {
-    if part<0 || part>4 { return -1 }
-    if dhi==0 && dlo==0 { return -1 }
+    if part<0 || part>4 { ret -1 }
+    if dhi==0 && dlo==0 { ret -1 }
     // Cheap cases avoid the full 128-step restoring loop.
     if tk_u128_cmp(nhi,nlo,dhi,dlo)<0 {
-        if part==0 || part==1 { return 0 }
-        if part==2 { return nhi }
-        if part==3 { return nlo }
-        return 1
+        if part==0 || part==1 { ret 0 }
+        if part==2 { ret nhi }
+        if part==3 { ret nlo }
+        ret 1
     }
     if dhi==0 && dlo==1 {
-        if part==0 { return nhi }
-        if part==1 { return nlo }
-        if part==2 || part==3 { return 0 }
-        return 1
+        if part==0 { ret nhi }
+        if part==1 { ret nlo }
+        if part==2 || part==3 { ret 0 }
+        ret 1
     }
     // For a power-of-two divisor, quotient is a right shift and the
     // remainder is the discarded low-bit region. This preserves all
@@ -238,11 +238,11 @@ fn tk_u128_divmod_part(nhi:i64,nlo:i64,dhi:i64,dlo:i64,part:i32)->i64 {
         let back_lo:i64=tk_u128_shl_part(qhi,qlo,shift,0)
         let rlo:i64=tk_u128_sub_part(nhi,nlo,back_hi,back_lo,0)
         let rhi:i64=tk_u128_sub_part(nhi,nlo,back_hi,back_lo,1)
-        if part==0 { return qhi }
-        if part==1 { return qlo }
-        if part==2 { return rhi }
-        if part==3 { return rlo }
-        return 1
+        if part==0 { ret qhi }
+        if part==1 { ret qlo }
+        if part==2 { ret rhi }
+        if part==3 { ret rlo }
+        ret 1
     }
     var qhi:i64=0
     var qlo:i64=0
@@ -272,27 +272,27 @@ fn tk_u128_divmod_part(nhi:i64,nlo:i64,dhi:i64,dlo:i64,part:i32)->i64 {
         }
         i=i-1
     }
-    if part==0 { return qhi }
-    if part==1 { return qlo }
-    if part==2 { return rhi }
-    if part==3 { return rlo }
-    return 1
+    if part==0 { ret qhi }
+    if part==1 { ret qlo }
+    if part==2 { ret rhi }
+    if part==3 { ret rlo }
+    ret 1
 }
 
 fn tk_u128_div_valid(dhi:i64,dlo:i64)->bool {
-    return dhi!=0 || dlo!=0
+    ret dhi!=0 || dlo!=0
 }
 
 // Two's-complement negation modulo 2^128.
 fn tk_u128_neg_part(hi:i64,lo:i64,part:i32)->i64 {
-    if part<0 || part>1 { return -1 }
-    return tk_u128_sub_part(0,0,hi,lo,part)
+    if part<0 || part>1 { ret -1 }
+    ret tk_u128_sub_part(0,0,hi,lo,part)
 }
 
 // Signed division/remainder using unsigned magnitudes. Results truncate
 // toward zero and the remainder follows the numerator's sign.
 fn tk_i128_divmod_part(nhi:i64,nlo:i64,dhi:i64,dlo:i64,part:i32)->i64 {
-    if part<0 || part>3 || (dhi==0 && dlo==0) { return -1 }
+    if part<0 || part>3 || (dhi==0 && dlo==0) { ret -1 }
     var anhi:i64=nhi
     var anlo:i64=nlo
     var adhi:i64=dhi
@@ -310,8 +310,8 @@ fn tk_i128_divmod_part(nhi:i64,nlo:i64,dhi:i64,dlo:i64,part:i32)->i64 {
             qlo=tk_u128_neg_part(old_qhi,old_qlo,0)
             qhi=tk_u128_neg_part(old_qhi,old_qlo,1)
         }
-        if part==0 { return qhi }
-        return qlo
+        if part==0 { ret qhi }
+        ret qlo
     }
     var rhi:i64=tk_u128_divmod_part(anhi,anlo,adhi,adlo,2)
     var rlo:i64=tk_u128_divmod_part(anhi,anlo,adhi,adlo,3)
@@ -321,13 +321,13 @@ fn tk_i128_divmod_part(nhi:i64,nlo:i64,dhi:i64,dlo:i64,part:i32)->i64 {
         rlo=tk_u128_neg_part(old_rhi,old_rlo,0)
         rhi=tk_u128_neg_part(old_rhi,old_rlo,1)
     }
-    if part==2 { return rhi }
-    return rlo
+    if part==2 { ret rhi }
+    ret rlo
 }
 
 fn tk_i128_div_overflow(nhi:i64,nlo:i64,dhi:i64,dlo:i64)->bool {
     let min_i64:i64=0-9223372036854775807-1
-    return nhi==min_i64 && nlo==0 && dhi==-1 && dlo==-1
+    ret nhi==min_i64 && nlo==0 && dhi==-1 && dlo==-1
 }
 
 fn tk_u128_popcount(hi:i64,lo:i64)->i32 {
@@ -338,7 +338,7 @@ fn tk_u128_popcount(hi:i64,lo:i64)->i32 {
         while limb>0 { count=count+(limb%2); limb=limb/2 }
         i=i+1
     }
-    return count
+    ret count
 }
 
 fn tk_u128_ctz(hi:i64,lo:i64)->i32 {
@@ -348,11 +348,11 @@ fn tk_u128_ctz(hi:i64,lo:i64)->i32 {
         if limb!=0 {
             var bit:i32=0
             while limb%2==0 { limb=limb/2; bit=bit+1 }
-            return i*16+bit
+            ret i*16+bit
         }
         i=i+1
     }
-    return 128
+    ret 128
 }
 
 fn tk_u128_clz(hi:i64,lo:i64)->i32 {
@@ -362,179 +362,179 @@ fn tk_u128_clz(hi:i64,lo:i64)->i32 {
         if limb!=0 {
             var bit:i32=0
             while limb<32768 { limb=limb*2; bit=bit+1 }
-            return (7-i)*16+bit
+            ret (7-i)*16+bit
         }
         i=i-1
     }
-    return 128
+    ret 128
 }
 
 fn tk_u128_is_power2(hi:i64,lo:i64)->bool {
-    return tk_u128_popcount(hi,lo)==1
+    ret tk_u128_popcount(hi,lo)==1
 }
 
 // Saturating addition returns all-ones on unsigned overflow.
 fn tk_u128_add_sat_part(ah:i64,al:i64,bh:i64,bl:i64,part:i32)->i64 {
-    if part<0 || part>1 { return -1 }
-    if tk_u128_add_carry(ah,al,bh,bl)==1 { return -1 }
-    return tk_u128_add_part(ah,al,bh,bl,part)
+    if part<0 || part>1 { ret -1 }
+    if tk_u128_add_carry(ah,al,bh,bl)==1 { ret -1 }
+    ret tk_u128_add_part(ah,al,bh,bl,part)
 }
 
 // Unsigned saturating subtraction clamps underflow to zero.
 fn tk_u128_sub_sat_part(ah:i64,al:i64,bh:i64,bl:i64,part:i32)->i64 {
-    if part<0 || part>1 { return -1 }
-    if tk_u128_cmp(ah,al,bh,bl)<0 { return 0 }
-    return tk_u128_sub_part(ah,al,bh,bl,part)
+    if part<0 || part>1 { ret -1 }
+    if tk_u128_cmp(ah,al,bh,bl)<0 { ret 0 }
+    ret tk_u128_sub_part(ah,al,bh,bl,part)
 }
 
 // Signed saturating addition/subtraction. The sign is the top bit of hi.
 fn tk_i128_add_sat_part(ah:i64,al:i64,bh:i64,bl:i64,part:i32)->i64 {
-    if part<0 || part>1 { return -1 }
+    if part<0 || part>1 { ret -1 }
     let rh:i64=tk_u128_add_part(ah,al,bh,bl,1)
     let rl:i64=tk_u128_add_part(ah,al,bh,bl,0)
     if (ah<0)==(bh<0) && (rh<0)!=(ah<0) {
-        if ah<0 { if part==0 { return 0 }; return 0-9223372036854775807-1 }
-        if part==0 { return -1 }; return 9223372036854775807
+        if ah<0 { if part==0 { ret 0 }; ret 0-9223372036854775807-1 }
+        if part==0 { ret -1 }; ret 9223372036854775807
     }
-    if part==0 { return rl }
-    return rh
+    if part==0 { ret rl }
+    ret rh
 }
 
 fn tk_i128_sub_sat_part(ah:i64,al:i64,bh:i64,bl:i64,part:i32)->i64 {
-    if part<0 || part>1 { return -1 }
+    if part<0 || part>1 { ret -1 }
     let rh:i64=tk_u128_sub_part(ah,al,bh,bl,1)
     let rl:i64=tk_u128_sub_part(ah,al,bh,bl,0)
     if (ah<0)!=(bh<0) && (rh<0)!=(ah<0) {
-        if ah<0 { if part==0 { return 0 }; return 0-9223372036854775807-1 }
-        if part==0 { return -1 }; return 9223372036854775807
+        if ah<0 { if part==0 { ret 0 }; ret 0-9223372036854775807-1 }
+        if part==0 { ret -1 }; ret 9223372036854775807
     }
-    if part==0 { return rl }
-    return rh
+    if part==0 { ret rl }
+    ret rh
 }
 
 fn main()->i32 {
     let min_i64:i64=0-9223372036854775807-1
-    if tk_u128_get_limb(0,1,0)!=1 || tk_u128_get_limb(0,4294967296,2)!=1 { out("FAIL u128 limb extraction"); return 1 }
-    if tk_u128_cmp(1,0,0,-1)!=1 || tk_u128_cmp(0,-1,1,0)!=-1 || tk_u128_cmp(1,2,1,2)!=0 { out("FAIL u128 unsigned comparison"); return 1 }
-    if tk_u128_add_part(0,-1,0,1,0)!=0 || tk_u128_add_part(0,-1,0,1,1)!=1 || tk_u128_add_part(0,-1,0,1,2)!=0 { out("FAIL u128 addition carry"); return 1 }
-    if tk_u128_add_part(-1,-1,0,1,0)!=0 || tk_u128_add_part(-1,-1,0,1,1)!=0 || tk_u128_add_part(-1,-1,0,1,2)!=1 { out("FAIL u128 full-width wrap carry"); return 1 }
-    if tk_u128_sub_part(1,0,0,1,0)!=-1 || tk_u128_sub_part(1,0,0,1,1)!=0 || tk_u128_sub_part(1,0,0,1,2)!=0 { out("FAIL u128 subtraction borrow"); return 1 }
-    if tk_u128_sub_part(0,0,0,1,0)!=-1 || tk_u128_sub_part(0,0,0,1,1)!=-1 || tk_u128_sub_part(0,0,0,1,2)!=1 { out("FAIL u128 full-width underflow"); return 1 }
-    if tk_u128_sub_part(0,1,0,1,2)!=0 { out("FAIL u128 exact subtraction"); return 1 }
-    if tk_u128_shl_part(0,1,64,1)!=1 || tk_u128_shl_part(0,1,65,1)!=2 || tk_u128_shr_part(1,0,64,0)!=1 { out("FAIL u128 cross-word shifts"); return 1 }
-    if tk_u128_shl_part(1,0,1,1)!=2 || tk_u128_shl_part(1,0,1,0)!=0 || tk_u128_shr_part(0,2,1,0)!=1 { out("FAIL u128 shift boundaries"); return 1 }
-    if tk_u128_shl_part(0,1,15,0)!=32768 || tk_u128_shl_part(0,1,16,0)!=65536 || tk_u128_shl_part(0,1,127,1)!=min_i64 { out("FAIL u128 left-shift seam cases"); return 1 }
-    if tk_u128_shr_part(min_i64,0,127,0)!=1 || tk_u128_shr_part(min_i64,0,127,1)!=0 || tk_u128_shr_part(0,min_i64,63,0)!=1 { out("FAIL u128 right-shift seam cases"); return 1 }
-    if !tk_u128_test(1,0,64) || !tk_u128_test(0,min_i64,63) || tk_u128_test(1,0,63) || tk_u128_test(0,0,128) { out("FAIL u128 bit test"); return 1 }
-    if tk_u128_set_part(0,0,64,1)!=1 || tk_u128_set_part(0,0,63,0)!=min_i64 { out("FAIL u128 bit set"); return 1 }
-    if tk_u128_mul_part(0,3,0,7,0)!=21 || tk_u128_mul_part(0,3,0,7,1)!=0 { out("FAIL u128 small multiplication"); return 1 }
-    if tk_u128_mul_part(0,-1,0,2,0)!=-2 || tk_u128_mul_part(0,-1,0,2,1)!=1 { out("FAIL u128 full-width multiplication"); return 1 }
-    if tk_u128_mul_part(1,0,0,2,0)!=0 || tk_u128_mul_part(1,0,0,2,1)!=2 { out("FAIL u128 high-word multiplication"); return 1 }
-    if tk_u128_mul_part(1,-1,0,2,0)!=-2 || tk_u128_mul_part(1,-1,0,2,1)!=3 { out("FAIL u128 cross-word multiplication"); return 1 }
-    if tk_u128_mul_part(0,65535,0,65535,0)!=4294836225 || tk_u128_mul_part(0,65535,0,65535,1)!=0 { out("FAIL u128 16-bit limb multiplication"); return 1 }
+    if tk_u128_get_limb(0,1,0)!=1 || tk_u128_get_limb(0,4294967296,2)!=1 { out("FAIL u128 limb extraction"); ret 1 }
+    if tk_u128_cmp(1,0,0,-1)!=1 || tk_u128_cmp(0,-1,1,0)!=-1 || tk_u128_cmp(1,2,1,2)!=0 { out("FAIL u128 unsigned comparison"); ret 1 }
+    if tk_u128_add_part(0,-1,0,1,0)!=0 || tk_u128_add_part(0,-1,0,1,1)!=1 || tk_u128_add_part(0,-1,0,1,2)!=0 { out("FAIL u128 addition carry"); ret 1 }
+    if tk_u128_add_part(-1,-1,0,1,0)!=0 || tk_u128_add_part(-1,-1,0,1,1)!=0 || tk_u128_add_part(-1,-1,0,1,2)!=1 { out("FAIL u128 full-width wrap carry"); ret 1 }
+    if tk_u128_sub_part(1,0,0,1,0)!=-1 || tk_u128_sub_part(1,0,0,1,1)!=0 || tk_u128_sub_part(1,0,0,1,2)!=0 { out("FAIL u128 subtraction borrow"); ret 1 }
+    if tk_u128_sub_part(0,0,0,1,0)!=-1 || tk_u128_sub_part(0,0,0,1,1)!=-1 || tk_u128_sub_part(0,0,0,1,2)!=1 { out("FAIL u128 full-width underflow"); ret 1 }
+    if tk_u128_sub_part(0,1,0,1,2)!=0 { out("FAIL u128 exact subtraction"); ret 1 }
+    if tk_u128_shl_part(0,1,64,1)!=1 || tk_u128_shl_part(0,1,65,1)!=2 || tk_u128_shr_part(1,0,64,0)!=1 { out("FAIL u128 cross-word shifts"); ret 1 }
+    if tk_u128_shl_part(1,0,1,1)!=2 || tk_u128_shl_part(1,0,1,0)!=0 || tk_u128_shr_part(0,2,1,0)!=1 { out("FAIL u128 shift boundaries"); ret 1 }
+    if tk_u128_shl_part(0,1,15,0)!=32768 || tk_u128_shl_part(0,1,16,0)!=65536 || tk_u128_shl_part(0,1,127,1)!=min_i64 { out("FAIL u128 left-shift seam cases"); ret 1 }
+    if tk_u128_shr_part(min_i64,0,127,0)!=1 || tk_u128_shr_part(min_i64,0,127,1)!=0 || tk_u128_shr_part(0,min_i64,63,0)!=1 { out("FAIL u128 right-shift seam cases"); ret 1 }
+    if !tk_u128_test(1,0,64) || !tk_u128_test(0,min_i64,63) || tk_u128_test(1,0,63) || tk_u128_test(0,0,128) { out("FAIL u128 bit test"); ret 1 }
+    if tk_u128_set_part(0,0,64,1)!=1 || tk_u128_set_part(0,0,63,0)!=min_i64 { out("FAIL u128 bit set"); ret 1 }
+    if tk_u128_mul_part(0,3,0,7,0)!=21 || tk_u128_mul_part(0,3,0,7,1)!=0 { out("FAIL u128 small multiplication"); ret 1 }
+    if tk_u128_mul_part(0,-1,0,2,0)!=-2 || tk_u128_mul_part(0,-1,0,2,1)!=1 { out("FAIL u128 full-width multiplication"); ret 1 }
+    if tk_u128_mul_part(1,0,0,2,0)!=0 || tk_u128_mul_part(1,0,0,2,1)!=2 { out("FAIL u128 high-word multiplication"); ret 1 }
+    if tk_u128_mul_part(1,-1,0,2,0)!=-2 || tk_u128_mul_part(1,-1,0,2,1)!=3 { out("FAIL u128 cross-word multiplication"); ret 1 }
+    if tk_u128_mul_part(0,65535,0,65535,0)!=4294836225 || tk_u128_mul_part(0,65535,0,65535,1)!=0 { out("FAIL u128 16-bit limb multiplication"); ret 1 }
     // Deterministic reference vectors generated from independent integer arithmetic.
-    if tk_u128_add_part(5280253205470616047,-2094682017641536548,4349517479023853284,6406231542163842556,0)!=4311549524522306008 || tk_u128_add_part(5280253205470616047,-2094682017641536548,4349517479023853284,6406231542163842556,1)!=-8816973389215082284 { out("FAIL u128 reference add 0"); return 1 }
-    if tk_u128_sub_part(5280253205470616047,-2094682017641536548,4349517479023853284,6406231542163842556,0)!=-8500913559805379104 || tk_u128_sub_part(5280253205470616047,-2094682017641536548,4349517479023853284,6406231542163842556,1)!=930735726446762763 || tk_u128_sub_part(5280253205470616047,-2094682017641536548,4349517479023853284,6406231542163842556,2)!=0 { out("FAIL u128 reference sub 0"); return 1 }
-    if tk_u128_mul_part(5280253205470616047,-2094682017641536548,4349517479023853284,6406231542163842556,0)!=408621631862413456 || tk_u128_mul_part(5280253205470616047,-2094682017641536548,4349517479023853284,6406231542163842556,1)!=6589870908272039471 { out("FAIL u128 reference mul 0"); return 1 }
-    if tk_u128_add_part(3155104473433254316,6291059649221243903,5407539231875004830,6362903669254906520,0)!=-5792780755233401193 || tk_u128_add_part(3155104473433254316,6291059649221243903,5407539231875004830,6362903669254906520,1)!=8562643705308259146 { out("FAIL u128 reference add 1"); return 1 }
-    if tk_u128_sub_part(3155104473433254316,6291059649221243903,5407539231875004830,6362903669254906520,0)!=-71844020033662617 || tk_u128_sub_part(3155104473433254316,6291059649221243903,5407539231875004830,6362903669254906520,1)!=-2252434758441750515 || tk_u128_sub_part(3155104473433254316,6291059649221243903,5407539231875004830,6362903669254906520,2)!=1 { out("FAIL u128 reference sub 1"); return 1 }
-    if tk_u128_mul_part(3155104473433254316,6291059649221243903,5407539231875004830,6362903669254906520,0)!=-6140723570725159576 || tk_u128_mul_part(3155104473433254316,6291059649221243903,5407539231875004830,6362903669254906520,1)!=1405723502698854 { out("FAIL u128 reference mul 1"); return 1 }
-    if tk_u128_add_part(-6436388580587558285,-6340784538521944628,4478142852107061451,6001505116372778230,0)!=-339279422149166398 || tk_u128_add_part(-6436388580587558285,-6340784538521944628,4478142852107061451,6001505116372778230,1)!=-1958245728480496834 { out("FAIL u128 reference add 2"); return 1 }
-    if tk_u128_sub_part(-6436388580587558285,-6340784538521944628,4478142852107061451,6001505116372778230,0)!=6104454418814828758 || tk_u128_sub_part(-6436388580587558285,-6340784538521944628,4478142852107061451,6001505116372778230,1)!=7532212641014931880 || tk_u128_sub_part(-6436388580587558285,-6340784538521944628,4478142852107061451,6001505116372778230,2)!=0 { out("FAIL u128 reference sub 2"); return 1 }
-    if tk_u128_mul_part(-6436388580587558285,-6340784538521944628,4478142852107061451,6001505116372778230,0)!=-4277250835948424696 || tk_u128_mul_part(-6436388580587558285,-6340784538521944628,4478142852107061451,6001505116372778230,1)!=5969228405293508857 { out("FAIL u128 reference mul 2"); return 1 }
-    if tk_u128_add_part(5788744868170273217,-2625312635347049774,6827872210907992833,1831732642646123881,0)!=-793579992700925893 || tk_u128_add_part(5788744868170273217,-2625312635347049774,6827872210907992833,1831732642646123881,1)!=-5830126994631285566 { out("FAIL u128 reference add 3"); return 1 }
-    if tk_u128_sub_part(5788744868170273217,-2625312635347049774,6827872210907992833,1831732642646123881,0)!=-4457045277993173655 || tk_u128_sub_part(5788744868170273217,-2625312635347049774,6827872210907992833,1831732642646123881,1)!=-1039127342737719616 || tk_u128_sub_part(5788744868170273217,-2625312635347049774,6827872210907992833,1831732642646123881,2)!=1 { out("FAIL u128 reference sub 3"); return 1 }
-    if tk_u128_mul_part(5788744868170273217,-2625312635347049774,6827872210907992833,1831732642646123881,0)!=-6005809239931395550 || tk_u128_mul_part(5788744868170273217,-2625312635347049774,6827872210907992833,1831732642646123881,1)!=317380927629223725 { out("FAIL u128 reference mul 3"); return 1 }
-    if tk_u128_add_part(8852473122782570898,5892826078294267604,-7673156513024136961,-2697788612014927789,0)!=3195037466279339815 || tk_u128_add_part(8852473122782570898,5892826078294267604,-7673156513024136961,-2697788612014927789,1)!=1179316609758433938 { out("FAIL u128 reference add 4"); return 1 }
-    if tk_u128_sub_part(8852473122782570898,5892826078294267604,-7673156513024136961,-2697788612014927789,0)!=8590614690309195393 || tk_u128_sub_part(8852473122782570898,5892826078294267604,-7673156513024136961,-2697788612014927789,1)!=-1921114437902843758 || tk_u128_sub_part(8852473122782570898,5892826078294267604,-7673156513024136961,-2697788612014927789,2)!=1 { out("FAIL u128 reference sub 4"); return 1 }
-    if tk_u128_mul_part(8852473122782570898,5892826078294267604,-7673156513024136961,-2697788612014927789,0)!=-1228603292152469828 || tk_u128_mul_part(8852473122782570898,5892826078294267604,-7673156513024136961,-2697788612014927789,1)!=-2629096390428794009 { out("FAIL u128 reference mul 4"); return 1 }
-    if tk_u128_add_part(-8625737966123127984,5683533250170617482,-3988654267330003805,4471406120521528276,0)!=-8291804703017405858 || tk_u128_add_part(-8625737966123127984,5683533250170617482,-3988654267330003805,4471406120521528276,1)!=5832351840256419827 { out("FAIL u128 reference add 5"); return 1 }
-    if tk_u128_sub_part(-8625737966123127984,5683533250170617482,-3988654267330003805,4471406120521528276,0)!=1212127129649089206 || tk_u128_sub_part(-8625737966123127984,5683533250170617482,-3988654267330003805,4471406120521528276,1)!=-4637083698793124179 || tk_u128_sub_part(-8625737966123127984,5683533250170617482,-3988654267330003805,4471406120521528276,2)!=1 { out("FAIL u128 reference sub 5"); return 1 }
-    if tk_u128_mul_part(-8625737966123127984,5683533250170617482,-3988654267330003805,4471406120521528276,0)!=3594742644459358280 || tk_u128_mul_part(-8625737966123127984,5683533250170617482,-3988654267330003805,4471406120521528276,1)!=2850865523441976619 { out("FAIL u128 reference mul 5"); return 1 }
-    if tk_u128_add_part(-5155126812718160249,-4265031692147652574,-3532585459818148810,5444236312878509516,0)!=1179204620730856942 || tk_u128_add_part(-5155126812718160249,-4265031692147652574,-3532585459818148810,5444236312878509516,1)!=-8687712272536309058 { out("FAIL u128 reference add 6"); return 1 }
-    if tk_u128_sub_part(-5155126812718160249,-4265031692147652574,-3532585459818148810,5444236312878509516,0)!=8737476068683389526 || tk_u128_sub_part(-5155126812718160249,-4265031692147652574,-3532585459818148810,5444236312878509516,1)!=-1622541352900011439 || tk_u128_sub_part(-5155126812718160249,-4265031692147652574,-3532585459818148810,5444236312878509516,2)!=1 { out("FAIL u128 reference sub 6"); return 1 }
-    if tk_u128_mul_part(-5155126812718160249,-4265031692147652574,-3532585459818148810,5444236312878509516,0)!=8925832318332826904 || tk_u128_mul_part(-5155126812718160249,-4265031692147652574,-3532585459818148810,5444236312878509516,1)!=4250126945778393618 { out("FAIL u128 reference mul 6"); return 1 }
-    if tk_u128_add_part(208806689126265318,-6836014926142865686,7174731508075123918,-4614706736276429192,0)!=6996022411290256738 || tk_u128_add_part(208806689126265318,-6836014926142865686,7174731508075123918,-4614706736276429192,1)!=7383538197201389237 { out("FAIL u128 reference add 7"); return 1 }
-    if tk_u128_sub_part(208806689126265318,-6836014926142865686,7174731508075123918,-4614706736276429192,0)!=-2221308189866436494 || tk_u128_sub_part(208806689126265318,-6836014926142865686,7174731508075123918,-4614706736276429192,1)!=-6965924818948858601 || tk_u128_sub_part(208806689126265318,-6836014926142865686,7174731508075123918,-4614706736276429192,2)!=1 { out("FAIL u128 reference sub 7"); return 1 }
-    if tk_u128_mul_part(208806689126265318,-6836014926142865686,7174731508075123918,-4614706736276429192,0)!=2842386709417179568 || tk_u128_mul_part(208806689126265318,-6836014926142865686,7174731508075123918,-4614706736276429192,1)!=856594776696433157 { out("FAIL u128 reference mul 7"); return 1 }
-    if tk_u128_add_part(8582422112007147865,4014154438705667955,3337986569432796808,6194934159782430594,0)!=-8237655475221453067 || tk_u128_add_part(8582422112007147865,4014154438705667955,3337986569432796808,6194934159782430594,1)!=-6526335392269606943 { out("FAIL u128 reference add 8"); return 1 }
-    if tk_u128_sub_part(8582422112007147865,4014154438705667955,3337986569432796808,6194934159782430594,0)!=-2180779721076762639 || tk_u128_sub_part(8582422112007147865,4014154438705667955,3337986569432796808,6194934159782430594,1)!=5244435542574351056 || tk_u128_sub_part(8582422112007147865,4014154438705667955,3337986569432796808,6194934159782430594,2)!=0 { out("FAIL u128 reference sub 8"); return 1 }
-    if tk_u128_mul_part(8582422112007147865,4014154438705667955,3337986569432796808,6194934159782430594,0)!=3865538729652444518 || tk_u128_mul_part(8582422112007147865,4014154438705667955,3337986569432796808,6194934159782430594,1)!=-5033045922090531520 { out("FAIL u128 reference mul 8"); return 1 }
-    if tk_u128_add_part(-1314402463809097576,6420953388290745587,7784092975493423690,-7008769874719258874,0)!=-587816486428513287 || tk_u128_add_part(-1314402463809097576,6420953388290745587,7784092975493423690,-7008769874719258874,1)!=6469690511684326114 { out("FAIL u128 reference add 9"); return 1 }
-    if tk_u128_sub_part(-1314402463809097576,6420953388290745587,7784092975493423690,-7008769874719258874,0)!=-5017020810699547155 || tk_u128_sub_part(-1314402463809097576,6420953388290745587,7784092975493423690,-7008769874719258874,1)!=-9098495439302521267 || tk_u128_sub_part(-1314402463809097576,6420953388290745587,7784092975493423690,-7008769874719258874,2)!=0 { out("FAIL u128 reference sub 9"); return 1 }
-    if tk_u128_mul_part(-1314402463809097576,6420953388290745587,7784092975493423690,-7008769874719258874,0)!=-1351476756107214158 || tk_u128_mul_part(-1314402463809097576,6420953388290745587,7784092975493423690,-7008769874719258874,1)!=-7012302300864902075 { out("FAIL u128 reference mul 9"); return 1 }
-    if tk_u128_shl_part(-3090785920913755902,7601156062847209232,1,0)!=-3244431948015133152 || tk_u128_shl_part(-3090785920913755902,7601156062847209232,1,1)!=-6181571841827511804 { out("FAIL u128 reference shl 0"); return 1 }
-    if tk_u128_shr_part(-3090785920913755902,7601156062847209232,1,0)!=3800578031423604616 || tk_u128_shr_part(-3090785920913755902,7601156062847209232,1,1)!=7677979076397897857 { out("FAIL u128 reference shr 0"); return 1 }
-    if tk_u128_shl_part(-3383514076239101361,-8006717718154395708,7,0)!=8157800203972239872 || tk_u128_shl_part(-3383514076239101361,-8006717718154395708,7,1)!=-8814688063285286968 { out("FAIL u128 reference shl 1"); return 1 }
-    if tk_u128_shr_part(-3383514076239101361,-8006717718154395708,7,0)!=-6980081509814163073 || tk_u128_shr_part(-3383514076239101361,-8006717718154395708,7,1)!=117681484355237892 { out("FAIL u128 reference shr 1"); return 1 }
-    if tk_u128_shl_part(134882631129945736,-3073234311357533671,15,0)!=-2966016183221059584 || tk_u128_shl_part(134882631129945736,-3073234311357533671,15,1)!=-7384520824230483284 { out("FAIL u128 reference shl 2"); return 1 }
-    if tk_u128_shr_part(134882631129945736,-3073234311357533671,15,0)!=-5975807543235420165 || tk_u128_shr_part(134882631129945736,-3073234311357533671,15,1)!=4116291233213 { out("FAIL u128 reference shr 2"); return 1 }
-    if tk_u128_shl_part(6644581219371212061,-810841156710653762,16,0)!=5783630167813259264 || tk_u128_shl_part(6644581219371212061,-810841156710653762,16,1)!=5434188724078245055 { out("FAIL u128 reference shl 3"); return 1 }
-    if tk_u128_shr_part(6644581219371212061,-810841156710653762,16,0)!=6709788122374444286 || tk_u128_shr_part(6644581219371212061,-810841156710653762,16,1)!=101388263235034 { out("FAIL u128 reference shr 3"); return 1 }
-    if tk_u128_shl_part(2341620283370836699,-5668928278579757953,17,0)!=-2916040985295323136 || tk_u128_shl_part(2341620283370836699,-5668928278579757953,17,1)!=3925883602788115111 { out("FAIL u128 reference shl 4"); return 1 }
-    if tk_u128_shr_part(2341620283370836699,-5668928278579757953,17,0)!=-8543934693565658869 || tk_u128_shr_part(2341620283370836699,-5668928278579757953,17,1)!=17865144984213 { out("FAIL u128 reference shr 4"); return 1 }
-    if tk_u128_shl_part(2807762837297363064,4470785855361328706,31,0)!=3158029533660053504 || tk_u128_shl_part(2807762837297363064,4470785855361328706,31,1)!=5860164137799497222 { out("FAIL u128 reference shl 5"); return 1 }
-    if tk_u128_shr_part(2807762837297363064,4470785855361328706,31,0)!=4993912477488437272 || tk_u128_shr_part(2807762837297363064,4470785855361328706,31,1)!=1307466457 { out("FAIL u128 reference shr 5"); return 1 }
-    if tk_u128_shl_part(-5948549019591246309,-1144183993497838237,32,0)!=6187837461557673984 || tk_u128_shl_part(-5948549019591246309,-1144183993497838237,32,1)!=-701437720993527112 { out("FAIL u128 reference shl 6"); return 1 }
-    if tk_u128_shr_part(-5948549019591246309,-1144183993497838237,32,0)!=-701437720993527112 || tk_u128_shr_part(-5948549019591246309,-1144183993497838237,32,1)!=2909962798 { out("FAIL u128 reference shr 6"); return 1 }
-    if tk_u128_shl_part(6833649644156912893,-8450234559665862914,33,0)!=-1961865211690352640 || tk_u128_shl_part(6833649644156912893,-8450234559665862914,33,1)!=5684961078626580704 { out("FAIL u128 reference shl 7"); return 1 }
-    if tk_u128_shr_part(6833649644156912893,-8450234559665862914,33,0)!=-7802131767198130632 || tk_u128_shr_part(6833649644156912893,-8450234559665862914,33,1)!=795541522 { out("FAIL u128 reference shr 7"); return 1 }
-    if tk_u128_shl_part(-4300866912177142935,8002482229290174306,47,0)!=-4345692165435817984 || tk_u128_shl_part(-4300866912177142935,8002482229290174306,47,1)!=-6794604146212723941 { out("FAIL u128 reference shl 8"); return 1 }
-    if tk_u128_shr_part(-4300866912177142935,8002482229290174306,47,0)!=-9175764392290886115 || tk_u128_shr_part(-4300866912177142935,8002482229290174306,47,1)!=100512 { out("FAIL u128 reference shr 8"); return 1 }
-    if tk_u128_shl_part(4206469291090326411,-640027989839358082,63,0)!=0 || tk_u128_shl_part(4206469291090326411,-640027989839358082,63,1)!=-320013994919679041 { out("FAIL u128 reference shl 9"); return 1 }
-    if tk_u128_shr_part(4206469291090326411,-640027989839358082,63,0)!=8412938582180652823 || tk_u128_shr_part(4206469291090326411,-640027989839358082,63,1)!=0 { out("FAIL u128 reference shr 9"); return 1 }
-    if tk_u128_shl_part(-2132192605311039851,-8106346050463424865,64,0)!=0 || tk_u128_shl_part(-2132192605311039851,-8106346050463424865,64,1)!=-8106346050463424865 { out("FAIL u128 reference shl 10"); return 1 }
-    if tk_u128_shr_part(-2132192605311039851,-8106346050463424865,64,0)!=-2132192605311039851 || tk_u128_shr_part(-2132192605311039851,-8106346050463424865,64,1)!=0 { out("FAIL u128 reference shr 10"); return 1 }
-    if tk_u128_shl_part(-1566747107367342596,-1683096105426557984,127,0)!=0 || tk_u128_shl_part(-1566747107367342596,-1683096105426557984,127,1)!=0 { out("FAIL u128 reference shl 11"); return 1 }
-    if tk_u128_shr_part(-1566747107367342596,-1683096105426557984,127,0)!=1 || tk_u128_shr_part(-1566747107367342596,-1683096105426557984,127,1)!=0 { out("FAIL u128 reference shr 11"); return 1 }
-    if tk_u128_divmod_part(0,100,0,7,1)!=14 || tk_u128_divmod_part(0,100,0,7,3)!=2 { out("FAIL u128 division small quotient/remainder"); return 1 }
-    if tk_u128_divmod_part(1,0,0,1,0)!=1 || tk_u128_divmod_part(1,0,0,1,1)!=0 || tk_u128_divmod_part(1,0,0,1,2)!=0 || tk_u128_divmod_part(1,0,0,1,3)!=0 { out("FAIL u128 division by one fast path"); return 1 }
-    if tk_u128_divmod_part(0,100,0,8,1)!=12 || tk_u128_divmod_part(0,100,0,8,3)!=4 { out("FAIL u128 power-of-two division fast path"); return 1 }
-    if tk_u128_divmod_part(1,0,0,4294967296,1)!=4294967296 || tk_u128_divmod_part(1,0,0,4294967296,3)!=0 { out("FAIL u128 cross-word power-of-two division"); return 1 }
-    if tk_u128_divmod_part(0,0,0,7,1)!=0 || tk_u128_divmod_part(0,0,0,7,3)!=0 { out("FAIL u128 division zero numerator"); return 1 }
-    if tk_u128_divmod_part(0,6,0,7,1)!=0 || tk_u128_divmod_part(0,6,0,7,3)!=6 { out("FAIL u128 division numerator below divisor"); return 1 }
-    if tk_u128_divmod_part(0,-1,0,2,1)!=9223372036854775807 { out("FAIL u128 division unsigned high-bit quotient"); return 1 }
-    if tk_u128_divmod_part(0,-1,0,2,3)!=1 { out("FAIL u128 division unsigned high-bit remainder"); return 1 }
-    if tk_u128_divmod_part(min_i64,0,0,2,0)!=4611686018427387904 || tk_u128_divmod_part(min_i64,0,0,2,1)!=0 { out("FAIL u128 division 2^127 by 2"); return 1 }
-    if tk_u128_divmod_part(-1,-1,min_i64,0,1)!=1 || tk_u128_divmod_part(-1,-1,min_i64,0,3)!=-1 { out("FAIL u128 division max by 2^127"); return 1 }
-    if tk_u128_divmod_part(1,0,min_i64,0,0)!=0 || tk_u128_divmod_part(1,0,min_i64,0,1)!=0 || tk_u128_divmod_part(1,0,min_i64,0,2)!=1 || tk_u128_divmod_part(1,0,min_i64,0,3)!=0 { out("FAIL u128 division 2^64 by 2^127"); return 1 }
-    if tk_u128_div_valid(0,0) || !tk_u128_div_valid(0,1) { out("FAIL u128 divisor validation"); return 1 }
-    if tk_u128_divmod_part(1,2,0,0,1)!=-1 { out("FAIL u128 divide by zero guard"); return 1 }
-    if tk_u128_divmod_part(5280253205470616047,-2094682017641536548,4349517479023853284,6406231542163842556,0)!=0 || tk_u128_divmod_part(5280253205470616047,-2094682017641536548,4349517479023853284,6406231542163842556,1)!=1 || tk_u128_divmod_part(5280253205470616047,-2094682017641536548,4349517479023853284,6406231542163842556,2)!=930735726446762763 || tk_u128_divmod_part(5280253205470616047,-2094682017641536548,4349517479023853284,6406231542163842556,3)!=-8500913559805379104 { out("FAIL u128 randomized reference division 0"); return 1 }
-    if tk_u128_divmod_part(3155104473433254316,6291059649221243903,5407539231875004830,6362903669254906520,0)!=0 || tk_u128_divmod_part(3155104473433254316,6291059649221243903,5407539231875004830,6362903669254906520,1)!=0 || tk_u128_divmod_part(3155104473433254316,6291059649221243903,5407539231875004830,6362903669254906520,2)!=3155104473433254316 || tk_u128_divmod_part(3155104473433254316,6291059649221243903,5407539231875004830,6362903669254906520,3)!=6291059649221243903 { out("FAIL u128 randomized reference division 1"); return 1 }
-    if tk_u128_divmod_part(-6436388580587558285,-6340784538521944628,4478142852107061451,6001505116372778230,0)!=0 || tk_u128_divmod_part(-6436388580587558285,-6340784538521944628,4478142852107061451,6001505116372778230,1)!=2 || tk_u128_divmod_part(-6436388580587558285,-6340784538521944628,4478142852107061451,6001505116372778230,2)!=3054069788907870429 || tk_u128_divmod_part(-6436388580587558285,-6340784538521944628,4478142852107061451,6001505116372778230,3)!=102949302442050528 { out("FAIL u128 randomized reference division 2"); return 1 }
-    if tk_u128_divmod_part(5788744868170273217,-2625312635347049774,6827872210907992833,1831732642646123881,0)!=0 || tk_u128_divmod_part(5788744868170273217,-2625312635347049774,6827872210907992833,1831732642646123881,1)!=0 || tk_u128_divmod_part(5788744868170273217,-2625312635347049774,6827872210907992833,1831732642646123881,2)!=5788744868170273217 || tk_u128_divmod_part(5788744868170273217,-2625312635347049774,6827872210907992833,1831732642646123881,3)!=-2625312635347049774 { out("FAIL u128 randomized reference division 3"); return 1 }
-    if tk_u128_divmod_part(8852473122782570898,5892826078294267604,-7673156513024136961,-2697788612014927789,0)!=0 || tk_u128_divmod_part(8852473122782570898,5892826078294267604,-7673156513024136961,-2697788612014927789,1)!=0 || tk_u128_divmod_part(8852473122782570898,5892826078294267604,-7673156513024136961,-2697788612014927789,2)!=8852473122782570898 || tk_u128_divmod_part(8852473122782570898,5892826078294267604,-7673156513024136961,-2697788612014927789,3)!=5892826078294267604 { out("FAIL u128 randomized reference division 4"); return 1 }
-    if tk_u128_divmod_part(-8625737966123127984,5683533250170617482,-3988654267330003805,4471406120521528276,0)!=0 || tk_u128_divmod_part(-8625737966123127984,5683533250170617482,-3988654267330003805,4471406120521528276,1)!=0 || tk_u128_divmod_part(-8625737966123127984,5683533250170617482,-3988654267330003805,4471406120521528276,2)!=-8625737966123127984 || tk_u128_divmod_part(-8625737966123127984,5683533250170617482,-3988654267330003805,4471406120521528276,3)!=5683533250170617482 { out("FAIL u128 randomized reference division 5"); return 1 }
-    if tk_u128_divmod_part(-5155126812718160249,-4265031692147652574,-3532585459818148810,5444236312878509516,0)!=0 || tk_u128_divmod_part(-5155126812718160249,-4265031692147652574,-3532585459818148810,5444236312878509516,1)!=0 || tk_u128_divmod_part(-5155126812718160249,-4265031692147652574,-3532585459818148810,5444236312878509516,2)!=-5155126812718160249 || tk_u128_divmod_part(-5155126812718160249,-4265031692147652574,-3532585459818148810,5444236312878509516,3)!=-4265031692147652574 { out("FAIL u128 randomized reference division 6"); return 1 }
-    if tk_u128_divmod_part(208806689126265318,-6836014926142865686,7174731508075123918,-4614706736276429192,0)!=0 || tk_u128_divmod_part(208806689126265318,-6836014926142865686,7174731508075123918,-4614706736276429192,1)!=0 || tk_u128_divmod_part(208806689126265318,-6836014926142865686,7174731508075123918,-4614706736276429192,2)!=208806689126265318 || tk_u128_divmod_part(208806689126265318,-6836014926142865686,7174731508075123918,-4614706736276429192,3)!=-6836014926142865686 { out("FAIL u128 randomized reference division 7"); return 1 }
-    if tk_i128_divmod_part(-1,-100,0,7,1)!=-14 || tk_i128_divmod_part(-1,-100,0,7,3)!=-2 { out("FAIL i128 negative numerator division"); return 1 }
-    if tk_i128_divmod_part(0,100,-1,-7,1)!=-14 || tk_i128_divmod_part(0,100,-1,-7,3)!=2 { out("FAIL i128 negative divisor division"); return 1 }
-    if tk_i128_divmod_part(-1,-100,-1,-7,1)!=14 || tk_i128_divmod_part(-1,-100,-1,-7,3)!=-2 { out("FAIL i128 two-negative division"); return 1 }
-    if tk_i128_divmod_part(min_i64,0,-1,-1,0)!=min_i64 { out("FAIL i128 minimum divided by negative one quotient"); return 1 }
-    if !tk_i128_div_overflow(min_i64,0,-1,-1) { out("FAIL i128 minimum divided by negative one overflow flag"); return 1 }
-    if tk_u128_popcount(-1,-1)!=128 || tk_u128_popcount(0,0)!=0 { out("FAIL u128 population count"); return 1 }
-    if tk_u128_ctz(0,0)!=128 || tk_u128_ctz(0,8)!=3 || tk_u128_ctz(1,0)!=64 { out("FAIL u128 trailing zero count"); return 1 }
-    if tk_u128_clz(0,0)!=128 || tk_u128_clz(min_i64,0)!=0 || tk_u128_clz(0,1)!=127 { out("FAIL u128 leading zero count"); return 1 }
-    if !tk_u128_is_power2(min_i64,0) || !tk_u128_is_power2(0,1) || tk_u128_is_power2(0,3) || tk_u128_is_power2(0,0) { out("FAIL u128 power-of-two predicate"); return 1 }
-    if tk_u128_add_sat_part(-1,-1,0,1,0)!=-1 || tk_u128_add_sat_part(-1,-1,0,1,1)!=-1 { out("FAIL u128 saturating addition overflow"); return 1 }
-    if tk_u128_add_sat_part(0,4,0,5,0)!=9 || tk_u128_add_sat_part(0,4,0,5,1)!=0 { out("FAIL u128 saturating addition normal case"); return 1 }
-    if tk_u128_sub_sat_part(0,4,0,5,0)!=0 || tk_u128_sub_sat_part(0,4,0,5,1)!=0 { out("FAIL u128 saturating subtraction underflow"); return 1 }
-    if tk_u128_sub_sat_part(1,9,0,5,0)!=4 || tk_u128_sub_sat_part(1,9,0,5,1)!=1 { out("FAIL u128 saturating subtraction normal case"); return 1 }
-    if tk_i128_add_sat_part(9223372036854775807,-1,0,1,1)!=9223372036854775807 || tk_i128_add_sat_part(9223372036854775807,-1,0,1,0)!=-1 { out("FAIL i128 saturating addition maximum"); return 1 }
-    if tk_i128_add_sat_part(min_i64,0,-1,-1,1)!=min_i64 || tk_i128_add_sat_part(min_i64,0,-1,-1,0)!=0 { out("FAIL i128 saturating addition minimum"); return 1 }
-    if tk_i128_sub_sat_part(9223372036854775807,-1,-1,-1,1)!=9223372036854775807 || tk_i128_sub_sat_part(9223372036854775807,-1,-1,-1,0)!=-1 { out("FAIL i128 saturating subtraction maximum"); return 1 }
-    if tk_i128_sub_sat_part(min_i64,0,0,1,1)!=min_i64 || tk_i128_sub_sat_part(min_i64,0,0,1,0)!=0 { out("FAIL i128 saturating subtraction minimum"); return 1 }
-    if tk_i128_divmod_part(5261446249461869561,4322018731561708983,7749264703868386972,132267321624714557,0)!=0 || tk_i128_divmod_part(5261446249461869561,4322018731561708983,7749264703868386972,132267321624714557,1)!=0 || tk_i128_divmod_part(5261446249461869561,4322018731561708983,7749264703868386972,132267321624714557,2)!=5261446249461869561 || tk_i128_divmod_part(5261446249461869561,4322018731561708983,7749264703868386972,132267321624714557,3)!=4322018731561708983 { out("FAIL i128 randomized reference division 0"); return 1 }
-    if tk_i128_divmod_part(-7656449470677966038,-2463089747788020781,-9085569516366790191,-477647541723302812,0)!=0 || tk_i128_divmod_part(-7656449470677966038,-2463089747788020781,-9085569516366790191,-477647541723302812,1)!=0 || tk_i128_divmod_part(-7656449470677966038,-2463089747788020781,-9085569516366790191,-477647541723302812,2)!=-7656449470677966038 || tk_i128_divmod_part(-7656449470677966038,-2463089747788020781,-9085569516366790191,-477647541723302812,3)!=-2463089747788020781 { out("FAIL i128 randomized reference division 1"); return 1 }
-    if tk_i128_divmod_part(-7816098442230489125,-7926980517000648629,1593145246437832472,1818152392348831854,0)!=-1 || tk_i128_divmod_part(-7816098442230489125,-7926980517000648629,1593145246437832472,1818152392348831854,1)!=-4 || tk_i128_divmod_part(-7816098442230489125,-7926980517000648629,1593145246437832472,1818152392348831854,2)!=-1443517456479159237 || tk_i128_divmod_part(-7816098442230489125,-7926980517000648629,1593145246437832472,1818152392348831854,3)!=-654370947605321213 { out("FAIL i128 randomized reference division 2"); return 1 }
-    if tk_i128_divmod_part(-929612900098263385,4397158505081052450,1079468219306410922,3287939856790808621,0)!=0 || tk_i128_divmod_part(-929612900098263385,4397158505081052450,1079468219306410922,3287939856790808621,1)!=0 || tk_i128_divmod_part(-929612900098263385,4397158505081052450,1079468219306410922,3287939856790808621,2)!=-929612900098263385 || tk_i128_divmod_part(-929612900098263385,4397158505081052450,1079468219306410922,3287939856790808621,3)!=4397158505081052450 { out("FAIL i128 randomized reference division 3"); return 1 }
-    if tk_i128_divmod_part(-8287561520512440205,-8223844320604829930,-6643686765362490652,-3805954778818436561,0)!=0 || tk_i128_divmod_part(-8287561520512440205,-8223844320604829930,-6643686765362490652,-3805954778818436561,1)!=1 || tk_i128_divmod_part(-8287561520512440205,-8223844320604829930,-6643686765362490652,-3805954778818436561,2)!=-1643874755149949554 || tk_i128_divmod_part(-8287561520512440205,-8223844320604829930,-6643686765362490652,-3805954778818436561,3)!=-4417889541786393369 { out("FAIL i128 randomized reference division 4"); return 1 }
-    if tk_i128_divmod_part(-4641744138216169238,-7264000674532982266,4721955330486571811,6656805556609453758,0)!=0 || tk_i128_divmod_part(-4641744138216169238,-7264000674532982266,4721955330486571811,6656805556609453758,1)!=0 || tk_i128_divmod_part(-4641744138216169238,-7264000674532982266,4721955330486571811,6656805556609453758,2)!=-4641744138216169238 || tk_i128_divmod_part(-4641744138216169238,-7264000674532982266,4721955330486571811,6656805556609453758,3)!=-7264000674532982266 { out("FAIL i128 randomized reference division 5"); return 1 }
+    if tk_u128_add_part(5280253205470616047,-2094682017641536548,4349517479023853284,6406231542163842556,0)!=4311549524522306008 || tk_u128_add_part(5280253205470616047,-2094682017641536548,4349517479023853284,6406231542163842556,1)!=-8816973389215082284 { out("FAIL u128 reference add 0"); ret 1 }
+    if tk_u128_sub_part(5280253205470616047,-2094682017641536548,4349517479023853284,6406231542163842556,0)!=-8500913559805379104 || tk_u128_sub_part(5280253205470616047,-2094682017641536548,4349517479023853284,6406231542163842556,1)!=930735726446762763 || tk_u128_sub_part(5280253205470616047,-2094682017641536548,4349517479023853284,6406231542163842556,2)!=0 { out("FAIL u128 reference sub 0"); ret 1 }
+    if tk_u128_mul_part(5280253205470616047,-2094682017641536548,4349517479023853284,6406231542163842556,0)!=408621631862413456 || tk_u128_mul_part(5280253205470616047,-2094682017641536548,4349517479023853284,6406231542163842556,1)!=6589870908272039471 { out("FAIL u128 reference mul 0"); ret 1 }
+    if tk_u128_add_part(3155104473433254316,6291059649221243903,5407539231875004830,6362903669254906520,0)!=-5792780755233401193 || tk_u128_add_part(3155104473433254316,6291059649221243903,5407539231875004830,6362903669254906520,1)!=8562643705308259146 { out("FAIL u128 reference add 1"); ret 1 }
+    if tk_u128_sub_part(3155104473433254316,6291059649221243903,5407539231875004830,6362903669254906520,0)!=-71844020033662617 || tk_u128_sub_part(3155104473433254316,6291059649221243903,5407539231875004830,6362903669254906520,1)!=-2252434758441750515 || tk_u128_sub_part(3155104473433254316,6291059649221243903,5407539231875004830,6362903669254906520,2)!=1 { out("FAIL u128 reference sub 1"); ret 1 }
+    if tk_u128_mul_part(3155104473433254316,6291059649221243903,5407539231875004830,6362903669254906520,0)!=-6140723570725159576 || tk_u128_mul_part(3155104473433254316,6291059649221243903,5407539231875004830,6362903669254906520,1)!=1405723502698854 { out("FAIL u128 reference mul 1"); ret 1 }
+    if tk_u128_add_part(-6436388580587558285,-6340784538521944628,4478142852107061451,6001505116372778230,0)!=-339279422149166398 || tk_u128_add_part(-6436388580587558285,-6340784538521944628,4478142852107061451,6001505116372778230,1)!=-1958245728480496834 { out("FAIL u128 reference add 2"); ret 1 }
+    if tk_u128_sub_part(-6436388580587558285,-6340784538521944628,4478142852107061451,6001505116372778230,0)!=6104454418814828758 || tk_u128_sub_part(-6436388580587558285,-6340784538521944628,4478142852107061451,6001505116372778230,1)!=7532212641014931880 || tk_u128_sub_part(-6436388580587558285,-6340784538521944628,4478142852107061451,6001505116372778230,2)!=0 { out("FAIL u128 reference sub 2"); ret 1 }
+    if tk_u128_mul_part(-6436388580587558285,-6340784538521944628,4478142852107061451,6001505116372778230,0)!=-4277250835948424696 || tk_u128_mul_part(-6436388580587558285,-6340784538521944628,4478142852107061451,6001505116372778230,1)!=5969228405293508857 { out("FAIL u128 reference mul 2"); ret 1 }
+    if tk_u128_add_part(5788744868170273217,-2625312635347049774,6827872210907992833,1831732642646123881,0)!=-793579992700925893 || tk_u128_add_part(5788744868170273217,-2625312635347049774,6827872210907992833,1831732642646123881,1)!=-5830126994631285566 { out("FAIL u128 reference add 3"); ret 1 }
+    if tk_u128_sub_part(5788744868170273217,-2625312635347049774,6827872210907992833,1831732642646123881,0)!=-4457045277993173655 || tk_u128_sub_part(5788744868170273217,-2625312635347049774,6827872210907992833,1831732642646123881,1)!=-1039127342737719616 || tk_u128_sub_part(5788744868170273217,-2625312635347049774,6827872210907992833,1831732642646123881,2)!=1 { out("FAIL u128 reference sub 3"); ret 1 }
+    if tk_u128_mul_part(5788744868170273217,-2625312635347049774,6827872210907992833,1831732642646123881,0)!=-6005809239931395550 || tk_u128_mul_part(5788744868170273217,-2625312635347049774,6827872210907992833,1831732642646123881,1)!=317380927629223725 { out("FAIL u128 reference mul 3"); ret 1 }
+    if tk_u128_add_part(8852473122782570898,5892826078294267604,-7673156513024136961,-2697788612014927789,0)!=3195037466279339815 || tk_u128_add_part(8852473122782570898,5892826078294267604,-7673156513024136961,-2697788612014927789,1)!=1179316609758433938 { out("FAIL u128 reference add 4"); ret 1 }
+    if tk_u128_sub_part(8852473122782570898,5892826078294267604,-7673156513024136961,-2697788612014927789,0)!=8590614690309195393 || tk_u128_sub_part(8852473122782570898,5892826078294267604,-7673156513024136961,-2697788612014927789,1)!=-1921114437902843758 || tk_u128_sub_part(8852473122782570898,5892826078294267604,-7673156513024136961,-2697788612014927789,2)!=1 { out("FAIL u128 reference sub 4"); ret 1 }
+    if tk_u128_mul_part(8852473122782570898,5892826078294267604,-7673156513024136961,-2697788612014927789,0)!=-1228603292152469828 || tk_u128_mul_part(8852473122782570898,5892826078294267604,-7673156513024136961,-2697788612014927789,1)!=-2629096390428794009 { out("FAIL u128 reference mul 4"); ret 1 }
+    if tk_u128_add_part(-8625737966123127984,5683533250170617482,-3988654267330003805,4471406120521528276,0)!=-8291804703017405858 || tk_u128_add_part(-8625737966123127984,5683533250170617482,-3988654267330003805,4471406120521528276,1)!=5832351840256419827 { out("FAIL u128 reference add 5"); ret 1 }
+    if tk_u128_sub_part(-8625737966123127984,5683533250170617482,-3988654267330003805,4471406120521528276,0)!=1212127129649089206 || tk_u128_sub_part(-8625737966123127984,5683533250170617482,-3988654267330003805,4471406120521528276,1)!=-4637083698793124179 || tk_u128_sub_part(-8625737966123127984,5683533250170617482,-3988654267330003805,4471406120521528276,2)!=1 { out("FAIL u128 reference sub 5"); ret 1 }
+    if tk_u128_mul_part(-8625737966123127984,5683533250170617482,-3988654267330003805,4471406120521528276,0)!=3594742644459358280 || tk_u128_mul_part(-8625737966123127984,5683533250170617482,-3988654267330003805,4471406120521528276,1)!=2850865523441976619 { out("FAIL u128 reference mul 5"); ret 1 }
+    if tk_u128_add_part(-5155126812718160249,-4265031692147652574,-3532585459818148810,5444236312878509516,0)!=1179204620730856942 || tk_u128_add_part(-5155126812718160249,-4265031692147652574,-3532585459818148810,5444236312878509516,1)!=-8687712272536309058 { out("FAIL u128 reference add 6"); ret 1 }
+    if tk_u128_sub_part(-5155126812718160249,-4265031692147652574,-3532585459818148810,5444236312878509516,0)!=8737476068683389526 || tk_u128_sub_part(-5155126812718160249,-4265031692147652574,-3532585459818148810,5444236312878509516,1)!=-1622541352900011439 || tk_u128_sub_part(-5155126812718160249,-4265031692147652574,-3532585459818148810,5444236312878509516,2)!=1 { out("FAIL u128 reference sub 6"); ret 1 }
+    if tk_u128_mul_part(-5155126812718160249,-4265031692147652574,-3532585459818148810,5444236312878509516,0)!=8925832318332826904 || tk_u128_mul_part(-5155126812718160249,-4265031692147652574,-3532585459818148810,5444236312878509516,1)!=4250126945778393618 { out("FAIL u128 reference mul 6"); ret 1 }
+    if tk_u128_add_part(208806689126265318,-6836014926142865686,7174731508075123918,-4614706736276429192,0)!=6996022411290256738 || tk_u128_add_part(208806689126265318,-6836014926142865686,7174731508075123918,-4614706736276429192,1)!=7383538197201389237 { out("FAIL u128 reference add 7"); ret 1 }
+    if tk_u128_sub_part(208806689126265318,-6836014926142865686,7174731508075123918,-4614706736276429192,0)!=-2221308189866436494 || tk_u128_sub_part(208806689126265318,-6836014926142865686,7174731508075123918,-4614706736276429192,1)!=-6965924818948858601 || tk_u128_sub_part(208806689126265318,-6836014926142865686,7174731508075123918,-4614706736276429192,2)!=1 { out("FAIL u128 reference sub 7"); ret 1 }
+    if tk_u128_mul_part(208806689126265318,-6836014926142865686,7174731508075123918,-4614706736276429192,0)!=2842386709417179568 || tk_u128_mul_part(208806689126265318,-6836014926142865686,7174731508075123918,-4614706736276429192,1)!=856594776696433157 { out("FAIL u128 reference mul 7"); ret 1 }
+    if tk_u128_add_part(8582422112007147865,4014154438705667955,3337986569432796808,6194934159782430594,0)!=-8237655475221453067 || tk_u128_add_part(8582422112007147865,4014154438705667955,3337986569432796808,6194934159782430594,1)!=-6526335392269606943 { out("FAIL u128 reference add 8"); ret 1 }
+    if tk_u128_sub_part(8582422112007147865,4014154438705667955,3337986569432796808,6194934159782430594,0)!=-2180779721076762639 || tk_u128_sub_part(8582422112007147865,4014154438705667955,3337986569432796808,6194934159782430594,1)!=5244435542574351056 || tk_u128_sub_part(8582422112007147865,4014154438705667955,3337986569432796808,6194934159782430594,2)!=0 { out("FAIL u128 reference sub 8"); ret 1 }
+    if tk_u128_mul_part(8582422112007147865,4014154438705667955,3337986569432796808,6194934159782430594,0)!=3865538729652444518 || tk_u128_mul_part(8582422112007147865,4014154438705667955,3337986569432796808,6194934159782430594,1)!=-5033045922090531520 { out("FAIL u128 reference mul 8"); ret 1 }
+    if tk_u128_add_part(-1314402463809097576,6420953388290745587,7784092975493423690,-7008769874719258874,0)!=-587816486428513287 || tk_u128_add_part(-1314402463809097576,6420953388290745587,7784092975493423690,-7008769874719258874,1)!=6469690511684326114 { out("FAIL u128 reference add 9"); ret 1 }
+    if tk_u128_sub_part(-1314402463809097576,6420953388290745587,7784092975493423690,-7008769874719258874,0)!=-5017020810699547155 || tk_u128_sub_part(-1314402463809097576,6420953388290745587,7784092975493423690,-7008769874719258874,1)!=-9098495439302521267 || tk_u128_sub_part(-1314402463809097576,6420953388290745587,7784092975493423690,-7008769874719258874,2)!=0 { out("FAIL u128 reference sub 9"); ret 1 }
+    if tk_u128_mul_part(-1314402463809097576,6420953388290745587,7784092975493423690,-7008769874719258874,0)!=-1351476756107214158 || tk_u128_mul_part(-1314402463809097576,6420953388290745587,7784092975493423690,-7008769874719258874,1)!=-7012302300864902075 { out("FAIL u128 reference mul 9"); ret 1 }
+    if tk_u128_shl_part(-3090785920913755902,7601156062847209232,1,0)!=-3244431948015133152 || tk_u128_shl_part(-3090785920913755902,7601156062847209232,1,1)!=-6181571841827511804 { out("FAIL u128 reference shl 0"); ret 1 }
+    if tk_u128_shr_part(-3090785920913755902,7601156062847209232,1,0)!=3800578031423604616 || tk_u128_shr_part(-3090785920913755902,7601156062847209232,1,1)!=7677979076397897857 { out("FAIL u128 reference shr 0"); ret 1 }
+    if tk_u128_shl_part(-3383514076239101361,-8006717718154395708,7,0)!=8157800203972239872 || tk_u128_shl_part(-3383514076239101361,-8006717718154395708,7,1)!=-8814688063285286968 { out("FAIL u128 reference shl 1"); ret 1 }
+    if tk_u128_shr_part(-3383514076239101361,-8006717718154395708,7,0)!=-6980081509814163073 || tk_u128_shr_part(-3383514076239101361,-8006717718154395708,7,1)!=117681484355237892 { out("FAIL u128 reference shr 1"); ret 1 }
+    if tk_u128_shl_part(134882631129945736,-3073234311357533671,15,0)!=-2966016183221059584 || tk_u128_shl_part(134882631129945736,-3073234311357533671,15,1)!=-7384520824230483284 { out("FAIL u128 reference shl 2"); ret 1 }
+    if tk_u128_shr_part(134882631129945736,-3073234311357533671,15,0)!=-5975807543235420165 || tk_u128_shr_part(134882631129945736,-3073234311357533671,15,1)!=4116291233213 { out("FAIL u128 reference shr 2"); ret 1 }
+    if tk_u128_shl_part(6644581219371212061,-810841156710653762,16,0)!=5783630167813259264 || tk_u128_shl_part(6644581219371212061,-810841156710653762,16,1)!=5434188724078245055 { out("FAIL u128 reference shl 3"); ret 1 }
+    if tk_u128_shr_part(6644581219371212061,-810841156710653762,16,0)!=6709788122374444286 || tk_u128_shr_part(6644581219371212061,-810841156710653762,16,1)!=101388263235034 { out("FAIL u128 reference shr 3"); ret 1 }
+    if tk_u128_shl_part(2341620283370836699,-5668928278579757953,17,0)!=-2916040985295323136 || tk_u128_shl_part(2341620283370836699,-5668928278579757953,17,1)!=3925883602788115111 { out("FAIL u128 reference shl 4"); ret 1 }
+    if tk_u128_shr_part(2341620283370836699,-5668928278579757953,17,0)!=-8543934693565658869 || tk_u128_shr_part(2341620283370836699,-5668928278579757953,17,1)!=17865144984213 { out("FAIL u128 reference shr 4"); ret 1 }
+    if tk_u128_shl_part(2807762837297363064,4470785855361328706,31,0)!=3158029533660053504 || tk_u128_shl_part(2807762837297363064,4470785855361328706,31,1)!=5860164137799497222 { out("FAIL u128 reference shl 5"); ret 1 }
+    if tk_u128_shr_part(2807762837297363064,4470785855361328706,31,0)!=4993912477488437272 || tk_u128_shr_part(2807762837297363064,4470785855361328706,31,1)!=1307466457 { out("FAIL u128 reference shr 5"); ret 1 }
+    if tk_u128_shl_part(-5948549019591246309,-1144183993497838237,32,0)!=6187837461557673984 || tk_u128_shl_part(-5948549019591246309,-1144183993497838237,32,1)!=-701437720993527112 { out("FAIL u128 reference shl 6"); ret 1 }
+    if tk_u128_shr_part(-5948549019591246309,-1144183993497838237,32,0)!=-701437720993527112 || tk_u128_shr_part(-5948549019591246309,-1144183993497838237,32,1)!=2909962798 { out("FAIL u128 reference shr 6"); ret 1 }
+    if tk_u128_shl_part(6833649644156912893,-8450234559665862914,33,0)!=-1961865211690352640 || tk_u128_shl_part(6833649644156912893,-8450234559665862914,33,1)!=5684961078626580704 { out("FAIL u128 reference shl 7"); ret 1 }
+    if tk_u128_shr_part(6833649644156912893,-8450234559665862914,33,0)!=-7802131767198130632 || tk_u128_shr_part(6833649644156912893,-8450234559665862914,33,1)!=795541522 { out("FAIL u128 reference shr 7"); ret 1 }
+    if tk_u128_shl_part(-4300866912177142935,8002482229290174306,47,0)!=-4345692165435817984 || tk_u128_shl_part(-4300866912177142935,8002482229290174306,47,1)!=-6794604146212723941 { out("FAIL u128 reference shl 8"); ret 1 }
+    if tk_u128_shr_part(-4300866912177142935,8002482229290174306,47,0)!=-9175764392290886115 || tk_u128_shr_part(-4300866912177142935,8002482229290174306,47,1)!=100512 { out("FAIL u128 reference shr 8"); ret 1 }
+    if tk_u128_shl_part(4206469291090326411,-640027989839358082,63,0)!=0 || tk_u128_shl_part(4206469291090326411,-640027989839358082,63,1)!=-320013994919679041 { out("FAIL u128 reference shl 9"); ret 1 }
+    if tk_u128_shr_part(4206469291090326411,-640027989839358082,63,0)!=8412938582180652823 || tk_u128_shr_part(4206469291090326411,-640027989839358082,63,1)!=0 { out("FAIL u128 reference shr 9"); ret 1 }
+    if tk_u128_shl_part(-2132192605311039851,-8106346050463424865,64,0)!=0 || tk_u128_shl_part(-2132192605311039851,-8106346050463424865,64,1)!=-8106346050463424865 { out("FAIL u128 reference shl 10"); ret 1 }
+    if tk_u128_shr_part(-2132192605311039851,-8106346050463424865,64,0)!=-2132192605311039851 || tk_u128_shr_part(-2132192605311039851,-8106346050463424865,64,1)!=0 { out("FAIL u128 reference shr 10"); ret 1 }
+    if tk_u128_shl_part(-1566747107367342596,-1683096105426557984,127,0)!=0 || tk_u128_shl_part(-1566747107367342596,-1683096105426557984,127,1)!=0 { out("FAIL u128 reference shl 11"); ret 1 }
+    if tk_u128_shr_part(-1566747107367342596,-1683096105426557984,127,0)!=1 || tk_u128_shr_part(-1566747107367342596,-1683096105426557984,127,1)!=0 { out("FAIL u128 reference shr 11"); ret 1 }
+    if tk_u128_divmod_part(0,100,0,7,1)!=14 || tk_u128_divmod_part(0,100,0,7,3)!=2 { out("FAIL u128 division small quotient/remainder"); ret 1 }
+    if tk_u128_divmod_part(1,0,0,1,0)!=1 || tk_u128_divmod_part(1,0,0,1,1)!=0 || tk_u128_divmod_part(1,0,0,1,2)!=0 || tk_u128_divmod_part(1,0,0,1,3)!=0 { out("FAIL u128 division by one fast path"); ret 1 }
+    if tk_u128_divmod_part(0,100,0,8,1)!=12 || tk_u128_divmod_part(0,100,0,8,3)!=4 { out("FAIL u128 power-of-two division fast path"); ret 1 }
+    if tk_u128_divmod_part(1,0,0,4294967296,1)!=4294967296 || tk_u128_divmod_part(1,0,0,4294967296,3)!=0 { out("FAIL u128 cross-word power-of-two division"); ret 1 }
+    if tk_u128_divmod_part(0,0,0,7,1)!=0 || tk_u128_divmod_part(0,0,0,7,3)!=0 { out("FAIL u128 division zero numerator"); ret 1 }
+    if tk_u128_divmod_part(0,6,0,7,1)!=0 || tk_u128_divmod_part(0,6,0,7,3)!=6 { out("FAIL u128 division numerator below divisor"); ret 1 }
+    if tk_u128_divmod_part(0,-1,0,2,1)!=9223372036854775807 { out("FAIL u128 division unsigned high-bit quotient"); ret 1 }
+    if tk_u128_divmod_part(0,-1,0,2,3)!=1 { out("FAIL u128 division unsigned high-bit remainder"); ret 1 }
+    if tk_u128_divmod_part(min_i64,0,0,2,0)!=4611686018427387904 || tk_u128_divmod_part(min_i64,0,0,2,1)!=0 { out("FAIL u128 division 2^127 by 2"); ret 1 }
+    if tk_u128_divmod_part(-1,-1,min_i64,0,1)!=1 || tk_u128_divmod_part(-1,-1,min_i64,0,3)!=-1 { out("FAIL u128 division max by 2^127"); ret 1 }
+    if tk_u128_divmod_part(1,0,min_i64,0,0)!=0 || tk_u128_divmod_part(1,0,min_i64,0,1)!=0 || tk_u128_divmod_part(1,0,min_i64,0,2)!=1 || tk_u128_divmod_part(1,0,min_i64,0,3)!=0 { out("FAIL u128 division 2^64 by 2^127"); ret 1 }
+    if tk_u128_div_valid(0,0) || !tk_u128_div_valid(0,1) { out("FAIL u128 divisor validation"); ret 1 }
+    if tk_u128_divmod_part(1,2,0,0,1)!=-1 { out("FAIL u128 divide by zero guard"); ret 1 }
+    if tk_u128_divmod_part(5280253205470616047,-2094682017641536548,4349517479023853284,6406231542163842556,0)!=0 || tk_u128_divmod_part(5280253205470616047,-2094682017641536548,4349517479023853284,6406231542163842556,1)!=1 || tk_u128_divmod_part(5280253205470616047,-2094682017641536548,4349517479023853284,6406231542163842556,2)!=930735726446762763 || tk_u128_divmod_part(5280253205470616047,-2094682017641536548,4349517479023853284,6406231542163842556,3)!=-8500913559805379104 { out("FAIL u128 randomized reference division 0"); ret 1 }
+    if tk_u128_divmod_part(3155104473433254316,6291059649221243903,5407539231875004830,6362903669254906520,0)!=0 || tk_u128_divmod_part(3155104473433254316,6291059649221243903,5407539231875004830,6362903669254906520,1)!=0 || tk_u128_divmod_part(3155104473433254316,6291059649221243903,5407539231875004830,6362903669254906520,2)!=3155104473433254316 || tk_u128_divmod_part(3155104473433254316,6291059649221243903,5407539231875004830,6362903669254906520,3)!=6291059649221243903 { out("FAIL u128 randomized reference division 1"); ret 1 }
+    if tk_u128_divmod_part(-6436388580587558285,-6340784538521944628,4478142852107061451,6001505116372778230,0)!=0 || tk_u128_divmod_part(-6436388580587558285,-6340784538521944628,4478142852107061451,6001505116372778230,1)!=2 || tk_u128_divmod_part(-6436388580587558285,-6340784538521944628,4478142852107061451,6001505116372778230,2)!=3054069788907870429 || tk_u128_divmod_part(-6436388580587558285,-6340784538521944628,4478142852107061451,6001505116372778230,3)!=102949302442050528 { out("FAIL u128 randomized reference division 2"); ret 1 }
+    if tk_u128_divmod_part(5788744868170273217,-2625312635347049774,6827872210907992833,1831732642646123881,0)!=0 || tk_u128_divmod_part(5788744868170273217,-2625312635347049774,6827872210907992833,1831732642646123881,1)!=0 || tk_u128_divmod_part(5788744868170273217,-2625312635347049774,6827872210907992833,1831732642646123881,2)!=5788744868170273217 || tk_u128_divmod_part(5788744868170273217,-2625312635347049774,6827872210907992833,1831732642646123881,3)!=-2625312635347049774 { out("FAIL u128 randomized reference division 3"); ret 1 }
+    if tk_u128_divmod_part(8852473122782570898,5892826078294267604,-7673156513024136961,-2697788612014927789,0)!=0 || tk_u128_divmod_part(8852473122782570898,5892826078294267604,-7673156513024136961,-2697788612014927789,1)!=0 || tk_u128_divmod_part(8852473122782570898,5892826078294267604,-7673156513024136961,-2697788612014927789,2)!=8852473122782570898 || tk_u128_divmod_part(8852473122782570898,5892826078294267604,-7673156513024136961,-2697788612014927789,3)!=5892826078294267604 { out("FAIL u128 randomized reference division 4"); ret 1 }
+    if tk_u128_divmod_part(-8625737966123127984,5683533250170617482,-3988654267330003805,4471406120521528276,0)!=0 || tk_u128_divmod_part(-8625737966123127984,5683533250170617482,-3988654267330003805,4471406120521528276,1)!=0 || tk_u128_divmod_part(-8625737966123127984,5683533250170617482,-3988654267330003805,4471406120521528276,2)!=-8625737966123127984 || tk_u128_divmod_part(-8625737966123127984,5683533250170617482,-3988654267330003805,4471406120521528276,3)!=5683533250170617482 { out("FAIL u128 randomized reference division 5"); ret 1 }
+    if tk_u128_divmod_part(-5155126812718160249,-4265031692147652574,-3532585459818148810,5444236312878509516,0)!=0 || tk_u128_divmod_part(-5155126812718160249,-4265031692147652574,-3532585459818148810,5444236312878509516,1)!=0 || tk_u128_divmod_part(-5155126812718160249,-4265031692147652574,-3532585459818148810,5444236312878509516,2)!=-5155126812718160249 || tk_u128_divmod_part(-5155126812718160249,-4265031692147652574,-3532585459818148810,5444236312878509516,3)!=-4265031692147652574 { out("FAIL u128 randomized reference division 6"); ret 1 }
+    if tk_u128_divmod_part(208806689126265318,-6836014926142865686,7174731508075123918,-4614706736276429192,0)!=0 || tk_u128_divmod_part(208806689126265318,-6836014926142865686,7174731508075123918,-4614706736276429192,1)!=0 || tk_u128_divmod_part(208806689126265318,-6836014926142865686,7174731508075123918,-4614706736276429192,2)!=208806689126265318 || tk_u128_divmod_part(208806689126265318,-6836014926142865686,7174731508075123918,-4614706736276429192,3)!=-6836014926142865686 { out("FAIL u128 randomized reference division 7"); ret 1 }
+    if tk_i128_divmod_part(-1,-100,0,7,1)!=-14 || tk_i128_divmod_part(-1,-100,0,7,3)!=-2 { out("FAIL i128 negative numerator division"); ret 1 }
+    if tk_i128_divmod_part(0,100,-1,-7,1)!=-14 || tk_i128_divmod_part(0,100,-1,-7,3)!=2 { out("FAIL i128 negative divisor division"); ret 1 }
+    if tk_i128_divmod_part(-1,-100,-1,-7,1)!=14 || tk_i128_divmod_part(-1,-100,-1,-7,3)!=-2 { out("FAIL i128 two-negative division"); ret 1 }
+    if tk_i128_divmod_part(min_i64,0,-1,-1,0)!=min_i64 { out("FAIL i128 minimum divided by negative one quotient"); ret 1 }
+    if !tk_i128_div_overflow(min_i64,0,-1,-1) { out("FAIL i128 minimum divided by negative one overflow flag"); ret 1 }
+    if tk_u128_popcount(-1,-1)!=128 || tk_u128_popcount(0,0)!=0 { out("FAIL u128 population count"); ret 1 }
+    if tk_u128_ctz(0,0)!=128 || tk_u128_ctz(0,8)!=3 || tk_u128_ctz(1,0)!=64 { out("FAIL u128 trailing zero count"); ret 1 }
+    if tk_u128_clz(0,0)!=128 || tk_u128_clz(min_i64,0)!=0 || tk_u128_clz(0,1)!=127 { out("FAIL u128 leading zero count"); ret 1 }
+    if !tk_u128_is_power2(min_i64,0) || !tk_u128_is_power2(0,1) || tk_u128_is_power2(0,3) || tk_u128_is_power2(0,0) { out("FAIL u128 power-of-two predicate"); ret 1 }
+    if tk_u128_add_sat_part(-1,-1,0,1,0)!=-1 || tk_u128_add_sat_part(-1,-1,0,1,1)!=-1 { out("FAIL u128 saturating addition overflow"); ret 1 }
+    if tk_u128_add_sat_part(0,4,0,5,0)!=9 || tk_u128_add_sat_part(0,4,0,5,1)!=0 { out("FAIL u128 saturating addition normal case"); ret 1 }
+    if tk_u128_sub_sat_part(0,4,0,5,0)!=0 || tk_u128_sub_sat_part(0,4,0,5,1)!=0 { out("FAIL u128 saturating subtraction underflow"); ret 1 }
+    if tk_u128_sub_sat_part(1,9,0,5,0)!=4 || tk_u128_sub_sat_part(1,9,0,5,1)!=1 { out("FAIL u128 saturating subtraction normal case"); ret 1 }
+    if tk_i128_add_sat_part(9223372036854775807,-1,0,1,1)!=9223372036854775807 || tk_i128_add_sat_part(9223372036854775807,-1,0,1,0)!=-1 { out("FAIL i128 saturating addition maximum"); ret 1 }
+    if tk_i128_add_sat_part(min_i64,0,-1,-1,1)!=min_i64 || tk_i128_add_sat_part(min_i64,0,-1,-1,0)!=0 { out("FAIL i128 saturating addition minimum"); ret 1 }
+    if tk_i128_sub_sat_part(9223372036854775807,-1,-1,-1,1)!=9223372036854775807 || tk_i128_sub_sat_part(9223372036854775807,-1,-1,-1,0)!=-1 { out("FAIL i128 saturating subtraction maximum"); ret 1 }
+    if tk_i128_sub_sat_part(min_i64,0,0,1,1)!=min_i64 || tk_i128_sub_sat_part(min_i64,0,0,1,0)!=0 { out("FAIL i128 saturating subtraction minimum"); ret 1 }
+    if tk_i128_divmod_part(5261446249461869561,4322018731561708983,7749264703868386972,132267321624714557,0)!=0 || tk_i128_divmod_part(5261446249461869561,4322018731561708983,7749264703868386972,132267321624714557,1)!=0 || tk_i128_divmod_part(5261446249461869561,4322018731561708983,7749264703868386972,132267321624714557,2)!=5261446249461869561 || tk_i128_divmod_part(5261446249461869561,4322018731561708983,7749264703868386972,132267321624714557,3)!=4322018731561708983 { out("FAIL i128 randomized reference division 0"); ret 1 }
+    if tk_i128_divmod_part(-7656449470677966038,-2463089747788020781,-9085569516366790191,-477647541723302812,0)!=0 || tk_i128_divmod_part(-7656449470677966038,-2463089747788020781,-9085569516366790191,-477647541723302812,1)!=0 || tk_i128_divmod_part(-7656449470677966038,-2463089747788020781,-9085569516366790191,-477647541723302812,2)!=-7656449470677966038 || tk_i128_divmod_part(-7656449470677966038,-2463089747788020781,-9085569516366790191,-477647541723302812,3)!=-2463089747788020781 { out("FAIL i128 randomized reference division 1"); ret 1 }
+    if tk_i128_divmod_part(-7816098442230489125,-7926980517000648629,1593145246437832472,1818152392348831854,0)!=-1 || tk_i128_divmod_part(-7816098442230489125,-7926980517000648629,1593145246437832472,1818152392348831854,1)!=-4 || tk_i128_divmod_part(-7816098442230489125,-7926980517000648629,1593145246437832472,1818152392348831854,2)!=-1443517456479159237 || tk_i128_divmod_part(-7816098442230489125,-7926980517000648629,1593145246437832472,1818152392348831854,3)!=-654370947605321213 { out("FAIL i128 randomized reference division 2"); ret 1 }
+    if tk_i128_divmod_part(-929612900098263385,4397158505081052450,1079468219306410922,3287939856790808621,0)!=0 || tk_i128_divmod_part(-929612900098263385,4397158505081052450,1079468219306410922,3287939856790808621,1)!=0 || tk_i128_divmod_part(-929612900098263385,4397158505081052450,1079468219306410922,3287939856790808621,2)!=-929612900098263385 || tk_i128_divmod_part(-929612900098263385,4397158505081052450,1079468219306410922,3287939856790808621,3)!=4397158505081052450 { out("FAIL i128 randomized reference division 3"); ret 1 }
+    if tk_i128_divmod_part(-8287561520512440205,-8223844320604829930,-6643686765362490652,-3805954778818436561,0)!=0 || tk_i128_divmod_part(-8287561520512440205,-8223844320604829930,-6643686765362490652,-3805954778818436561,1)!=1 || tk_i128_divmod_part(-8287561520512440205,-8223844320604829930,-6643686765362490652,-3805954778818436561,2)!=-1643874755149949554 || tk_i128_divmod_part(-8287561520512440205,-8223844320604829930,-6643686765362490652,-3805954778818436561,3)!=-4417889541786393369 { out("FAIL i128 randomized reference division 4"); ret 1 }
+    if tk_i128_divmod_part(-4641744138216169238,-7264000674532982266,4721955330486571811,6656805556609453758,0)!=0 || tk_i128_divmod_part(-4641744138216169238,-7264000674532982266,4721955330486571811,6656805556609453758,1)!=0 || tk_i128_divmod_part(-4641744138216169238,-7264000674532982266,4721955330486571811,6656805556609453758,2)!=-4641744138216169238 || tk_i128_divmod_part(-4641744138216169238,-7264000674532982266,4721955330486571811,6656805556609453758,3)!=-7264000674532982266 { out("FAIL i128 randomized reference division 5"); ret 1 }
     out("Tk unsigned 128-bit arithmetic: PASS")
     out("Pair ABI: high/low i64 words; 16-bit exact limbs")
     out("Operations: compare, add/carry, subtract/borrow, logical shifts, bit test/set, low-128 multiply, unsigned/signed div/rem, popcount, leading/trailing zeros, power-of-two, unsigned/signed saturating add/subtract")
     out("Limit: helper library only; no native u128/i128 type or compiler integration; division uses fast paths plus a 128-step restoring fallback")
-    return 0
+    ret 0
 }
 

@@ -27,11 +27,11 @@ The C compiler is a temporary bootstrap dependency. The long-term goal remains a
 - Functions with explicitly typed parameters and primitive return types.
 - `main()` with no parameters.
 - `let` and `var` local variables.
-- `i8`/`i16`/`i32`/`i64` and unsigned integer spellings (currently represented as a common signed 64-bit C integer; exact width/range semantics are not implemented).
+- `i8`/`i16`/`i32`/`i64` and unsigned integer spellings. Storage is a common signed 64-bit C integer, but narrow types (`i8`/`i16`/`i32`/`u8`/`u16`/`u32`) are range-checked at runtime on declaration, assignment, parameter passing, return, struct-field and enum-payload stores, in both the C reference interpreter and generated C: an out-of-range store traps with `integer overflow`. Array elements are untyped and not narrow-checked yet.
 - `f32`/`f64` (currently represented as C `double`).
 - `bool` and `str`.
 - Arithmetic, comparisons, logical operators and unary operators.
-- Function calls, `if`/`else`, `while` loops, `brk`/`cnt` (break/continue), blocks and `return`.
+- Function calls, `if`/`else`, `while` loops, `brk`/`cnt` (break/continue), blocks and `ret` (canonical; `return` is a supported legacy alias).
 - Integer arrays: literals, indexing, `len`, printing, index assignment, and `push`. Access is bounds-checked; generic and nested arrays are not implemented yet.
 - Text file I/O: `fs.read(path)`, `fs.write(path,text)`, and `fs.exists(path)`. Reads validate UTF-8; `len(text)` is byte length and `text[i]` is a bounds-checked byte.
 - `out(...)` and `print(...)` as simple console output statements.
@@ -42,7 +42,7 @@ The C compiler is a temporary bootstrap dependency. The long-term goal remains a
 
 - Requires a host C compiler named `cc` on PATH (GCC or Clang).
 - Builds only for the host OS/CPU; cross-compilation options are not implemented.
-- The current numeric type checker does not enforce exact integer widths, signedness, overflow behavior or all conversion rules.
+- The numeric type checker does not enforce exact integer widths at compile time; narrow range enforcement is a runtime trap (above), and not all conversion rules are checked.
 - File I/O is text-only in this subset: no byte buffers, file handles, directories, atomic replacement, or recoverable `res` errors yet.
 - Structs, enums, match, generics, modules, ownership, async, GPU and Tk AI libraries are not supported by this backend yet.
 - No independent Tk runtime/standard library is shipped yet.

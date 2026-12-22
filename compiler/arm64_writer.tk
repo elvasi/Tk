@@ -18,7 +18,10 @@
 // integer arrays in main (literal, index load/store, len, for-in,
 // bounds trap) and known strings in main (index byte, len, equality
 // and concatenation of literals/names). Division/modulo by zero and
-// array/string bounds exit 1. Overflow is not trapped on ARM64 yet.
+// array/string bounds exit 1. Narrow integer stores (i8/i16/i32/
+// u8/u16/u32 declaration, assignment, parameter and i32 struct
+// field) trap on range overflow; general i64 arithmetic overflow
+// is not trapped on ARM64 yet.
 // Stage 5 adds integer structs and enums/match (lowered to plain
 // variables and if/els by a64_se_expand). Modules load through
 // a64_load_module (script body plus use imports works when the
@@ -30,7 +33,7 @@
 
 use "script_mode.tk"
 
-stc AGen { src:str, tokens:array, pos:i32, code:array, names:str, str_names:str, str_labels:array, str_lens:array, blob:str, label_pos:array, fix_pos:array, fix_label:array, fix_kind:array, break_labels:array, cont_labels:array, break_sp:array, err_id:i32, print_label:i32, trap_label:i32, trap_str:i32, fn_names:str, fn_labels:array, fn_at:array, fn_params:array, in_fn:bol, local_names:str, arr_names:str, arr_lens:array, arr_labels:array, bounds_label:i32, bounds_str:i32, is_mac:bol, tmp_str:str, sbounds_label:i32, sbounds_str:i32 }
+stc AGen { src:str, tokens:array, pos:i32, code:array, names:str, str_names:str, str_labels:array, str_lens:array, blob:str, label_pos:array, fix_pos:array, fix_label:array, fix_kind:array, break_labels:array, cont_labels:array, break_sp:array, err_id:i32, print_label:i32, trap_label:i32, trap_str:i32, fn_names:str, fn_labels:array, fn_at:array, fn_params:array, in_fn:bol, local_names:str, arr_names:str, arr_lens:array, arr_labels:array, bounds_label:i32, bounds_str:i32, is_mac:bol, tmp_str:str, sbounds_label:i32, sbounds_str:i32, var_types:str, ovf_label:i32, ovf_str:i32, ret_type:str }
 
 fn a64_word(var code:array,var w:i64)->array {
   for i in 0..4 { code=push(code,w%256); w=w/256 }
@@ -222,8 +225,37 @@ fn a64_load_var(var g:AGen,name:str)->AGen {
   if reg<0 { g.err_id=1; ret g }
   ret a64_mov_reg(g,0,reg)
 }
+fn a64_var_type(var g:AGen,name:str)->str {
+  var at:i32=str.find(g.var_types,"|"+name+":")
+  if at<0 { ret "" }
+  var scan_at:i32=at
+  whl scan_at>=0 {
+    at=scan_at
+    let rest:str=str.slice(g.var_types,scan_at+1,len(g.var_types))
+    let next:i32=str.find(rest,"|"+name+":")
+    if next<0 { scan_at=0-1 } els { scan_at=scan_at+1+next }
+  }
+  let start:i32=at+len(name)+2
+  var end:i32=start
+  whl end<len(g.var_types) && g.var_types[end]!=124 { end=end+1 }
+  ret str.slice(g.var_types,start,end)
+}
+// Narrow range check on x0: extend low bits into x1 (sxtb/sxth/
+// sxtw/uxtb/uxth/uxtw), compare, branch to overflow trap if unequal.
+fn a64_range_check(var g:AGen,vtype:str)->AGen {
+  if vtype=="i8" { g=a64_emit(g,2470452225) }
+  els if vtype=="i16" { g=a64_emit(g,2470460417) }
+  els if vtype=="i32" { g=a64_emit(g,2470476801) }
+  els if vtype=="u8" { g=a64_emit(g,3544194049) }
+  els if vtype=="u16" { g=a64_emit(g,3544202241) }
+  els if vtype=="u32" { g=a64_emit(g,3544218625) }
+  els { ret g }
+  g=a64_cmp_reg(g,0,1)
+  ret a64_branch(g,1409286144+1,g.ovf_label,2)
+}
 // Store x0 into variable name.
 fn a64_store_var(var g:AGen,name:str)->AGen {
+  g=a64_range_check(g,a64_var_type(g,name))
   if g.in_fn {
     let idx:i32=a64_index(g.local_names,name)
     if idx<0 { g.err_id=1; ret g }
@@ -519,12 +551,10 @@ fn a64_assign_rhs(var g:AGen,name:str)->AGen {
     let lab:i32=len(g.label_pos)
     g=a64_new_label(g)
     let existing:i32=a64_index(g.arr_names,name)
-    var aidx:i32=existing
     if existing>=0 {
       g.arr_lens[existing]=elems
       g.arr_labels[existing]=lab
     } els {
-      aidx=len(g.arr_lens)
       g.arr_names=g.arr_names+name+"|"
       g.arr_lens=push(g.arr_lens,elems)
       g.arr_labels=push(g.arr_labels,lab)
@@ -737,6 +767,7 @@ fn a64_stmt(var g:AGen)->AGen {
     } els {
       g=a64_expr(g)
     }
+    g=a64_range_check(g,g.ret_type)
     if g.in_fn { ret a64_fn_epilogue(g) }
     ret a64_exit_x0(g)
   }
@@ -749,6 +780,7 @@ fn a64_stmt(var g:AGen)->AGen {
     g.pos=g.pos+1
     if a64_text(g)==":" {
       g.pos=g.pos+1
+      g.var_types=g.var_types+name+":"+a64_text(g)+"|"
       g.pos=g.pos+1
       whl a64_text(g)=="[" {
         g.pos=g.pos+1
@@ -967,6 +999,41 @@ fn a64_fn_param_names(var g:AGen,at:i32)->str {
   }
   ret params
 }
+// Parameter types of the fn at token index at, as a csv blob
+// "i32,,u8" (empty entry when untyped), parallel to the parameter
+// names from a64_fn_param_names.
+fn a64_fn_param_types(var g:AGen,at:i32)->str {
+  var types:str=""
+  var count:i32=0
+  g.pos=at+3
+  whl a64_text(g)!=")" && g.pos<len(g.tokens) {
+    if a64_kind(g)==1 {
+      g.pos=g.pos+1
+      var ptype:str=""
+      if a64_text(g)==":" {
+        g.pos=g.pos+1
+        ptype=a64_text(g)
+        g.pos=g.pos+1
+        whl a64_text(g)=="[" { g.pos=g.pos+1; g.pos=g.pos+1 }
+      }
+      if count>0 { types=types+"," }
+      types=types+ptype
+      count=count+1
+    } els {
+      g.pos=g.pos+1
+    }
+  }
+  ret types
+}
+// Return type of the fn at token index at, "" when none.
+fn a64_fn_ret_type(var g:AGen,at:i32)->str {
+  g.pos=at
+  whl g.pos<len(g.tokens) && a64_text(g)!="{" {
+    if a64_text(g)=="->" { ret a64_peek(g,1) }
+    g.pos=g.pos+1
+  }
+  ret ""
+}
 // Pre-scan a function body for local names (let/var, bare
 // assignment, for variable) so each gets a stack slot.
 fn a64_scan_locals(var g:AGen,body_at:i32,params:str)->str {
@@ -1018,17 +1085,39 @@ fn a64_emit_fn(var g:AGen,fidx:i32)->AGen {
   var frame_bytes:i64=nlocals*16
   if frame_bytes%16!=0 { frame_bytes=frame_bytes+16 }
   if frame_bytes>0 { g=a64_sub_imm(g,31,31,frame_bytes) }
+  let saved_var_types:str=g.var_types
+  let saved_ret_type:str=g.ret_type
+  g.var_types="|"
+  let param_types:str=a64_fn_param_types(g,at)
   var pi:i32=0
   whl pi<g.fn_params[fidx] {
-    g=a64_stur(g,pi,a64_local_off(pi))
+    let ptype:str=a64_csv_item(param_types,pi)
+    if pi>0 { g=a64_mov_reg(g,0,pi) }
+    g=a64_range_check(g,ptype)
+    g=a64_stur(g,0,a64_local_off(pi))
     pi=pi+1
   }
+  // seed parameter types by name for assignment checks in the body
+  var pstart:i32=1
+  var pidx:i32=0
+  for ci in 1..len(params) {
+    if params[ci]==124 {
+      let pname:str=str.slice(params,pstart,ci)
+      let ptype2:str=a64_csv_item(param_types,pidx)
+      if len(ptype2)>0 { g.var_types=g.var_types+pname+":"+ptype2+"|" }
+      pidx=pidx+1
+      pstart=ci+1
+    }
+  }
+  g.ret_type=a64_fn_ret_type(g,at)
   g.in_fn=true
   g.local_names=locals
   g.pos=body_at
   g=a64_block(g)
   g.in_fn=false
   g.local_names="|"
+  g.var_types=saved_var_types
+  g.ret_type=saved_ret_type
   g=a64_mov_imm(g,0,0)
   ret a64_fn_epilogue(g)
 }
@@ -1119,6 +1208,7 @@ fn a64_se_expand(src:str)->str {
   let n:i32=len(toks)
   var snames:str="|"
   var sfields:str=";"
+  var sfield_types:str=";"
   var enames:str="|"
   var evariants:str=";"
   var epayload:str=";"
@@ -1130,20 +1220,23 @@ fn a64_se_expand(src:str)->str {
       if len(name)==0 || a64_tok(src,toks,i+2)!="{" { ret "" }
       if a64_index(snames,name)>=0 { ret "" }
       var fields:str=""
+      var field_types:str=""
       i=i+3
       whl i<n && a64_tok(src,toks,i)!="}" {
         let fname:str=a64_tok(src,toks,i)
         if a64_tok(src,toks,i+1)!=":" { ret "" }
         if a64_int_type(a64_tok(src,toks,i+2))==false { ret "" }
         if a64_csv_index(fields,fname)>=0 { ret "" }
-        if len(fields)>0 { fields=fields+"," }
+        if len(fields)>0 { fields=fields+","; field_types=field_types+"," }
         fields=fields+fname
+        field_types=field_types+a64_tok(src,toks,i+2)
         i=i+3
         if a64_tok(src,toks,i)=="," { i=i+1 }
       }
       if i>=n || len(fields)==0 { ret "" }
       snames=snames+name+"|"
       sfields=sfields+fields+";"
+      sfield_types=sfield_types+field_types+";"
       i=i+1
     } els if w=="enm" || w=="enum" {
       let name2:str=a64_tok(src,toks,i+1)
@@ -1338,8 +1431,9 @@ fn a64_se_expand(src:str)->str {
         let rhs2:str=a64_tok(src,toks,k2+1)
         if a64_index(snames,rhs2)>=0 && a64_tok(src,toks,k2+2)=="{" {
           let fields2:str=a64_semi_item(sfields,a64_index(snames,rhs2))
+          let ftypes2:str=a64_semi_item(sfield_types,a64_index(snames,rhs2))
           for f in 0..a64_csv_count(fields2) {
-            built=built+vname2+"_"+a64_csv_item(fields2,f)+"=0 ; "
+            built=built+"var "+vname2+"_"+a64_csv_item(fields2,f)+":"+a64_csv_item(ftypes2,f)+"=0 ; "
           }
           var p2:i32=k2+3
           whl p2<n && a64_tok(src,toks,p2)!="}" {
@@ -1396,8 +1490,9 @@ fn a64_se_expand(src:str)->str {
         }
       } els if (w2=="var" || w2=="let") && a64_index(snames,declared2)>=0 {
         let fields3:str=a64_semi_item(sfields,a64_index(snames,declared2))
+        let ftypes3:str=a64_semi_item(sfield_types,a64_index(snames,declared2))
         for f2 in 0..a64_csv_count(fields3) {
-          built=built+vname2+"_"+a64_csv_item(fields3,f2)+"=0 ; "
+          built=built+"var "+vname2+"_"+a64_csv_item(fields3,f2)+":"+a64_csv_item(ftypes3,f2)+"=0 ; "
         }
         i=k2
         handled=true
@@ -1433,10 +1528,11 @@ fn arm64_codegen_mode(src_in:str,is_mac:bol)->array {
   let expanded:str=script_expand(src_in)
   let src:str=a64_se_expand(expanded)
   if len(src)==0 { ret [] }
-  var g:AGen=AGen{src:src, tokens:scan_text(src), pos:0, code:[], names:"|", str_names:"|", str_labels:[], str_lens:[], blob:"", label_pos:[0-1,0-1,0-1,0-1], fix_pos:[], fix_label:[], fix_kind:[], break_labels:[], cont_labels:[], break_sp:[], err_id:0, print_label:0, trap_label:1, trap_str:0, fn_names:"|", fn_labels:[], fn_at:[], fn_params:[], in_fn:false, local_names:"|", arr_names:"|", arr_lens:[], arr_labels:[], bounds_label:2, bounds_str:1, is_mac:is_mac, tmp_str:"", sbounds_label:3, sbounds_str:2}
+  var g:AGen=AGen{src:src, tokens:scan_text(src), pos:0, code:[], names:"|", str_names:"|", str_labels:[], str_lens:[], blob:"", label_pos:[0-1,0-1,0-1,0-1,0-1], fix_pos:[], fix_label:[], fix_kind:[], break_labels:[], cont_labels:[], break_sp:[], err_id:0, print_label:0, trap_label:1, trap_str:0, fn_names:"|", fn_labels:[], fn_at:[], fn_params:[], in_fn:false, local_names:"|", arr_names:"|", arr_lens:[], arr_labels:[], bounds_label:2, bounds_str:1, is_mac:is_mac, tmp_str:"", sbounds_label:3, sbounds_str:2, var_types:"|", ovf_label:4, ovf_str:3, ret_type:""}
   g=a64_add_string(g,"","Tk runtime error: division by zero")
   g=a64_add_string(g,"","Tk runtime error: array index out of bounds")
   g=a64_add_string(g,"","Tk runtime error: string index out of bounds")
+  g=a64_add_string(g,"","Tk runtime error: integer overflow")
   // Collect function definitions; reject other declarations.
   var scan:i32=0
   var main_at:i32=0-1
@@ -1469,6 +1565,7 @@ fn arm64_codegen_mode(src_in:str,is_mac:bol)->array {
     if g.err_id!=0 { ret [] }
   }
   g=a64_set_label(g,main_lab)
+  if main_at>=0 { g.ret_type=a64_fn_ret_type(g,main_at) }
   if main_at>=0 {
     g.pos=main_at
     whl g.pos<len(g.tokens) && a64_text(g)!="{" { g.pos=g.pos+1 }
@@ -1516,6 +1613,10 @@ fn arm64_codegen_mode(src_in:str,is_mac:bol)->array {
   g=a64_exit_x0(g)
   g=a64_set_label(g,g.sbounds_label)
   g=a64_write_string(g,g.sbounds_str)
+  g=a64_mov_imm(g,0,1)
+  g=a64_exit_x0(g)
+  g=a64_set_label(g,g.ovf_label)
+  g=a64_write_string(g,g.ovf_str)
   g=a64_mov_imm(g,0,1)
   g=a64_exit_x0(g)
   var blob_off:i32=0
