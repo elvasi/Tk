@@ -1,9 +1,9 @@
 # Tk v0.9.164 research preview
 
-Self-hosting Tk compiler: bootstrap byte-identical (stage1 == stage2),
-self-compile about 0.9s, hello compile 0.003s. 14,403 Tk lines in 151
-files, 95.7% of Tk+C lines; compiler 9,109 Tk lines; C bootstrap 646
-lines for the first build and reference only.
+Self-hosting Tk compiler: bootstrap byte-identical (stage1 == stage2).
+15,782 Tk lines in 165 files, 96.1% of Tk+C lines; compiler 9,543 Tk
+lines; C bootstrap 646 lines for the first build and reference only.
+40 examples, 14 stdlib modules, 30 docs.
 
 New in v0.9.164: type checker stage 6. `tk check` now rejects all 24
 invalid test files: break/continue outside loops, assignment to
@@ -14,11 +14,12 @@ used as values, float remainder, array equality, incomplete or
 unknown struct literal fields, unknown struct field access, unknown
 enum variants and payload arity, non-exhaustive match on a known
 enum, unknown declared types, and missing or cyclic modules.
-`tk suite` is 64 PASS, 0 fail; `make test` 70 PASS and
+`tk suite` is 74 PASS, 0 fail; `make test` 70 PASS and
 `make test-native` 76 PASS.
 
-Also included from the v0.9.163 line: script mode (top-level code,
-indentation blocks, bare assignment, elif, untyped functions),
+Also included: script mode with library imports (top-level code,
+indentation blocks, bare assignment, elif, untyped functions), stdlib
+json/collections/random/time/text/math, tutorials,
 TkForge editor support, ARM64 stage 5, Android PIE stage 2, ARM64
 Mach-O stage 1, local package registry, debugger trace, terminal
 canvas and framebuffer, HTTP over Linux sockets (curl-tested) and

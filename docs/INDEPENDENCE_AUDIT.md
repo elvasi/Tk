@@ -69,19 +69,19 @@ Counted lines, excluding build/, docs/archive/ and release binaries:
 
 | Language | Files | Lines | Role |
 |---|---:|---:|---|
-| Tk | 151 | 14,403 | compiler, driver, tests, examples, stdlib, tools |
+| Tk | 165 | 15,782 | compiler, driver, tests, examples, stdlib, tools |
 | C | 3 | 653 | first-build bootstrap (646+) + 2 benchmark programs |
 | Python | 14 | 502 | ARM emulator, fuzz/count originals, bench programs |
-| Shell | 10 | 471 | bootstrap/release/test scripts |
+| Shell | 10 | 485 | bootstrap/release/test scripts |
 | JavaScript | 2 | 437 | TkForge editor only |
 | PowerShell | 2 | 29 | Windows launch helpers |
 | Go / Rust | 9 + 9 | 170 + 136 | token-bench comparison programs only |
 
-Tk is 95.7% of Tk+C lines and 85.7% of all counted code lines.
-Compiler alone: 9,109 Tk lines in 29 files.
+Tk is 96.1% of Tk+C lines and 86.7% of all counted code lines.
+Compiler alone: 9,543 Tk lines in 29 files.
 
 Moved to Tk in this pass: `sys_run` builtin (fork/exec/wait,
-Linux), `tk suite` harness (64 pass, all 24 invalid files rejected), `tools/fuzz.tk` (60 pass),
+Linux), `tk suite` harness (74 pass, all 24 invalid files rejected), `tools/fuzz.tk` (70 pass),
 `tools/count_tokens.tk` (totals 503/547/790/770, exact match with
 the Python regex counter). Also fixed a scanner segfault:
 unterminated block comment now reports a parse error, exit 1.

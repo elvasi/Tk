@@ -45,9 +45,11 @@ Counted from the repository, excluding build output and the local docs archive:
 
 ## Status — honest version
 
-Colour scale: 🟢 ready · 🟩 almost · 🟡 working · 🟧 stage · 🟠 skeleton · 🔴 lots of work · 🟣 blocked/manual · 🔵 known bugs · ⚪ not started · ⚫ unknown hardware. Tutorials: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) · [docs/SCRIPTING.md](docs/SCRIPTING.md)
+Colour legend: 🟢 ready · 🟩 almost · 🟡 working · 🟨 testing · 🟠 skeleton · 🟧 stage · 🔴 lots · 🟥 critical · 🔵 bugs · 🟦 info · 🟣 blocked · 🟪 manual · 🟤 legacy/C · 🟫 cleanup · ⚫ unknown · ⬛ hardware · ⚪ not started · ⬜ planned.
 
-🟢 Working and verified:
+Tutorials: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) · [docs/SCRIPTING.md](docs/SCRIPTING.md)
+
+🟢 Ready — working and verified:
 
 - Scanner, parser, retained AST, type checker stage 6 (rejects break/continue outside loops, immutable assignment, duplicate parameters/fields/variants, bad call arity and literal argument types, void-as-value, float remainder, array equality, incomplete/unknown struct fields, unknown enum variants, non-exhaustive match, unknown types, missing/cyclic modules), native codegen — all written in Tk
 - Driver commands in Tk: `build`, `run`, `check`, `tokens`, `ast`, `keywords`, `keyword`, `repl`, `pkg [init|check|build|publish|list|search|install]`, `doctor`, `fmt`, `test`, `suite`, `interp`, `debug`, `--help`, `--version`
@@ -63,36 +65,44 @@ Colour scale: 🟢 ready · 🟩 almost · 🟡 working · 🟧 stage · 🟠 sk
 - Standard library stage 1 modules (json/collections/random/time/math) tested native + interpreter; nested JSON, clock builtin, crypto random and faster sort are later stages
 - TkForge 0.6.0: highlighting, autocomplete, hover, outline, go-to-definition, diagnostics, Run/Build/Check/Debug/Format; real Linux screenshot verified, Windows GUI untested
 
-🟡 Almost / in progress:
+🟡 Working:
 
-- Windows clean `tk.exe build test.tk test.exe` crashed; a fix (16 KiB frame, page-by-page stack probing) is ready and awaiting laptop verification
 - Native codegen: f64 stage 1 (3-decimal printing), no namespaces
 
-🟠 Skeleton / partial:
+🟨 Testing:
+
+- Windows clean `tk.exe build test.tk test.exe` crashed; a fix (16 KiB frame, page-by-page stack probing) is ready and awaiting laptop verification
+
+🟠 Skeleton / 🟧 stage:
 
 - Type checker types literal/variable expressions; full inference still missing
 - Tk interpreter stage 3: structs, enums, match, modules, opt/res, generics, fs/str builtins; `tk interp file.tk`; float values, float arrays and map array-fields match native
 - Generics: type parameters erased, no generic structs
 - Packages: manifest validation, `pkg build`, local registry stage 1 (`pkg publish/list/search/install`, flat `tk-registry.txt`); no network registry or dependency resolution
 
-🟣 Blocked / manual:
+🟣 Blocked:
 
-- GitHub Release unpublished (binaries prepared; publishing is a manual step)
 - CI workflow push rejected by GitHub permissions; workflow file ready locally
 - GitHub Languages bar cannot show Tk until Linguist adds it after wider public usage; grammar and samples are ready
 
-🔵 Known bugs / quirks:
+🟪 Manual:
+
+- GitHub Release unpublished (binaries prepared; publishing is a manual step)
+
+🔵 Bugs / quirks:
 
 - Reserved variable names include `stack`, `queue`, `target`, `total`, `error`, `data`
 
-🔴 Not yet / unverified:
+🔴 Lots of work / ⬛ hardware unverified:
 
 - macOS Mach-O has never been run on a Mac
 - ARM64 stage 5: `tk build hello.tk hello.arm` writes an ARM64 ELF (integer functions with calls/recursion, variables/expressions, `if`/`els`, `whl`, `for` ranges and for-in, static integer arrays and known strings in main with bounds traps, integer structs and enums/match, `out` integer/string, return value; other constructs rejected); `hello.apie` writes a position-independent ET_DYN variant for the Android route; `hello.amach` writes an ARM64 Mach-O (macOS shape, unsigned, stage 1). Verified by file type, disassembly and a small instruction emulator differential against native (`tools/arm64_tests.sh`, plus 60-program `tools/fuzz_differential.py`); not run on ARM or Apple hardware yet. Android route: [docs/ANDROID.md](docs/ANDROID.md); consoles: [docs/CONSOLES.md](docs/CONSOLES.md)
 - Token claim proven on 9 small programs (538 vs Python 654, Go 906, Rust 864, tiktoken cl100k); larger programs still needed
 - Own OS: boot sector stage 2 loader+kernel stub written by Tk, disassembly verified, not emulator-booted, unnamed by elvasi's choice, last in the vision
 - Memory is not freed per object during a run; arena reset exists, scope-exit reclamation is future work
-- C bootstrap still used as reference interpreter/test runner; deleting it waits for published release binaries
+- 🟤 Legacy/C: C bootstrap still used as reference interpreter/test runner; deleting it waits for published release binaries
+- ⚪ Not started: window GUI, TLS, GPU tensors
+- ⬜ Planned: consoles (Xbox/PlayStation/Nintendo, dev-kit gated), Android/iOS app packaging, own OS kernel last
 
 Vision: run on iPhone, Android, Windows, Mac, Linux and the top 10 OSes; easy for AI to read, write, learn and understand; compact, efficient, low memory/power; final stage Tk runs its own OS. See [docs/VISION.md](docs/VISION.md).
 

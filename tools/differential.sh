@@ -9,13 +9,13 @@ fail=0
 for f in examples/*.tk tests/correctness_regressions.tk; do
   # socket server blocks waiting for a client; tools/socket_test.sh covers it
   if [ "$f" = "examples/http_socket_server.tk" ]; then echo "SKIP $f (socket test)"; continue; fi
-  ./build/tk run "$f" > build/diff_interp.txt 2>&1
+  timeout 5 ./build/tk run "$f" < /dev/null > build/diff_interp.txt 2>&1
   if ! ./build/tk_stage1 build "$f" build/diff_native >/dev/null 2>&1; then
     echo "NATIVE BUILD FAIL $f"
     fail=$((fail+1))
     continue
   fi
-  timeout 5 ./build/diff_native > build/diff_native.txt 2>&1
+  timeout 5 ./build/diff_native < /dev/null > build/diff_native.txt 2>&1
   code=$?
   if [ "$code" -ne 0 ]; then
     echo "NATIVE RUN FAIL $f exit=$code"
@@ -37,9 +37,9 @@ imatch=0
 idiff=0
 for f in examples/*.tk; do
   if [ "$f" = "examples/http_socket_server.tk" ]; then continue; fi
-  timeout 5 ./build/tk_stage1 interp "$f" > build/diff_interp.txt 2>&1
+  timeout 5 ./build/tk_stage1 interp "$f" < /dev/null > build/diff_interp.txt 2>&1
   ./build/tk_stage1 build "$f" build/diff_native >/dev/null 2>&1
-  timeout 5 ./build/diff_native > build/diff_native.txt 2>&1
+  timeout 5 ./build/diff_native < /dev/null > build/diff_native.txt 2>&1
   if cmp -s build/diff_interp.txt build/diff_native.txt; then imatch=$((imatch+1)); else idiff=$((idiff+1)); echo "INTERP DIFF $f"; fi
 done
 echo "tk-interp differential: $imatch match, $idiff diff"
