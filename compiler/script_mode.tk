@@ -404,6 +404,19 @@ fn script_expand(src_in:str)->str {
   src=sm_preprocess(src_in)
   toks=scan_text(src)
   n=len(toks)
+  // Recompute on the preprocessed text: a braceless fn segment in
+  // the original source swallows the top-level body after it, so
+  // has_body above misses script code following an untyped fn
+  // (indentation whl inside it, recursive fn then top-level code).
+  has_body=false
+  has_main=false
+  i=0
+  whl i<n {
+    let w2:str=sm_text(src,toks,i)
+    if w2=="fn" && sm_text(src,toks,i+1)=="main" { has_main=true }
+    if !sm_decl_word(w2) && !sm_line_word(w2) { has_body=true }
+    i=sm_segment_end(src,toks,i)
+  }
   if !has_body && !has_compound { ret src }
   var decls:str=""
   var body:str=""
@@ -445,6 +458,12 @@ fn main()->i32 {
   let indent_src:str="for i in 1..4\n if i==2\n  out(i)\n elif i==3\n  out(33)\n els\n  out(0)\n"
   let indent_out:str=script_expand(indent_src)
   if !str.contains(indent_out,"for i in 1 .. 4 { if i == 2 { out ( i ) } els if i == 3 { out ( 33 ) } els { out ( 0 ) } }") { failures=failures+1 }
+  let whl_fn:str="fn count(n)\n c=0\n whl n>0\n  n=n-1\n  c=c+1\n ret c\nout(count(5))\n"
+  if !str.contains(script_expand(whl_fn),"fn main()->i32") { failures=failures+1 }
+  let rec_fn:str="fn fib(n)\n if n<2\n  ret n\n ret fib(n-1)+fib(n-2)\nout(fib(10))\n"
+  let rec_out:str=script_expand(rec_fn)
+  if !str.contains(rec_out,"fn main()->i32") { failures=failures+1 }
+  if !str.contains(rec_out,"out ( fib ( 10 ) )") { failures=failures+1 }
   if failures!=0 {
     out("Tk script mode: FAIL",failures)
     ret 1

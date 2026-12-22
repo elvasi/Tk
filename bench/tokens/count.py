@@ -1,16 +1,28 @@
 import re, pathlib
 TOKEN = re.compile(r'"[^"]*"|\w+|->|==|!=|<=|>=|&&|\|\||\.\.|\S')
 base = pathlib.Path(__file__).parent / "programs"
-print("| Program | Tk tokens | Python tokens | Tk chars | Python chars |")
-print("|---|---:|---:|---:|---:|")
-tt = tp = 0
-for tk in sorted(base.glob("*.tk")):
-    py = tk.with_suffix(".py")
-    a, b = tk.read_text(), py.read_text()
-    na, nb = len(TOKEN.findall(a)), len(TOKEN.findall(b))
-    tt += na; tp += nb
-    print(f"| {tk.stem} | {na} | {nb} | {len(a)} | {len(b)} |")
-print(f"| **total** | **{tt}** | **{tp}** | | |")
+LANGS = [("Tk", ".tk"), ("Python", ".py"), ("Go", ".go"), ("Rust", ".rs")]
+stems = sorted(p.stem for p in base.glob("*.tk"))
+
+def table(count):
+    totals = [0] * len(LANGS)
+    print("| Program | " + " | ".join(name for name, _ in LANGS) + " |")
+    print("|---|" + "---:|" * len(LANGS))
+    for stem in stems:
+        row = []
+        for k, (_, ext) in enumerate(LANGS):
+            n = count((base / (stem + ext)).read_text())
+            totals[k] += n
+            row.append(str(n))
+        print(f"| {stem} | " + " | ".join(row) + " |")
+    print("| **total** | " + " | ".join(f"**{t}**" for t in totals) + " |")
+    for k in range(1, len(LANGS)):
+        pct = 100.0 * (totals[k] - totals[0]) / totals[k]
+        print(f"Tk vs {LANGS[k][0]}: {pct:.1f}% fewer")
+    return totals
+
+print("regex approximation:")
+table(lambda text: len(TOKEN.findall(text)))
 
 # Real BPE tokenizers when tiktoken is installed (pip install tiktoken).
 # cl100k_base = GPT-4 family, o200k_base = GPT-4o family,
@@ -24,14 +36,4 @@ else:
     for name in ("cl100k_base", "o200k_base", "r50k_base"):
         enc = tiktoken.get_encoding(name)
         print(f"\n{name}:")
-        print("| Program | Tk | Python |")
-        print("|---|---:|---:|")
-        tt = tp = 0
-        for tk in sorted(base.glob("*.tk")):
-            py = tk.with_suffix(".py")
-            na = len(enc.encode(tk.read_text()))
-            nb = len(enc.encode(py.read_text()))
-            tt += na; tp += nb
-            print(f"| {tk.stem} | {na} | {nb} |")
-        pct = 100.0 * (tp - tt) / tp
-        print(f"| **total** | **{tt}** | **{tp}** | Tk {pct:.1f}% fewer |")
+        table(lambda text, enc=enc: len(enc.encode(text)))

@@ -10,7 +10,7 @@
 
 Tk is an AI-oriented, human-readable, statically typed programming language under development by **elvasi**.
 
-The idea: one canonical, compact spelling for every concept, so code written by or for AI wastes fewer tokens and leaves less room for ambiguity, while staying readable for humans. On nine realistic programs Tk uses 538 vs Python 654 tokens under tiktoken cl100k_base, 17.7% fewer (bench/tokens/); a general claim still needs larger programs and more languages.
+The idea: one canonical, compact spelling for every concept, so code written by or for AI wastes fewer tokens and leaves less room for ambiguity, while staying readable for humans. On nine realistic programs Tk uses 538 tokens under tiktoken cl100k_base vs Python 654, Go 906 and Rust 864 (bench/tokens/; Go/Rust counted, not compiled on the test machine); a general claim still needs larger programs.
 
 **Current checkpoint: v0.9.162** (22 December 2026) · Status: research preview, not production · Vision: [docs/VISION.md](docs/VISION.md) (own OS is a long-term research direction, not a commitment)
 
