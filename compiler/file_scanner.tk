@@ -39,18 +39,19 @@ fn scan_pair(a:i32,b:i32)->bol {
 }
 
 fn scan_skip(src:str,cursor:i32)->i32 {
+  let n:i32=len(src)
   var i:i32=cursor
   var scanning:bol=true
   whl scanning {
-    whl i<len(src) && scan_class(src[i])==3 { i=i+1 }
-    if i+1<len(src) && src[i]==47 && src[i+1]==47 {
+    whl i<n && scan_class(src[i])==3 { i=i+1 }
+    if i+1<n && src[i]==47 && src[i+1]==47 {
       i=i+2
-      whl i<len(src) && src[i]!=10 && src[i]!=13 { i=i+1 }
+      whl i<n && src[i]!=10 && src[i]!=13 { i=i+1 }
     } els {
-      if i+1<len(src) && src[i]==47 && src[i+1]==42 {
+      if i+1<n && src[i]==47 && src[i+1]==42 {
         i=i+2
         var closed:bol=false
-        whl i+1<len(src) && !closed {
+        whl i+1<n && !closed {
           if src[i]==42 && src[i+1]==47 { closed=true; i=i+2 } els { i=i+1 }
         }
         if !closed { ret -1 }
@@ -70,8 +71,8 @@ fn scan_start(word:i64)->i32 { ret word/16777216 }
 
 fn scan_blob_has(blob:str,src:str,start:i32,tok_len:i32)->bol {
   var i:i32=0
-  whl i<len(blob) {
-    if blob[i]==124 {
+  whl i+1<len(blob) {
+    if blob[i+1]==src[start] {
       var j:i32=0
       var same:bol=true
       whl j<tok_len {
@@ -80,6 +81,7 @@ fn scan_blob_has(blob:str,src:str,start:i32,tok_len:i32)->bol {
       if same && i+1+tok_len<len(blob) && blob[i+1+tok_len]==124 { ret true }
     }
     i=i+1
+    whl i<len(blob) && blob[i]!=124 { i=i+1 }
   }
   ret false
 }
@@ -93,70 +95,72 @@ fn scan_word_kind(src:str,start:i32,tok_len:i32)->i32 {
 }
 
 fn scan_one(src:str,cursor:i32)->i64 {
+  let n:i32=len(src)
   let start:i32=cursor
   let b:i32=src[start]
   let c:i32=scan_class(b)
   var i:i32=start
   if c==1 {
     i=i+1
-    whl i<len(src) && (scan_class(src[i])==1 || scan_class(src[i])==2) { i=i+1 }
+    whl i<n && (scan_class(src[i])==1 || scan_class(src[i])==2) { i=i+1 }
     ret scan_pack(scan_word_kind(src,start,i-start),start,i-start)
   }
   if c==2 {
     i=i+1
-    whl i<len(src) && scan_class(src[i])==2 { i=i+1 }
-    if i+1<len(src) && src[i]==46 && scan_class(src[i+1])==2 {
+    whl i<n && scan_class(src[i])==2 { i=i+1 }
+    if i+1<n && src[i]==46 && scan_class(src[i+1])==2 {
       i=i+1
-      whl i<len(src) && scan_class(src[i])==2 { i=i+1 }
+      whl i<n && scan_class(src[i])==2 { i=i+1 }
     }
-    if i<len(src) && (src[i]==101 || src[i]==69) {
+    if i<n && (src[i]==101 || src[i]==69) {
       var j:i32=i+1
-      if j<len(src) && (src[j]==43 || src[j]==45) { j=j+1 }
-      if j<len(src) && scan_class(src[j])==2 {
+      if j<n && (src[j]==43 || src[j]==45) { j=j+1 }
+      if j<n && scan_class(src[j])==2 {
         i=j
-        whl i<len(src) && scan_class(src[i])==2 { i=i+1 }
+        whl i<n && scan_class(src[i])==2 { i=i+1 }
       }
     }
     ret scan_pack(2,start,i-start)
   }
   if c==6 {
     i=i+1
-    whl i<len(src) && src[i]!=34 {
+    whl i<n && src[i]!=34 {
       if src[i]==10 || src[i]==13 { ret scan_pack(9,start,i-start) }
       if src[i]==92 {
-        if i+1>=len(src) { ret scan_pack(9,start,len(src)-start) }
+        if i+1>=n { ret scan_pack(9,start,n-start) }
         i=i+2
       } els { i=i+1 }
     }
-    if i>=len(src) { ret scan_pack(9,start,len(src)-start) }
+    if i>=n { ret scan_pack(9,start,n-start) }
     ret scan_pack(5,start,i+1-start)
   }
   if c==4 {
-    if b==46 && i+1<len(src) && src[i+1]==46 {
-      if i+2<len(src) && src[i+2]==61 { ret scan_pack(4,start,3) }
+    if b==46 && i+1<n && src[i+1]==46 {
+      if i+2<n && src[i+2]==61 { ret scan_pack(4,start,3) }
       ret scan_pack(4,start,2)
     }
     ret scan_pack(3,start,1)
   }
   if c==5 {
     var tok_len:i32=1
-    if i+1<len(src) && scan_pair(b,src[i+1]) { tok_len=2 }
+    if i+1<n && scan_pair(b,src[i+1]) { tok_len=2 }
     ret scan_pack(4,start,tok_len)
   }
   ret scan_pack(9,start,1)
 }
 
 fn scan_text(src:str)->array {
+  let n:i32=len(src)
   var tokens:array=[]
   var i:i32=scan_skip(src,0)
-  if i<0 { ret push(tokens,scan_pack(9,0,len(src))) }
-  whl i<len(src) {
+  if i<0 { ret push(tokens,scan_pack(9,0,n)) }
+  whl i<n {
     let word:i64=scan_one(src,i)
     tokens=push(tokens,word)
     i=scan_start(word)+scan_length(word)
     i=scan_skip(src,i)
     if i<0 {
-      tokens=push(tokens,scan_pack(9,len(src),0))
+      tokens=push(tokens,scan_pack(9,n,0))
       ret tokens
     }
   }

@@ -10,12 +10,14 @@
 
 use "file_scanner.tk"
 
-stc Parser { src:str, tokens:array, pos:i32, nodes:array, ast:array, parents:array, depths:array, depth:i32, errors:i32 }
+stc Parser { src:str, tokens:array, pos:i32, nodes:array, ast:array, parents:array, depths:array, depth:i32, errors:i32, last_at:array }
 
 fn p_new(src:str)->Parser {
   var nodes:array=[]
   for i in 0..17 { nodes=push(nodes,0) }
-  ret Parser{src:src, tokens:scan_text(src), pos:0, nodes:nodes, ast:[], parents:[], depths:[], depth:0, errors:0}
+  var last_at:array=[]
+  for i in 0..64 { last_at=push(last_at,0-1) }
+  ret Parser{src:src, tokens:scan_text(src), pos:0, nodes:nodes, ast:[], parents:[], depths:[], depth:0, errors:0, last_at:last_at}
 }
 fn p_at_end(var p:Parser)->bol { ret p.pos>=len(p.tokens) }
 fn p_kind(var p:Parser)->i32 {
@@ -44,10 +46,8 @@ fn p_node(var p:Parser,kind:i32)->Parser {
   nodes[kind]=nodes[kind]+1
   p.nodes=nodes
   var parent:i32=0-1
-  var i:i32=len(p.ast)-1
-  whl i>=0 {
-    if p.depths[i]==p.depth-1 { parent=i; i=0-1 } els { i=i-1 }
-  }
+  if p.depth>0 && p.depth<64 { parent=p.last_at[p.depth-1] }
+  if p.depth>=0 && p.depth<64 { p.last_at[p.depth]=len(p.ast) }
   p.ast=push(p.ast,kind+p.pos*32)
   p.parents=push(p.parents,parent)
   p.depths=push(p.depths,p.depth)
