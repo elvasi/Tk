@@ -1,10 +1,19 @@
 {
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
   "name": "Tk",
   "scopeName": "source.tk",
+  "fileTypes": [
+    "tk"
+  ],
   "patterns": [
     {
       "name": "comment.line.double-slash.tk",
       "match": "//.*$"
+    },
+    {
+      "name": "comment.block.tk",
+      "begin": "/\\*",
+      "end": "\\*/"
     },
     {
       "name": "string.quoted.double.tk",
@@ -27,19 +36,31 @@
     },
     {
       "name": "storage.type.tk",
-      "match": "\\b(i8|i16|i32|i64|u8|u16|u32|u64|f32|f64|str|bol|bool|v0d|void|array|opt|res)\\b"
+      "match": "\\b(i8|i16|i32|i64|u8|u16|u32|u64|f32|f64|str|string|bol|bool|chr|byt|v0d|void|array|opt|res)\\b"
     },
     {
       "name": "constant.numeric.tk",
-      "match": "\\b[0-9]+(\\.[0-9]+)?\\b"
+      "match": "\\b(0x[0-9a-fA-F]+|[0-9]+(\\.[0-9]+)?([eE][+-]?[0-9]+)?)\\b"
     },
     {
       "name": "support.function.tk",
-      "match": "\\b(out|print|len|push|input|argc|argv|env|arena_reset|some|none|ok|err|is_some|is_none|is_ok|is_err|unwrap|unwrap_err)\\b"
+      "match": "\\b(out|print|len|push|input|argc|argv|env|arena_reset|is_some|is_none|is_ok|is_err|unwrap|unwrap_err)\\b"
+    },
+    {
+      "name": "support.module.tk",
+      "match": "\\b(fs|str|map)(?=\\.)"
+    },
+    {
+      "name": "keyword.operator.tk",
+      "match": "(->|=>|\\.\\.=|\\.\\.|\\+=|-=|\\*=|/=|%=|==|!=|<=|>=|&&|\\|\\|)"
     },
     {
       "name": "entity.name.function.tk",
       "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()"
+    },
+    {
+      "name": "entity.name.type.tk",
+      "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
     }
   ]
 }

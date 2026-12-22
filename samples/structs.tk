@@ -1,0 +1,12 @@
+stc Point { x:i32, y:i32 }
+enm Shape { Circle(i32), Square }
+fn main()->i32 {
+  var p:Point=Point{x:3, y:4}
+  p.x=p.x+1
+  out(p.x)
+  mtc Shape.Circle(5) {
+    Circle(r) => { out(r) }
+    Square => { out(0) }
+  }
+  ret 0
+}

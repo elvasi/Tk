@@ -2,36 +2,65 @@
   "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
   "name": "Tk",
   "scopeName": "source.tk",
-  "fileTypes": ["tk"],
-  "patterns": [
-    { "include": "#comments" },
-    { "include": "#strings" },
-    { "include": "#numbers" },
-    { "include": "#keywords" },
-    { "include": "#types" },
-    { "include": "#functions" }
+  "fileTypes": [
+    "tk"
   ],
-  "repository": {
-    "comments": { "patterns": [
-      { "name": "comment.line.double-slash.tk", "match": "//.*$" },
-      { "name": "comment.block.tk", "begin": "/\\*", "end": "\\*/" }
-    ]},
-    "strings": { "patterns": [
-      { "name": "string.quoted.double.tk", "begin": "\"", "end": "\"",
-        "patterns": [{ "name": "constant.character.escape.tk", "match": "\\\\." }] }
-    ]},
-    "numbers": { "patterns": [
-      { "name": "constant.numeric.tk", "match": "\\b[0-9]+(\\.[0-9]+)?([eE][+-]?[0-9]+)?\\b" }
-    ]},
-    "keywords": { "patterns": [
-      { "name": "keyword.control.tk", "match": "\\b(fn|let|var|const|if|els|else|whl|while|for|in|step|ret|return|brk|break|cnt|continue|stc|struct|enm|enum|mtc|match|use|true|false)\\b" }
-    ]},
-    "types": { "patterns": [
-      { "name": "support.type.tk", "match": "\\b(i8|i16|i32|i64|u8|u16|u32|u64|f32|f64|bol|bool|chr|byt|str|string|v0d|void|array|opt|res)\\b" }
-    ]},
-    "functions": { "patterns": [
-      { "name": "entity.name.function.tk", "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()" }
-    ]}
-  }
+  "patterns": [
+    {
+      "name": "comment.line.double-slash.tk",
+      "match": "//.*$"
+    },
+    {
+      "name": "comment.block.tk",
+      "begin": "/\\*",
+      "end": "\\*/"
+    },
+    {
+      "name": "string.quoted.double.tk",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.tk",
+          "match": "\\\\."
+        }
+      ]
+    },
+    {
+      "name": "keyword.control.tk",
+      "match": "\\b(fn|let|var|if|else|els|elif|while|whl|for|in|return|ret|break|brk|continue|cnt|match|mtc|use|struct|stc|enum|enm|const|step|as|try)\\b"
+    },
+    {
+      "name": "constant.language.tk",
+      "match": "\\b(true|false|none|some|ok|err)\\b"
+    },
+    {
+      "name": "storage.type.tk",
+      "match": "\\b(i8|i16|i32|i64|u8|u16|u32|u64|f32|f64|str|string|bol|bool|chr|byt|v0d|void|array|opt|res)\\b"
+    },
+    {
+      "name": "constant.numeric.tk",
+      "match": "\\b(0x[0-9a-fA-F]+|[0-9]+(\\.[0-9]+)?([eE][+-]?[0-9]+)?)\\b"
+    },
+    {
+      "name": "support.function.tk",
+      "match": "\\b(out|print|len|push|input|argc|argv|env|arena_reset|is_some|is_none|is_ok|is_err|unwrap|unwrap_err)\\b"
+    },
+    {
+      "name": "support.module.tk",
+      "match": "\\b(fs|str|map)(?=\\.)"
+    },
+    {
+      "name": "keyword.operator.tk",
+      "match": "(->|=>|\\.\\.=|\\.\\.|\\+=|-=|\\*=|/=|%=|==|!=|<=|>=|&&|\\|\\|)"
+    },
+    {
+      "name": "entity.name.function.tk",
+      "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()"
+    },
+    {
+      "name": "entity.name.type.tk",
+      "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
+    }
+  ]
 }
-

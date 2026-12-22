@@ -1,0 +1,2 @@
+// Tk script mode
+out("Hello, Tk!")
