@@ -5,7 +5,8 @@ enm Shape { Circle(i32), Square }
 fn main()->i32 {
   var p:Point=Point{x:3, y:4}
   p.x=p.x+1
-  out(p)
+  out(p.x)
+  out(p.y)
   mtc Shape.Circle(5) {
     Circle(r) => { out("circle radius", r) }
     Square => { out("square") }

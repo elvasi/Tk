@@ -4,8 +4,8 @@
 // Arrays: literal, indexing, len, bounds-checked access.
 // Works with both `tk run` and native `tk build`.
 fn main()->i32 {
-  let xs=[10,20,30]
-  out(xs)
+  let xs:array=[10,20,30]
+  out(xs[0])
   out(xs[1])
   out(len(xs))
   var sum:i32=0
