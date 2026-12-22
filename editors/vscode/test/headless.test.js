@@ -22,6 +22,8 @@ const state = {
 };
 class Range { constructor(a,b,c,d){ this.start={line:a,character:b}; this.end={line:c,character:d}; } }
 class Diagnostic { constructor(range,message,severity){ this.range=range; this.message=message; this.severity=severity; } }
+class CompletionItem { constructor(label,kind){ this.label=label; this.kind=kind; } }
+class SnippetString { constructor(value){ this.value=value; } }
 function makeDoc(file) {
   const lines = fs.readFileSync(file,'utf8').split('\n');
   return { languageId:'tk', isUntitled:false, fileName:file, uri:'file://'+file,
@@ -32,6 +34,8 @@ const badDoc = makeDoc(badFile), goodDoc = makeDoc(goodFile);
 state.docs = [goodDoc];
 const vscodeMock = {
   Range, Diagnostic, DiagnosticSeverity:{ Error:0, Warning:1 },
+  CompletionItem, SnippetString,
+  CompletionItemKind:{ Keyword:14, Function:3, TypeParameter:25 },
   window: {
     get activeTextEditor(){ return state.active; },
     showErrorMessage:(m)=>state.errors.push(m),
@@ -46,7 +50,7 @@ const vscodeMock = {
   languages: { createDiagnosticCollection:()=>({
     set:(uri,d)=>state.diagnostics.set(uri,d),
     dispose:()=>{ state.disposed=true; },
-  }) },
+  }), registerCompletionItemProvider:(lang,provider)=>{ state.completion={lang,provider}; return {dispose(){}}; } },
   commands: { registerCommand:(id,fn)=>{ state.commands[id]=fn; return {dispose(){}}; } },
 };
 const origLoad = Module._load;
@@ -114,6 +118,19 @@ async function waitDiag(uri, pred){
   assert.ok(warn[0].message.includes('tkforge.tkPath'));
   state.config.tkPath=tkBin;
   console.log('PASS missing tk binary warning');
+
+  // autocomplete: provider registered for tk, keywords/builtins/types present
+  assert.strictEqual(state.completion.lang, 'tk');
+  const items = state.completion.provider.provideCompletionItems();
+  const labels = items.map(i=>i.label);
+  for (const want of ['fn','els','elif','whl','out','len','push','i32','str']) {
+    assert.ok(labels.includes(want), 'missing completion '+want);
+  }
+  const outItem = items.find(i=>i.label==='out');
+  assert.strictEqual(outItem.kind, 3);
+  assert.strictEqual(outItem.insertText.value, 'out($1)');
+  assert.ok(items.every(i=>i.detail && i.detail.length>0));
+  console.log('PASS autocomplete provider:', items.length, 'items');
 
   ext.deactivate();
   assert.ok(state.disposed);

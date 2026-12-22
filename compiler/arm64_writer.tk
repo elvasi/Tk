@@ -1,148 +1,671 @@
 #tk 0.1
 #mode app
 
-// ARM64 (AArch64) Linux ELF target, stage 1.
+// ARM64 (AArch64) Linux ELF target, stage 2.
 // `tk build hello.tk hello.arm` writes a real ARM64 ELF executable:
-// hand-encoded AArch64 instructions, write + exit syscalls, no
-// assembler, no linker, no C. This is the bridge to phones, modern
-// Macs and ARM consoles.
+// hand-encoded AArch64 instructions, no assembler, no linker, no C.
+// This is the bridge to phones, modern Macs and ARM consoles.
 //
-// Stage 1 subset, honestly: out("literal"), out(name) where name is
-// bound to a string literal, out(integer literal), ret/return code.
-// Anything else (loops, if, match, modules, structs, enums, calls)
-// is rejected with a compile failure instead of being silently
-// dropped. Full ARM64 native codegen is the next stage.
+// Stage 2 subset: script mode or fn main; integer/boolean variables
+// (up to 10, in x19-x28), integer expressions (+ - * / %, comparisons,
+// && || !, parentheses, len of a string), assignment and compound
+// assignment, if/els/elif, whl/while, for ranges (step included),
+// brk/cnt, out(integer), out("literal"), out(string name), ret code.
+// Division/modulo by zero exits 1. Overflow is not trapped on ARM64
+// yet. Anything else (other functions, modules, structs, enums,
+// match, arrays, floats, calls) is rejected with a compile failure
+// instead of being silently dropped. Not run on ARM hardware or an
+// emulator yet: file type, disassembly and a small instruction
+// emulator in tools/ are the verification so far.
+
+use "script_mode.tk"
+
+stc AGen { src:str, tokens:array, pos:i32, code:array, names:str, str_names:str, str_labels:array, str_lens:array, blob:str, label_pos:array, fix_pos:array, fix_label:array, fix_kind:array, break_labels:array, cont_labels:array, break_sp:array, err_id:i32, print_label:i32, trap_label:i32, trap_str:i32 }
 
 fn a64_word(var code:array,var w:i64)->array {
   for i in 0..4 { code=push(code,w%256); w=w/256 }
   ret code
 }
-fn a64_movz(var code:array,rd:i64,imm:i64)->array {
-  // movz xd, #imm
-  ret a64_word(code,3531603968+imm*32+rd)
+fn a64_emit(var g:AGen,w:i64)->AGen {
+  g.code=a64_word(g.code,w)
+  ret g
 }
-fn a64_adr_x1(var code:array,off:i64)->array {
-  // adr x1, .+off  (off > 0, message after the code)
-  ret a64_word(code,268435456+(off%4)*536870912+(off/4)*32+1)
+fn a64_new_label(var g:AGen)->AGen {
+  g.label_pos=push(g.label_pos,0-1)
+  ret g
 }
-fn a64_svc(var code:array)->array {
-  // svc #0
-  ret a64_word(code,3556769793)
+fn a64_set_label(var g:AGen,lab:i32)->AGen {
+  g.label_pos[lab]=len(g.code)
+  ret g
+}
+// fix kinds: 1 = b/bl imm26, 2 = b.cond/cbz imm19, 3 = adr x1 imm21
+fn a64_branch(var g:AGen,base:i64,lab:i32,kind:i32)->AGen {
+  g.fix_pos=push(g.fix_pos,len(g.code))
+  g.fix_label=push(g.fix_label,lab)
+  g.fix_kind=push(g.fix_kind,kind)
+  ret a64_emit(g,base)
+}
+fn a64_movz(var g:AGen,rd:i64,imm:i64)->AGen {
+  ret a64_emit(g,3531603968+imm*32+rd)
+}
+fn a64_mov_imm(var g:AGen,rd:i64,var v:i64)->AGen {
+  if v<0 {
+    if v>=0-65536 { ret a64_emit(g,2457862144+(0-v-1)*32+rd) }
+    g=a64_mov_imm(g,rd,0-v)
+    ret a64_emit(g,3405774848+0*65536+31*32+rd)
+  }
+  var shift:i64=0
+  var first:bol=true
+  whl first || v>0 {
+    let chunk:i64=v%65536
+    if first {
+      g=a64_emit(g,3531603968+shift*2097152+chunk*32+rd)
+      first=false
+    } els {
+      if chunk!=0 { g=a64_emit(g,4068474880+shift*2097152+chunk*32+rd) }
+    }
+    v=v/65536
+    shift=shift+1
+  }
+  ret g
+}
+fn a64_mov_reg(var g:AGen,rd:i64,rm:i64)->AGen {
+  ret a64_emit(g,2852126720+rm*65536+31*32+rd)
+}
+fn a64_add_imm(var g:AGen,rd:i64,rn:i64,imm:i64)->AGen {
+  ret a64_emit(g,2432696320+imm*1024+rn*32+rd)
+}
+fn a64_sub_imm(var g:AGen,rd:i64,rn:i64,imm:i64)->AGen {
+  ret a64_emit(g,3506438144+imm*1024+rn*32+rd)
+}
+fn a64_push_x0(var g:AGen)->AGen {
+  g=a64_sub_imm(g,31,31,16)
+  ret a64_emit(g,4177526784+31*32+0)
+}
+fn a64_pop_x1(var g:AGen)->AGen {
+  g=a64_emit(g,4181721088+31*32+1)
+  ret a64_add_imm(g,31,31,16)
+}
+fn a64_cmp_reg(var g:AGen,rn:i64,rm:i64)->AGen {
+  ret a64_emit(g,3942645791+rm*65536+rn*32)
+}
+fn a64_cmp_imm0(var g:AGen,rn:i64)->AGen {
+  ret a64_emit(g,4043309087+rn*32)
+}
+// cond: 0 eq, 1 ne, 10 ge, 11 lt, 12 gt, 13 le
+fn a64_cset(var g:AGen,rd:i64,cond:i64)->AGen {
+  var inv:i64=cond+1
+  if cond%2==1 { inv=cond-1 }
+  ret a64_emit(g,2594113504+inv*4096+rd)
+}
+fn a64_exit_x0(var g:AGen)->AGen {
+  g=a64_movz(g,8,93)
+  ret a64_emit(g,3556769793)
 }
 
-fn a64_is_alpha(c:i64)->bol {
-  ret (c>=65 && c<=90) || (c>=97 && c<=122) || c==95
+fn a64_text(var g:AGen)->str {
+  if g.pos>=len(g.tokens) { ret "" }
+  let tok:i64=g.tokens[g.pos]
+  ret str.slice(g.src,scan_start(tok),scan_start(tok)+scan_length(tok))
 }
-
-// Find name="..." or name:str="..." in src, return the literal or "".
-fn a64_lookup_str(src:str,name:str)->str {
-  var at:i32=str.find(src,name+":str=\"")
-  var skip:i32=len(name)+6
-  if at<0 { at=str.find(src,name+"=\""); skip=len(name)+2 }
-  if at<0 { ret "" }
-  var i:i32=at+skip
+fn a64_peek(var g:AGen,off:i32)->str {
+  if g.pos+off>=len(g.tokens) || g.pos+off<0 { ret "" }
+  let tok:i64=g.tokens[g.pos+off]
+  ret str.slice(g.src,scan_start(tok),scan_start(tok)+scan_length(tok))
+}
+fn a64_kind(var g:AGen)->i32 {
+  if g.pos>=len(g.tokens) { ret 0 }
+  ret scan_kind(g.tokens[g.pos])
+}
+fn a64_accept(var g:AGen,word:str)->AGen {
+  if a64_text(g)==word { g.pos=g.pos+1 }
+  ret g
+}
+fn a64_expect(var g:AGen,word:str)->AGen {
+  if a64_text(g)==word { g.pos=g.pos+1 } els { g.err_id=1 }
+  ret g
+}
+// Index of name in a |a|b| blob, or -1.
+fn a64_index(blob:str,name:str)->i32 {
+  var idx:i32=0
+  var found:i32=0-1
+  var start:i32=1
+  var i:i32=1
+  whl i<len(blob) {
+    if blob[i]==124 {
+      if str.slice(blob,start,i)==name { found=idx }
+      idx=idx+1
+      start=i+1
+    }
+    i=i+1
+  }
+  ret found
+}
+fn a64_declare(var g:AGen,name:str)->AGen {
+  if a64_index(g.names,name)>=0 { ret g }
+  if a64_index(g.str_names,name)>=0 { g.err_id=1; ret g }
+  var count:i32=0
+  for i in 0..len(g.names) { if g.names[i]==124 { count=count+1 } }
+  if count-1>=10 { g.err_id=1; ret g }
+  g.names=g.names+name+"|"
+  ret g
+}
+fn a64_var_reg(var g:AGen,name:str)->i64 {
+  let idx:i32=a64_index(g.names,name)
+  if idx<0 { ret 0-1 }
+  ret 19+idx
+}
+fn a64_unescape(raw:str)->str {
+  // raw includes the surrounding quotes
   var text:str=""
-  whl i<len(src) && src[i]!=34 {
-    text=text+str.slice(src,i,i+1)
+  var i:i32=1
+  whl i+1<len(raw) {
+    if raw[i]==92 {
+      i=i+1
+      if raw[i]==110 { text=text+"\n" }
+      els if raw[i]==116 { text=text+"\t" }
+      els if raw[i]==114 { text=text+"\r" }
+      els { text=text+str.slice(raw,i,i+1) }
+    } els {
+      text=text+str.slice(raw,i,i+1)
+    }
     i=i+1
   }
   ret text
 }
+// Register a string message; returns updated g, label is the last
+// entry of str_labels. name "" means an anonymous literal.
+fn a64_add_string(var g:AGen,name:str,text:str)->AGen {
+  let lab:i32=len(g.label_pos)
+  g=a64_new_label(g)
+  g.blob=g.blob+text+"\n"
+  g.str_lens=push(g.str_lens,len(text)+1)
+  g.str_labels=push(g.str_labels,lab)
+  if len(name)>0 {
+    if a64_index(g.names,name)>=0 { g.err_id=1 }
+    g.str_names=g.str_names+name+"|"
+  } els {
+    g.str_names=g.str_names+"|"
+  }
+  ret g
+}
+fn a64_write_string(var g:AGen,idx:i32)->AGen {
+  g=a64_branch(g,268435457,g.str_labels[idx],3)
+  g=a64_movz(g,2,g.str_lens[idx])
+  g=a64_movz(g,0,1)
+  g=a64_movz(g,8,64)
+  ret a64_emit(g,3556769793)
+}
 
-// Compile the stage 1 subset to AArch64 code bytes, [] if unsupported.
-fn arm64_codegen(src:str)->array {
-  let banned:str="for |whl |while |if |mtc |match |use |stc |enm |struct |enum |els|elif"
-  var bstart:i32=0
-  whl bstart<len(banned) {
-    var bend:i32=bstart
-    whl bend<len(banned) && banned[bend]!=124 { bend=bend+1 }
-    if str.contains(src,str.slice(banned,bstart,bend)) { ret [] }
-    bstart=bend+1
+fn a64_primary(var g:AGen)->AGen {
+  let word:str=a64_text(g)
+  if a64_kind(g)==2 {
+    if str.contains(word,".") { g.err_id=1; g.pos=g.pos+1; ret g }
+    var v:i64=0
+    for i in 0..len(word) { v=v*10+(word[i]-48) }
+    g.pos=g.pos+1
+    ret a64_mov_imm(g,0,v)
   }
-  // Collect messages: blob of texts, lens per message.
-  var blob:str=""
-  var lens:array=[]
-  var i:i32=0
-  let n:i32=len(src)
-  whl i+4<=n {
-    if str.slice(src,i,i+4)=="out(" {
-      var j:i32=i+4
-      whl j<n && src[j]==32 { j=j+1 }
-      var text:str=""
-      var ok:bol=true
-      if j<n && src[j]==34 {
-        j=j+1
-        whl j<n && src[j]!=34 {
-          if src[j]==92 && j+1<n {
-            j=j+1
-            if src[j]==110 { text=text+"\n" } els if src[j]==116 { text=text+"\t" } els { text=text+str.slice(src,j,j+1) }
-          } els {
-            text=text+str.slice(src,j,j+1)
-          }
-          j=j+1
-        }
-        j=j+1
-      } els if j<n && ((src[j]>=48 && src[j]<=57) || src[j]==45) {
-        whl j<n && ((src[j]>=48 && src[j]<=57) || src[j]==45) {
-          text=text+str.slice(src,j,j+1)
-          j=j+1
-        }
-      } els if j<n && a64_is_alpha(src[j]) {
-        var name:str=""
-        whl j<n && (a64_is_alpha(src[j]) || (src[j]>=48 && src[j]<=57)) {
-          name=name+str.slice(src,j,j+1)
-          j=j+1
-        }
-        text=a64_lookup_str(src,name)
-        if len(text)==0 { ok=false }
-      } els {
-        ok=false
-      }
-      whl j<n && src[j]==32 { j=j+1 }
-      if !ok || j>=n || src[j]!=41 { ret [] }
-      blob=blob+text+"\n"
-      lens=push(lens,len(text)+1)
-      i=j+1
+  if word=="true" { g.pos=g.pos+1; ret a64_mov_imm(g,0,1) }
+  if word=="false" { g.pos=g.pos+1; ret a64_mov_imm(g,0,0) }
+  if word=="(" {
+    g.pos=g.pos+1
+    g=a64_expr(g)
+    ret a64_expect(g,")")
+  }
+  if word=="len" && a64_peek(g,1)=="(" {
+    g.pos=g.pos+2
+    var size:i64=0-1
+    if a64_kind(g)==5 {
+      size=len(a64_unescape(a64_text(g)))
+      g.pos=g.pos+1
     } els {
-      i=i+1
+      let idx:i32=a64_index(g.str_names,a64_text(g))
+      if idx>=0 { size=g.str_lens[idx]-1 }
+      g.pos=g.pos+1
+    }
+    g=a64_expect(g,")")
+    if size<0 { g.err_id=1; ret g }
+    ret a64_mov_imm(g,0,size)
+  }
+  if a64_kind(g)==1 {
+    let reg:i64=a64_var_reg(g,word)
+    if reg<0 { g.err_id=1; g.pos=g.pos+1; ret g }
+    g.pos=g.pos+1
+    ret a64_mov_reg(g,0,reg)
+  }
+  g.err_id=1
+  g.pos=g.pos+1
+  ret g
+}
+fn a64_unary(var g:AGen)->AGen {
+  let word:str=a64_text(g)
+  if word=="-" {
+    g.pos=g.pos+1
+    g=a64_unary(g)
+    ret a64_emit(g,3405774848+0*65536+31*32+0)
+  }
+  if word=="!" {
+    g.pos=g.pos+1
+    g=a64_unary(g)
+    g=a64_cmp_imm0(g,0)
+    ret a64_cset(g,0,0)
+  }
+  if word=="+" {
+    g.pos=g.pos+1
+    ret a64_unary(g)
+  }
+  ret a64_primary(g)
+}
+// Binary level: ops is a |op|op| blob, next level by number.
+fn a64_binary(var g:AGen,level:i32)->AGen {
+  if level>=5 { ret a64_unary(g) }
+  g=a64_binary(g,level+1)
+  whl g.err_id==0 {
+    let op:str=a64_text(g)
+    var take:bol=false
+    if level==0 && (op=="||") { take=true }
+    if level==1 && (op=="&&") { take=true }
+    if level==2 && (op=="==" || op=="!=" || op=="<" || op=="<=" || op==">" || op==">=") { take=true }
+    if level==3 && (op=="+" || op=="-") { take=true }
+    if level==4 && (op=="*" || op=="/" || op=="%") { take=true }
+    if !take { ret g }
+    g.pos=g.pos+1
+    g=a64_push_x0(g)
+    g=a64_binary(g,level+1)
+    g=a64_mov_reg(g,2,0)
+    g=a64_pop_x1(g)
+    if op=="+" { g=a64_emit(g,2332033024+2*65536+1*32+0) }
+    els if op=="-" { g=a64_emit(g,3405774848+2*65536+1*32+0) }
+    els if op=="*" { g=a64_emit(g,2600500224+2*65536+1*32+0) }
+    els if op=="/" {
+      g=a64_branch(g,3019898880+2,g.trap_label,2)
+      g=a64_emit(g,2596277248+2*65536+1*32+0)
+    }
+    els if op=="%" {
+      g=a64_branch(g,3019898880+2,g.trap_label,2)
+      g=a64_emit(g,2596277248+2*65536+1*32+3)
+      g=a64_emit(g,2600501248+2*65536+1*1024+3*32+0)
+    }
+    els if op=="&&" || op=="||" {
+      g=a64_cmp_imm0(g,1)
+      g=a64_cset(g,1,1)
+      g=a64_cmp_imm0(g,2)
+      g=a64_cset(g,2,1)
+      if op=="&&" { g=a64_emit(g,2315255808+2*65536+1*32+0) }
+      els { g=a64_emit(g,2852126720+2*65536+1*32+0) }
+    }
+    els {
+      g=a64_cmp_reg(g,1,2)
+      var cond:i64=0
+      if op=="!=" { cond=1 }
+      if op==">=" { cond=10 }
+      if op=="<" { cond=11 }
+      if op==">" { cond=12 }
+      if op=="<=" { cond=13 }
+      g=a64_cset(g,0,cond)
     }
   }
-  // Exit code from ret/return, default 0.
-  var exit_code:i64=0
-  var rat:i32=str.find(src,"return ")
-  var rskip:i32=7
-  if rat<0 { rat=str.find(src,"ret "); rskip=4 }
-  if rat>=0 {
-    var k:i32=rat+rskip
-    var val:i64=0
-    var any:bol=false
-    whl k<n && src[k]>=48 && src[k]<=57 {
-      val=val*10+(src[k]-48)
-      any=true
-      k=k+1
+  ret g
+}
+fn a64_expr(var g:AGen)->AGen {
+  ret a64_binary(g,0)
+}
+
+fn a64_block(var g:AGen)->AGen {
+  g=a64_expect(g,"{")
+  whl g.err_id==0 && a64_text(g)!="}" && g.pos<len(g.tokens) {
+    g=a64_stmt(g)
+  }
+  ret a64_expect(g,"}")
+}
+fn a64_assign_rhs(var g:AGen,name:str)->AGen {
+  // pos is just after "="
+  if a64_kind(g)==5 {
+    let text:str=a64_unescape(a64_text(g))
+    g.pos=g.pos+1
+    ret a64_add_string(g,name,text)
+  }
+  g=a64_declare(g,name)
+  g=a64_expr(g)
+  let reg:i64=a64_var_reg(g,name)
+  if reg<0 { g.err_id=1; ret g }
+  ret a64_mov_reg(g,reg,0)
+}
+fn a64_out(var g:AGen)->AGen {
+  g.pos=g.pos+1
+  g=a64_expect(g,"(")
+  var first:bol=true
+  whl g.err_id==0 && a64_text(g)!=")" {
+    if !first { g=a64_expect(g,",") }
+    first=false
+    if a64_kind(g)==5 {
+      let text:str=a64_unescape(a64_text(g))
+      g.pos=g.pos+1
+      g=a64_add_string(g,"",text)
+      g=a64_write_string(g,len(g.str_labels)-1)
+    } els if a64_kind(g)==1 && a64_index(g.str_names,a64_text(g))>=0 && (a64_peek(g,1)=="," || a64_peek(g,1)==")") {
+      let idx:i32=a64_index(g.str_names,a64_text(g))
+      g.pos=g.pos+1
+      g=a64_write_string(g,idx)
+    } els {
+      g=a64_expr(g)
+      g=a64_branch(g,2483027968,g.print_label,1)
     }
-    if any && val<256 { exit_code=val }
   }
-  // Emit: per message write(1,msg,len), then exit(exit_code), then msgs.
-  var code:array=[]
-  let count:i32=len(lens)
-  let code_len:i64=count*20+12
-  var msg_off:i64=0
-  for m in 0..count {
-    let adr_at:i64=m*20+8
-    let off:i64=code_len+msg_off-adr_at
-    code=a64_movz(code,8,64)
-    code=a64_movz(code,0,1)
-    code=a64_adr_x1(code,off)
-    code=a64_movz(code,2,lens[m])
-    code=a64_svc(code)
-    msg_off=msg_off+lens[m]
+  if first { g.err_id=1 }
+  ret a64_expect(g,")")
+}
+fn a64_stmt(var g:AGen)->AGen {
+  let word:str=a64_text(g)
+  if word==";" { g.pos=g.pos+1; ret g }
+  if word=="{" { ret a64_block(g) }
+  if word=="if" {
+    g.pos=g.pos+1
+    g=a64_expr(g)
+    let else_lab:i32=len(g.label_pos)
+    g=a64_new_label(g)
+    let end_lab:i32=len(g.label_pos)
+    g=a64_new_label(g)
+    g=a64_branch(g,3019898880+0,else_lab,2)
+    g=a64_block(g)
+    if a64_text(g)=="els" || a64_text(g)=="else" {
+      g=a64_branch(g,335544320,end_lab,1)
+      g=a64_set_label(g,else_lab)
+      g.pos=g.pos+1
+      if a64_text(g)=="if" { g=a64_stmt(g) } els { g=a64_block(g) }
+      g=a64_set_label(g,end_lab)
+    } els {
+      g=a64_set_label(g,else_lab)
+      g=a64_set_label(g,end_lab)
+    }
+    ret g
   }
-  code=a64_movz(code,8,93)
-  code=a64_movz(code,0,exit_code)
-  code=a64_svc(code)
-  for t in 0..len(blob) { code=push(code,blob[t]) }
-  ret code
+  if word=="whl" || word=="while" {
+    g.pos=g.pos+1
+    let start_lab:i32=len(g.label_pos)
+    g=a64_new_label(g)
+    let end_lab:i32=len(g.label_pos)
+    g=a64_new_label(g)
+    g=a64_set_label(g,start_lab)
+    g=a64_expr(g)
+    g=a64_branch(g,3019898880+0,end_lab,2)
+    g.break_labels=push(g.break_labels,end_lab)
+    g.cont_labels=push(g.cont_labels,start_lab)
+    g.break_sp=push(g.break_sp,0)
+    g=a64_block(g)
+    g.break_labels=a64_drop_last(g.break_labels)
+    g.cont_labels=a64_drop_last(g.cont_labels)
+    g.break_sp=a64_drop_last(g.break_sp)
+    g=a64_branch(g,335544320,start_lab,1)
+    ret a64_set_label(g,end_lab)
+  }
+  if word=="for" {
+    g.pos=g.pos+1
+    let name:str=a64_text(g)
+    g.pos=g.pos+1
+    g=a64_expect(g,"in")
+    g=a64_declare(g,name)
+    g=a64_expr(g)
+    let reg:i64=a64_var_reg(g,name)
+    if reg<0 { g.err_id=1; ret g }
+    g=a64_mov_reg(g,reg,0)
+    var inclusive:bol=false
+    if a64_text(g)=="..=" { inclusive=true; g.pos=g.pos+1 }
+    els {
+      g=a64_expect(g,"..")
+      if a64_text(g)=="=" { inclusive=true; g.pos=g.pos+1 }
+    }
+    g=a64_expr(g)
+    g=a64_push_x0(g)
+    var step_pos:i32=0-1
+    if a64_text(g)=="step" {
+      g.pos=g.pos+1
+      step_pos=g.pos
+      var depth:i32=0
+      whl g.pos<len(g.tokens) && !(depth==0 && a64_text(g)=="{") {
+        if a64_text(g)=="(" { depth=depth+1 }
+        if a64_text(g)==")" { depth=depth-1 }
+        g.pos=g.pos+1
+      }
+    }
+    let start_lab:i32=len(g.label_pos)
+    g=a64_new_label(g)
+    let cont_lab:i32=len(g.label_pos)
+    g=a64_new_label(g)
+    let end_lab:i32=len(g.label_pos)
+    g=a64_new_label(g)
+    let break_lab:i32=len(g.label_pos)
+    g=a64_new_label(g)
+    g=a64_set_label(g,start_lab)
+    g=a64_emit(g,4181721088+31*32+1)
+    g=a64_cmp_reg(g,reg,1)
+    var exit_cond:i64=10
+    if inclusive { exit_cond=12 }
+    g=a64_branch(g,1409286144+exit_cond,end_lab,2)
+    g.break_labels=push(g.break_labels,break_lab)
+    g.cont_labels=push(g.cont_labels,cont_lab)
+    g.break_sp=push(g.break_sp,16)
+    g=a64_block(g)
+    g.break_labels=a64_drop_last(g.break_labels)
+    g.cont_labels=a64_drop_last(g.cont_labels)
+    g.break_sp=a64_drop_last(g.break_sp)
+    g=a64_set_label(g,cont_lab)
+    if step_pos>=0 {
+      let saved:i32=g.pos
+      g.pos=step_pos
+      g=a64_expr(g)
+      g.pos=saved
+    } els {
+      g=a64_mov_imm(g,0,1)
+    }
+    g=a64_emit(g,2332033024+0*65536+reg*32+reg)
+    g=a64_branch(g,335544320,start_lab,1)
+    g=a64_set_label(g,end_lab)
+    g=a64_add_imm(g,31,31,16)
+    ret a64_set_label(g,break_lab)
+  }
+  if word=="brk" || word=="break" {
+    g.pos=g.pos+1
+    if len(g.break_labels)==0 { g.err_id=1; ret g }
+    let amount:i64=g.break_sp[len(g.break_sp)-1]
+    if amount>0 { g=a64_add_imm(g,31,31,amount) }
+    ret a64_branch(g,335544320,g.break_labels[len(g.break_labels)-1],1)
+  }
+  if word=="cnt" || word=="continue" {
+    g.pos=g.pos+1
+    if len(g.cont_labels)==0 { g.err_id=1; ret g }
+    ret a64_branch(g,335544320,g.cont_labels[len(g.cont_labels)-1],1)
+  }
+  if word=="ret" || word=="return" {
+    g.pos=g.pos+1
+    if a64_text(g)=="}" || a64_text(g)==";" || g.pos>=len(g.tokens) {
+      g=a64_mov_imm(g,0,0)
+    } els {
+      g=a64_expr(g)
+    }
+    ret a64_exit_x0(g)
+  }
+  if word=="out" && a64_peek(g,1)=="(" {
+    ret a64_out(g)
+  }
+  if word=="let" || word=="var" {
+    g.pos=g.pos+1
+    let name:str=a64_text(g)
+    g.pos=g.pos+1
+    if a64_text(g)==":" {
+      g.pos=g.pos+1
+      g.pos=g.pos+1
+      whl a64_text(g)=="[" {
+        g.pos=g.pos+1
+        g=a64_expect(g,"]")
+      }
+    }
+    if a64_text(g)=="=" {
+      g.pos=g.pos+1
+      ret a64_assign_rhs(g,name)
+    }
+    g=a64_declare(g,name)
+    let reg:i64=a64_var_reg(g,name)
+    if reg<0 { g.err_id=1; ret g }
+    ret a64_mov_imm(g,reg,0)
+  }
+  if a64_kind(g)==1 && a64_peek(g,1)=="=" {
+    let name:str=word
+    g.pos=g.pos+2
+    ret a64_assign_rhs(g,name)
+  }
+  g.err_id=1
+  g.pos=g.pos+1
+  ret g
+}
+fn a64_drop_last(items:array)->array {
+  var kept:array=[]
+  for i in 0..len(items)-1 { kept=push(kept,items[i]) }
+  ret kept
+}
+
+// Print signed x0 as decimal + newline. Uses x9-x14 and 48 stack
+// bytes; variable registers x19-x28 are preserved.
+fn a64_print_routine(var g:AGen)->AGen {
+  g=a64_set_label(g,g.print_label)
+  g=a64_sub_imm(g,31,31,48)
+  g=a64_add_imm(g,9,31,47)
+  g=a64_movz(g,10,10)
+  g=a64_emit(g,956301312+9*32+10)
+  g=a64_sub_imm(g,9,9,1)
+  g=a64_movz(g,11,0)
+  g=a64_cmp_imm0(g,0)
+  let pos_lab:i32=len(g.label_pos)
+  g=a64_new_label(g)
+  g=a64_branch(g,1409286144+10,pos_lab,2)
+  g=a64_emit(g,3405774848+0*65536+31*32+0)
+  g=a64_movz(g,11,1)
+  g=a64_set_label(g,pos_lab)
+  g=a64_cmp_imm0(g,0)
+  let loop_lab:i32=len(g.label_pos)
+  g=a64_new_label(g)
+  let sign_lab:i32=len(g.label_pos)
+  g=a64_new_label(g)
+  g=a64_branch(g,1409286144+1,loop_lab,2)
+  g=a64_movz(g,10,48)
+  g=a64_emit(g,956301312+9*32+10)
+  g=a64_sub_imm(g,9,9,1)
+  g=a64_branch(g,335544320,sign_lab,1)
+  g=a64_set_label(g,loop_lab)
+  g=a64_cmp_imm0(g,0)
+  g=a64_branch(g,1409286144+0,sign_lab,2)
+  g=a64_movz(g,12,10)
+  g=a64_emit(g,2596277248+12*65536+0*32+13)
+  g=a64_emit(g,2600501248+12*65536+0*1024+13*32+14)
+  g=a64_add_imm(g,14,14,48)
+  g=a64_emit(g,956301312+9*32+14)
+  g=a64_sub_imm(g,9,9,1)
+  g=a64_mov_reg(g,0,13)
+  g=a64_branch(g,335544320,loop_lab,1)
+  g=a64_set_label(g,sign_lab)
+  let write_lab:i32=len(g.label_pos)
+  g=a64_new_label(g)
+  g=a64_branch(g,3019898880+11,write_lab,2)
+  g=a64_movz(g,10,45)
+  g=a64_emit(g,956301312+9*32+10)
+  g=a64_sub_imm(g,9,9,1)
+  g=a64_set_label(g,write_lab)
+  g=a64_add_imm(g,9,9,1)
+  g=a64_mov_reg(g,1,9)
+  g=a64_add_imm(g,2,31,48)
+  g=a64_emit(g,3405774848+9*65536+2*32+2)
+  g=a64_movz(g,0,1)
+  g=a64_movz(g,8,64)
+  g=a64_emit(g,3556769793)
+  g=a64_add_imm(g,31,31,48)
+  ret a64_emit(g,3596551104)
+}
+
+fn a64_patch(var g:AGen)->array {
+  var bytes:array=g.code
+  for f in 0..len(g.fix_pos) {
+    let at:i32=g.fix_pos[f]
+    let target:i32=g.label_pos[g.fix_label[f]]
+    var word:i64=bytes[at]+bytes[at+1]*256+bytes[at+2]*65536+bytes[at+3]*16777216
+    let offset:i64=target-at
+    if g.fix_kind[f]==1 {
+      var imm:i64=offset/4
+      if imm<0 { imm=imm+67108864 }
+      word=(word/67108864)*67108864+imm
+    }
+    if g.fix_kind[f]==2 {
+      var imm19:i64=offset/4
+      if imm19<0 { imm19=imm19+524288 }
+      word=word-((word/32)%524288)*32+imm19*32
+    }
+    if g.fix_kind[f]==3 {
+      var v:i64=offset
+      if v<0 { v=v+2097152 }
+      word=268435457+(v%4)*536870912+(v/4)*32
+    }
+    for i in 0..4 {
+      bytes[at+i]=word%256
+      word=word/256
+    }
+  }
+  ret bytes
+}
+
+// Compile the stage 2 subset to AArch64 code bytes, [] if unsupported.
+fn arm64_codegen(src_in:str)->array {
+  let src:str=script_expand(src_in)
+  var g:AGen=AGen{src:src, tokens:scan_text(src), pos:0, code:[], names:"|", str_names:"|", str_labels:[], str_lens:[], blob:"", label_pos:[0-1,0-1], fix_pos:[], fix_label:[], fix_kind:[], break_labels:[], cont_labels:[], break_sp:[], err_id:0, print_label:0, trap_label:1, trap_str:0}
+  g=a64_add_string(g,"","Tk runtime error: division by zero")
+  // Reject declarations other than fn main before parsing the body.
+  var scan:i32=0
+  var main_at:i32=0-1
+  whl scan<len(g.tokens) {
+    g.pos=scan
+    let word:str=a64_text(g)
+    if word=="fn" {
+      if a64_peek(g,1)=="main" { main_at=scan } els { ret [] }
+    }
+    if word=="stc" || word=="struct" || word=="enm" || word=="enum" || word=="use" || word=="mtc" || word=="match" || word=="const" {
+      ret []
+    }
+    if scan_kind(g.tokens[scan])==9 { ret [] }
+    scan=scan+1
+  }
+  if main_at>=0 {
+    g.pos=main_at
+    whl g.pos<len(g.tokens) && a64_text(g)!="{" { g.pos=g.pos+1 }
+    g=a64_block(g)
+  } els {
+    g.pos=0
+    whl g.err_id==0 && g.pos<len(g.tokens) {
+      if a64_text(g)=="#" {
+        // skip a # line
+        let tok:i64=g.tokens[g.pos]
+        var line_end:i32=scan_start(tok)
+        whl line_end<len(src) && src[line_end]!=10 { line_end=line_end+1 }
+        whl g.pos<len(g.tokens) && scan_start(g.tokens[g.pos])<line_end { g.pos=g.pos+1 }
+      } els {
+        g=a64_stmt(g)
+      }
+    }
+  }
+  if g.err_id!=0 { ret [] }
+  // Fallthrough exit, print routine, div-by-zero trap, strings.
+  g=a64_mov_imm(g,0,0)
+  g=a64_exit_x0(g)
+  g=a64_print_routine(g)
+  g=a64_set_label(g,g.trap_label)
+  g=a64_write_string(g,g.trap_str)
+  g=a64_mov_imm(g,0,1)
+  g=a64_exit_x0(g)
+  var blob_off:i32=0
+  for s in 0..len(g.str_labels) {
+    g.label_pos[g.str_labels[s]]=len(g.code)+blob_off
+    blob_off=blob_off+g.str_lens[s]
+  }
+  for t in 0..len(g.blob) { g.code=push(g.code,g.blob[t]) }
+  ret a64_patch(g)
 }
 
 fn a64_put(var b:array,var v:i64,size:i32)->array {
@@ -186,8 +709,20 @@ fn arm64_codegen_file(path:str)->array {
 }
 
 fn main()->i32 {
-  let code:array=arm64_codegen("fn main()->i32 { out(\"Hello, Tk!\") ret 0 }")
-  if len(code)==0 { out("Tk ARM64: FAIL codegen"); ret 1 }
+  var failures:i32=0
+  let hello:array=arm64_codegen("fn main()->i32 { out(\"Hello, Tk!\") ret 0 }")
+  if len(hello)==0 { failures=failures+1 }
+  let sample:str="total=0\nfor i in 1..=10\n if i%2==0\n  total+=i\nout(total)\nwhl total>10\n total=total-7\nout(total)\n"
+  let code:array=arm64_codegen(sample)
+  if len(code)==0 { failures=failures+1 }
+  let rejected:array=arm64_codegen("stc P { x:i32 }\nout(1)\n")
+  if len(rejected)!=0 { failures=failures+1 }
+  let rejected_fn:array=arm64_codegen("fn dbl(n:i32)->i32 { ret n*2 }\nout(dbl(2))\n")
+  if len(rejected_fn)!=0 { failures=failures+1 }
+  if failures!=0 {
+    out("Tk ARM64: FAIL",failures)
+    ret 1
+  }
   let elf:array=arm64_elf(code)
   if elf[18]!=183 || elf[19]!=0 { out("Tk ARM64: FAIL e_machine"); ret 1 }
   if !fs.write_bytes("build/tk_arm64_test",elf) { out("Tk ARM64: FAIL write"); ret 1 }

@@ -3,6 +3,43 @@ const { execFile } = require('child_process');
 
 let diagnostics;
 
+// Autocomplete stage 1: static keyword/builtin/type lists. No
+// language server yet, so no symbols from the current file.
+const COMPLETIONS = [
+  ['fn', 'Keyword', 'function declaration'], ['let', 'Keyword', 'immutable binding'],
+  ['var', 'Keyword', 'mutable binding'], ['if', 'Keyword', 'conditional'],
+  ['els', 'Keyword', 'else branch'], ['elif', 'Keyword', 'else-if branch'],
+  ['whl', 'Keyword', 'while loop'], ['for', 'Keyword', 'for loop'],
+  ['in', 'Keyword', 'for range'], ['ret', 'Keyword', 'return'],
+  ['brk', 'Keyword', 'break'], ['cnt', 'Keyword', 'continue'],
+  ['stc', 'Keyword', 'struct declaration'], ['enm', 'Keyword', 'enum declaration'],
+  ['mtc', 'Keyword', 'match'], ['use', 'Keyword', 'import module'],
+  ['const', 'Keyword', 'constant'], ['true', 'Keyword', 'boolean true'],
+  ['false', 'Keyword', 'boolean false'], ['step', 'Keyword', 'for step'],
+  ['out', 'Function', 'print value + newline'], ['len', 'Function', 'length'],
+  ['push', 'Function', 'append to array'], ['input', 'Function', 'read a line'],
+  ['argc', 'Function', 'argument count'], ['argv', 'Function', 'argument by index'],
+  ['env', 'Function', 'environment variable'], ['some', 'Function', 'option value'],
+  ['none', 'Function', 'empty option'], ['ok', 'Function', 'result value'],
+  ['err', 'Function', 'result error'], ['unwrap', 'Function', 'unwrap option/result'],
+  ['is_some', 'Function', 'option check'], ['is_none', 'Function', 'option check'],
+  ['is_ok', 'Function', 'result check'], ['is_err', 'Function', 'result check'],
+  ['arena_reset', 'Function', 'rewind arena allocator'],
+  ['i32', 'TypeParameter', '32-bit integer'], ['i64', 'TypeParameter', '64-bit integer'],
+  ['f64', 'TypeParameter', '64-bit float'], ['bol', 'TypeParameter', 'boolean'],
+  ['str', 'TypeParameter', 'string'], ['array', 'TypeParameter', 'array'],
+  ['v0d', 'TypeParameter', 'void'],
+];
+
+function completionItems() {
+  return COMPLETIONS.map(([label, kind, detail]) => {
+    const item = new vscode.CompletionItem(label, vscode.CompletionItemKind[kind]);
+    item.detail = detail;
+    if (kind === 'Function') item.insertText = new vscode.SnippetString(label + '($1)');
+    return item;
+  });
+}
+
 function tkPath() {
   return vscode.workspace.getConfiguration('tkforge').get('tkPath') || 'tk';
 }
@@ -81,9 +118,12 @@ function activate(context) {
     if (editor) checkDocument(editor.document);
     else vscode.window.showErrorMessage('TkForge: open a .tk file first');
   }));
+  context.subscriptions.push(vscode.languages.registerCompletionItemProvider('tk', {
+    provideCompletionItems: () => completionItems(),
+  }));
   context.subscriptions.push(vscode.workspace.onDidOpenTextDocument(checkDocument));
   context.subscriptions.push(vscode.workspace.onDidSaveTextDocument(checkDocument));
   vscode.workspace.textDocuments.forEach(checkDocument);
 }
 function deactivate() { if (diagnostics) diagnostics.dispose(); }
-module.exports = { activate, deactivate, parseCheckOutput, shellQuote };
+module.exports = { activate, deactivate, parseCheckOutput, shellQuote, completionItems, COMPLETIONS };

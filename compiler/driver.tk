@@ -51,7 +51,7 @@ fn main()->i32 {
     out("version 0.9.163")
     if fs.exists("tk.pkg") { out("tk.pkg found") } els { out("tk.pkg missing (tk pkg init creates one)") }
     if fs.exists("examples/hello.tk") { out("examples/hello.tk found") } els { out("examples not in this folder") }
-    out("targets: .tke Linux ELF, .exe Windows PE, .mac Mach-O stage 1, .arm ARM64 ELF stage 1")
+    out("targets: .tke Linux ELF, .exe Windows PE, .mac Mach-O stage 1, .arm ARM64 ELF stage 2")
     out("doctor ok")
     ret 0
   }

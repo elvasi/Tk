@@ -1,8 +1,10 @@
 # TkForge
-Tk editor support for VS Code. Version 0.3.0.
+Tk editor support for VS Code. Version 0.4.0.
 
 - Syntax highlighting (incl. script mode: `elif`, indentation),
   bracket matching, snippets (script/main/for/fn/elif)
+- Autocomplete stage 1: keywords, builtins and types (static list;
+  no file symbols or language server yet)
 - Commands: TkForge Run / Build / Check current .tk file
   (command palette, only in .tk editors)
 - Diagnostics stage 1: runs `tk check` on open/save and shows
@@ -15,11 +17,11 @@ Tk editor support for VS Code. Version 0.3.0.
 Option A (.vsix): build it, then in VS Code
 Extensions → `...` → Install from VSIX… → pick the file.
 
-    cd editors/vscode && ./build-vsix.sh   # makes tkforge-0.3.0.vsix
-    code --install-extension tkforge-0.3.0.vsix   # or GUI above
+    cd editors/vscode && ./build-vsix.sh   # makes tkforge-0.4.0.vsix
+    code --install-extension tkforge-0.4.0.vsix   # or GUI above
 
 Option B (folder): copy this folder to
-`~/.vscode/extensions/tkforge-0.3.0` and restart VS Code.
+`~/.vscode/extensions/tkforge-0.4.0` and restart VS Code.
 
 Then open a `.tk` file, set `tkforge.tkPath` to your tk driver
 (e.g. `tk.exe` on Windows) if `tk` is not on PATH, and run
@@ -34,7 +36,8 @@ uses the real tk driver for diagnostics.
 
 Covers activate/commands, run/build terminal quoting (spaces and
 apostrophes in paths), check diagnostics on good/bad files,
-open/save handlers, missing-driver warning, deactivate.
+open/save handlers, missing-driver warning, autocomplete
+provider, deactivate.
 Verified on Linux 2026-12-22. Not yet tested inside the real
-VS Code GUI or on Windows; no autocomplete (language server
-stage 2) yet, not on the Marketplace.
+VS Code GUI or on Windows; autocomplete is a static list, not a
+language server yet, not on the Marketplace.

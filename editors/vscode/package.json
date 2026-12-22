@@ -1,8 +1,8 @@
 {
   "name": "tkforge",
   "displayName": "TkForge",
-  "description": "TkForge: Tk syntax, snippets, run/build and tk check diagnostics",
-  "version": "0.3.0",
+  "description": "TkForge: Tk syntax, snippets, autocomplete, run/build and tk check diagnostics",
+  "version": "0.4.0",
   "publisher": "elvasi",
   "engines": {
     "vscode": "^1.80.0"
