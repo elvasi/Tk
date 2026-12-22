@@ -1,8 +1,8 @@
 {
   "name": "tkforge",
   "displayName": "TkForge",
-  "description": "Syntax highlighting for Tk (.tk) files",
-  "version": "0.1.0",
+  "description": "TkForge: Tk syntax, snippets, run/build and tk check diagnostics",
+  "version": "0.2.0",
   "publisher": "elvasi",
   "engines": {
     "vscode": "^1.80.0"
@@ -46,8 +46,22 @@
       {
         "command": "tkforge.build",
         "title": "TkForge: Build current .tk file to .tke"
+      },
+      {
+        "command": "tkforge.check",
+        "title": "TkForge: Check current .tk file"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "TkForge",
+      "properties": {
+        "tkforge.tkPath": {
+          "type": "string",
+          "default": "tk",
+          "description": "Path to the tk driver binary used for diagnostics"
+        }
+      }
+    }
   },
   "main": "./extension.js",
   "activationEvents": [

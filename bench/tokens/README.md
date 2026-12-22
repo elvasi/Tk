@@ -1,8 +1,7 @@
 # Token benchmark
 
-Methodology: same small programs in Tk and Python, counted with a
-simple whitespace/punctuation tokenizer approximation until tiktoken
-counts are added. Report honestly, including losses.
-
-Programs: hello, sum loop, fib, file read, map/count words.
-See RESULTS.md for current numbers.
+Methodology: equivalent programs in programs/ (Tk + Python),
+outputs verified identical, counted with count.py regex tokenizer
+approximation until tiktoken counts are added. Python is idiomatic,
+not golfed; Tk uses compact canonical spellings. Report honestly,
+including losses. See RESULTS.md.

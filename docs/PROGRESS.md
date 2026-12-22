@@ -19,9 +19,10 @@ Legend: 🟢 full ready · 🟡 almost done · 🟠 skeleton / little progress �
 | Generics | 🟠 | fn name<T> erased stage 1; no generic structs/monomorphisation |
 | opt/res | 🟠 | some/none/ok/err + unwrap; no generic payload typing |
 | Windows / Mac / phone | 🟠 | PE + WinAPI print/exit/alloc done; Windows fs/argv + Mach-O missing |
-| Benchmark proof | 🟠 | first numbers in docs/BENCHMARKS.md; token claim not proven on tiny programs |
+| Benchmark proof | 🟠 | first numbers in docs/BENCHMARKS.md; token claim not proven: 292 vs 214 on realistic programs, bench/tokens/ |
 | Packages, REPL, tools | 🟡 | pkg check/build, REPL variables/clear; no registry yet |
-| Own OS (unnamed) | 🔴 | last stage, far |
+| Own OS (unnamed) | 🟠 | boot stage 2 loader+kernel stub, disassembly verified, not emulator-booted |
+| TkForge editor | 🟡 | highlighting/snippets/run/build + tk check diagnostics stage 1 |
 | Memory leaks | 🔵 | arena_reset exists; per-object free/scope reclamation missing |
 | push quadratic | 🟢 | capacity-aware arrays, doubling growth |
 | Frame limit | 🟡 | 64 KiB frame per function |

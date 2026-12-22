@@ -26,7 +26,7 @@ chmod +x tk-linux
 
 ## Why not Python / Go / Rust?
 
-Python: huge ecosystem today; Tk is native, compiles hello in 0.003s and self-compiles in about 0.9s, ~66x faster on our loop benchmark, but token claim unproven (see bench/tokens/).
+Python: huge ecosystem today; Tk is native, compiles hello in 0.003s and self-compiles in about 0.9s, ~66x faster on our loop benchmark, but token claim unproven: 292 vs 214 tokens on 4 realistic programs (see bench/tokens/).
 Go: mature, simple, great tooling; Tk is smaller and AI-compact by design, far less complete.
 Rust: production memory safety and performance; Tk is a 10k-line research language, easier to read whole, not a replacement today.
 
@@ -35,7 +35,7 @@ Rust: production memory safety and performance; Tk is a 10k-line research langua
 
 Counted from the repository, excluding build output and the local docs archive:
 
-- **10,037 Tk lines** in 112 `.tk` files — **94.0%** of code lines
+- **10,109 Tk lines** in 117 `.tk` files — **94.0%** of code lines
 - **646 C lines** (`src/tk.c`) — bootstrap/reference only
 - Compiler: **5,857 Tk lines** in 27 files
 - Tests: 51 files · Examples: 17 · Docs: 24 files
@@ -72,7 +72,7 @@ Counted from the repository, excluding build output and the local docs archive:
 
 - macOS Mach-O has never been run on a Mac
 - Token-saving claim unproven
-- Own OS: boot sector stage 1 written by Tk, disassembly verified, not emulator-booted, unnamed by elvasi's choice, last in the vision
+- Own OS: boot sector stage 2 loader+kernel stub written by Tk, disassembly verified, not emulator-booted, unnamed by elvasi's choice, last in the vision
 - Memory is not freed per object during a run; arena reset exists, scope-exit reclamation is future work
 - C bootstrap still used as reference interpreter/test runner; deleting it waits for published release binaries
 

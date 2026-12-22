@@ -1,0 +1,15 @@
+fn prime(n:i32)->bol{
+ if n<2{ret false}
+ for d in 2..n{
+  if n%d==0{ret false}
+ }
+ ret true
+}
+fn main()->i32{
+ var c:i32=0
+ for i in 2..50{
+  if prime(i){c=c+1}
+ }
+ out(c)
+ ret 0
+}
