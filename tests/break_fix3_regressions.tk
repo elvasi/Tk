@@ -1,0 +1,47 @@
+#tk 0.1
+#mode app
+
+// Break-fix round 3 regressions (2026-12-23): checker parity with
+// the C reference (void return value, enum literal equality, string
+// field index assignment, for-in over a non-array call, non-integer
+// range bound/step, imported module bodies) is rejected in
+// tests/invalid_*. Here the valid shapes must keep working in
+// native and interpreter: for-in over a call/field/index iterable,
+// range bounds from len/field, bare ret in a v0d function.
+
+stc Box { s:str, xs:array }
+
+fn items()->array { ret [10,20,30] }
+fn show(x:i64)->v0d {
+  if x>0 { out(x) ret }
+  out(0)
+}
+
+fn main()->i32 {
+  var failures:i32=0
+  var b:Box=Box{s:"hi",xs:[1,2]}
+  b.xs[0]=9
+  if b.xs[0]!=9 { failures=failures+1 }
+
+  var total:i64=0
+  for x in items() { total=total+x }
+  if total!=60 { failures=failures+1 }
+  for x in b.xs { total=total+x }
+  if total!=71 { failures=failures+1 }
+  for x in push(items(),40) { total=total+x }
+  if total!=171 { failures=failures+1 }
+
+  var counted:i64=0
+  for i in 0..len(b.s) { counted=counted+i }
+  if counted!=1 { failures=failures+1 }
+  for i in b.xs[1]..10 step 3 { counted=counted+1 }
+  if counted!=4 { failures=failures+1 }
+
+  show(total)
+  if failures!=0 {
+    out("break_fix3_regressions: FAIL",failures)
+    ret 1
+  }
+  out("break_fix3_regressions: PASS")
+  ret 0
+}

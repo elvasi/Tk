@@ -169,7 +169,16 @@ test: $(TK)
 	./$(TK) run tests/primitive_types.tk
 	./$(TK) run tests/narrow_ints.tk
 	./$(TK) run tests/break_fix2_regressions.tk
+	./$(TK) run tests/break_fix3_regressions.tk
+	! ./$(TK) check tests/invalid_void_return_value.tk
+	! ./$(TK) check tests/invalid_enum_literal_equality.tk
+	! ./$(TK) check tests/invalid_field_string_index_assign.tk
+	! ./$(TK) check tests/invalid_for_in_call_int.tk
+	! ./$(TK) check tests/invalid_range_bound_string.tk
+	! ./$(TK) check tests/invalid_range_step_string.tk
+	! ./$(TK) check tests/invalid_module_body.tk
 	./$(TK) run stdlib/base64.tk
+	./$(TK) run stdlib/hex.tk
 	./$(TK) run compiler/type_semantics.tk
 	./$(TK) run tests/type_semantics.tk
 

@@ -1232,18 +1232,28 @@ fn ng_stmt(var g:NGen)->NGen {
     let name:str=ng_text(g); g=ng_adv(g); g=ng_accept(g,"in")
     g=ng_declare(g,name)
     let slot:i32=ng_slot(g,name)
-    if scan_blob_has(g.arr_names,ng_text(g),0,len(ng_text(g))) || ng_is(g,"[") {
-      // for x in xs { ... }  -> index loop over array; an array
-      // literal is evaluated once into a hidden slot first.
-      var arr_name:str=ng_text(g)
-      if ng_is(g,"[") {
-        g=ng_new_label(g)
-        arr_name="__arr"+scan_num_text(g.label_id)
-        g=ng_declare(g,arr_name)
-        g=ng_expr(g); g=ng_store(g,ng_slot(g,arr_name))
-      } els { g=ng_adv(g) }
-      if ng_var_type(g,arr_name)=="array_str" { g.str_names=g.str_names+name+"|"; g.var_types=g.var_types+name+":str|" }
-      if ng_var_type(g,arr_name)=="array_f64" { g.var_types=g.var_types+name+":f64|" }
+    // No range operator in the header means for-in over an array
+    // expression: variable, literal, call, field or index. It is
+    // evaluated once into a hidden slot. (A call iterable used to
+    // fall into the range path and fail with unknown variable.)
+    var is_range:bol=false
+    var scan_at:i32=g.pos
+    var scan_depth:i32=0
+    whl scan_at<len(g.tokens) {
+      let scan_w:str=scan_token_text(g.src,g.tokens[scan_at])
+      if scan_w=="(" || scan_w=="[" { scan_depth=scan_depth+1 }
+      if scan_w==")" || scan_w=="]" { scan_depth=scan_depth-1 }
+      if scan_depth==0 && (scan_w==".." || scan_w=="..=") { is_range=true; brk }
+      if scan_depth==0 && scan_w=="{" { brk }
+      scan_at=scan_at+1
+    }
+    if !is_range {
+      g=ng_new_label(g)
+      var arr_name:str="__arr"+scan_num_text(g.label_id)
+      g=ng_declare(g,arr_name)
+      g=ng_expr(g); g=ng_store(g,ng_slot(g,arr_name))
+      if g.expr_arr_str || g.expr_type=="array_str" { g.str_names=g.str_names+name+"|"; g.var_types=g.var_types+name+":str|" }
+      if g.expr_arr_float || g.expr_type=="array_f64" { g.var_types=g.var_types+name+":f64|" }
       g=ng_new_label(g); let astart:i32=g.label_id
       g=ng_declare(g,"__idx"+scan_num_text(astart))
       let idx_slot:i32=ng_slot(g,"__idx"+scan_num_text(astart))

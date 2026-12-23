@@ -1,0 +1,2 @@
+enm Shape { Circle(i64), Square }
+fn main()->i32 { out(Shape.Circle(5)==Shape.Square) ret 0 }

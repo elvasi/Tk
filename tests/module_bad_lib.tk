@@ -1,0 +1,1 @@
+fn bad_value()->i32 { ret "hi" }

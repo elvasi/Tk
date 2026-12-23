@@ -1,0 +1,60 @@
+// Hex stage 1: lowercase hex encode/decode in pure Tk.
+// Encode takes a byte array (values 0..255, masked) or text;
+// decode accepts upper or lower case and returns a byte array,
+// or an empty array for invalid input (odd length or bad digit).
+
+fn hex_digit(value:i64)->str {
+  let digits:str="0123456789abcdef"
+  ret str.slice(digits,value,value+1)
+}
+
+fn hex_value(code:i64)->i64 {
+  if code>=48 && code<=57 { ret code-48 }
+  if code>=97 && code<=102 { ret code-97+10 }
+  if code>=65 && code<=70 { ret code-65+10 }
+  ret 0-1
+}
+
+fn hex_encode(bytes:array)->str {
+  var out_text:str=""
+  for i in 0..len(bytes) {
+    let b:i64=bytes[i]&255
+    out_text=out_text+hex_digit(b>>4)+hex_digit(b&15)
+  }
+  ret out_text
+}
+
+fn hex_encode_text(text:str)->str {
+  var bytes:array=[]
+  for i in 0..len(text) { bytes=push(bytes,text[i]) }
+  ret hex_encode(bytes)
+}
+
+fn hex_decode(text:str)->array {
+  var bytes:array=[]
+  if len(text)%2!=0 { ret bytes }
+  var i:i64=0
+  whl i<len(text) {
+    let hi:i64=hex_value(text[i])
+    let lo:i64=hex_value(text[i+1])
+    if hi<0 || lo<0 { ret [] }
+    bytes=push(bytes,(hi<<4)|lo)
+    i=i+2
+  }
+  ret bytes
+}
+
+fn main()->i32 {
+  if hex_encode_text("")!="" { out("FAIL hex empty"); ret 1 }
+  if hex_encode_text("Tk")!="546b" { out("FAIL hex Tk"); ret 1 }
+  if hex_encode_text("Hello")!="48656c6c6f" { out("FAIL hex hello"); ret 1 }
+  if hex_encode([0,15,16,255])!="000f10ff" { out("FAIL hex bytes"); ret 1 }
+  let raw:array=hex_decode("546B")
+  if len(raw)!=2 || raw[0]!=84 || raw[1]!=107 { out("FAIL hex decode upper"); ret 1 }
+  let round:array=hex_decode(hex_encode([0,1,127,128,255]))
+  if len(round)!=5 || round[2]!=127 || round[4]!=255 { out("FAIL hex round trip"); ret 1 }
+  if len(hex_decode("abc"))!=0 { out("FAIL hex odd length"); ret 1 }
+  if len(hex_decode("zz"))!=0 { out("FAIL hex bad digit"); ret 1 }
+  out("Tk hex stdlib: PASS")
+  ret 0
+}

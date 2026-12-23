@@ -1,0 +1,2 @@
+use "module_bad_lib.tk"
+fn main()->i32 { out(bad_value()) ret 0 }

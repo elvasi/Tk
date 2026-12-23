@@ -27,6 +27,10 @@
 // - declared types are known; modules exist and do not cycle
 // - chained comparisons, oversized literals, unknown escapes
 //   and bare push(...) are rejected instead of miscompiling
+// - explicit v0d functions return no value; enum/struct equality,
+//   string field index assignment, for-in over a non-array call and
+//   non-integer range bounds/step are rejected
+// - imported module bodies are type-checked too, not only the entry
 
 use "parser.tk"
 
@@ -108,13 +112,29 @@ fn tc_var_family(var_types:str,name:str)->str {
   // so no false-positive error is reported for that name.
   var found:str=""
   var search_from:i32=0
-  whl search_from<len(var_types) {
-    let rel:i32=str.find(str.slice(var_types,search_from,len(var_types)),"|"+name+":")
+  let blob_len:i32=len(var_types)
+  let name_len:i32=len(name)
+  whl search_from<blob_len {
+    // Manual scan for "|name:" — slicing the remaining blob for
+    // str.find copied it on every lookup and made checking the
+    // compiler's own modules quadratic in blob size.
+    var rel:i32=0-1
+    var i:i32=search_from
+    whl i+name_len+1<blob_len {
+      if var_types[i]==124 && var_types[i+name_len+1]==58 {
+        var same:bol=true
+        for k in 0..name_len {
+          if var_types[i+1+k]!=name[k] { same=false }
+        }
+        if same { rel=i-search_from; brk }
+      }
+      i=i+1
+    }
     if rel<0 { ret found }
-    let vf_start:i32=search_from+rel+len(name)+2
+    let vf_start:i32=search_from+rel+name_len+2
     var vf_end:i32=vf_start
-    whl vf_end<len(var_types) && var_types[vf_end]!=124 { vf_end=vf_end+1 }
-    if vf_end>=len(var_types) { ret found }
+    whl vf_end<blob_len && var_types[vf_end]!=124 { vf_end=vf_end+1 }
+    if vf_end>=blob_len { ret found }
     let fam:str=str.slice(var_types,vf_start,vf_end)
     if found!="" && found!=fam { ret "" }
     found=fam
@@ -133,6 +153,44 @@ fn tc_expr_family(var p:Parser,at:i32,var_types:str)->str {
   if nxt=="(" || nxt=="." || nxt=="[" { ret "" }
   if tc_token_text(p,at-1)=="." { ret "" }
   ret tc_var_family(var_types,tc_token_text(p,at))
+}
+
+fn tc_matching(var p:Parser,at:i32,open_tok:str,close_tok:str)->i32;
+// Family of a whole token segment when it is one literal, one
+// variable, a negated literal, a struct field, or one call.
+// Anything more complex is unknown ("") and never judged, so
+// range/for checks cannot false-positive on real expressions.
+fn tc_segment_family(var p:Parser,start:i32,end:i32,decl_types:str,returns:str,field_types:str)->str {
+  if start>=end { ret "" }
+  if end-start==1 {
+    let lit:str=tc_literal_family(p,start)
+    if lit!="" { ret lit }
+    if scan_kind(p.tokens[start])==1 {
+      let dtype:str=tc_var_family(decl_types,tc_token_text(p,start))
+      if dtype!="" { ret tc_family(dtype) }
+    }
+    ret ""
+  }
+  if end-start==2 && tc_token_text(p,start)=="-" { ret tc_literal_family(p,start+1) }
+  if end-start==3 && tc_token_text(p,start+1)=="." && scan_kind(p.tokens[start])==1 {
+    let base_type:str=tc_var_family(decl_types,tc_token_text(p,start))
+    if base_type!="" {
+      let ftype:str=tc_var_family(field_types,base_type+"."+tc_token_text(p,start+2))
+      if ftype!="" { ret tc_family(ftype) }
+    }
+    ret ""
+  }
+  if scan_kind(p.tokens[start])==1 && tc_token_text(p,start+1)=="(" {
+    let close:i32=tc_matching(p,start+1,"(",")")
+    if close==end-1 {
+      let cname:str=tc_token_text(p,start)
+      if cname=="len" || cname=="argc" { ret "int" }
+      if cname=="input" || cname=="env" || cname=="argv" { ret "str" }
+      if cname=="push" { ret "array" }
+      ret tc_var_family(returns,cname)
+    }
+  }
+  ret ""
 }
 
 fn tc_matching(var p:Parser,at:i32,open_tok:str,close_tok:str)->i32 {
@@ -449,7 +507,7 @@ fn tc_literal_checks(var p:Parser)->i32 {
       // operator operand) keep the result and stay valid.
       let prev:str=tc_token_text(p,t-1)
       var expr_pos:bol=false
-      if prev=="=" || prev=="(" || prev=="," || prev=="[" || prev=="+" || prev=="-" || prev=="*" || prev=="/" || prev=="%" || prev=="==" || prev=="!=" || prev=="<" || prev==">" || prev=="<=" || prev==">=" || prev=="&&" || prev=="||" || prev=="&" || prev=="|" || prev=="^" || prev=="<<" || prev==">>" || prev=="!" || prev=="~" || prev=="ret" || prev=="return" || prev=="=>" || prev==":" || prev=="+=" || prev=="-=" || prev=="*=" || prev=="/=" || prev=="%=" { expr_pos=true }
+      if prev=="=" || prev=="(" || prev=="," || prev=="[" || prev=="+" || prev=="-" || prev=="*" || prev=="/" || prev=="%" || prev=="==" || prev=="!=" || prev=="<" || prev==">" || prev=="<=" || prev==">=" || prev=="&&" || prev=="||" || prev=="&" || prev=="|" || prev=="^" || prev=="<<" || prev==">>" || prev=="!" || prev=="~" || prev=="ret" || prev=="return" || prev=="=>" || prev==":" || prev=="in" || prev=="+=" || prev=="-=" || prev=="*=" || prev=="/=" || prev=="%=" { expr_pos=true }
       if !expr_pos {
         out("TK type error: push returns a new array; assign it, for example xs=push(xs,value)")
         errors=errors+1
@@ -566,6 +624,7 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
   var errors:i32=tc_literal_checks(p)
   let ntok:i32=len(p.tokens)
   var structs:str="|"
+  var field_types:str="|"
   var enums:str="|"
   var sigs:str="|"
   var returns:str="|"
@@ -594,6 +653,7 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
               } els {
                 if len(fields)>0 { fields=fields+"," }
                 fields=fields+fname
+                field_types=field_types+sname+"."+fname+":"+tc_token_text(p,t+2)+"|"
               }
             }
           }
@@ -922,6 +982,10 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
               }
             }
           }
+          var explicit_void:bol=false
+          for t in name_at..body {
+            if tc_token_text(p,t)=="->" && (tc_token_text(p,t+1)=="v0d" || tc_token_text(p,t+1)=="void") { explicit_void=true }
+          }
           var has_ret:bol=false
           for t in body..body_end {
             let kw:str=tc_token_text(p,t)
@@ -929,6 +993,10 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
               has_ret=true
               if (tc_token_text(p,t+1)=="}" || tc_token_text(p,t+1)==";") && ret_fam!="v0d" && ret_fam!="" {
                 out("TK type error: bare ret in",fname2,"which returns",ret_fam)
+                errors=errors+1
+              }
+              if explicit_void && tc_token_text(p,t+1)!="}" && tc_token_text(p,t+1)!=";" {
+                out("TK type error: void function",fname2,"returns a value")
                 errors=errors+1
               }
             }
@@ -949,21 +1017,64 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
                 let rt:str=tc_var_family(decl_types,tc_token_text(p,t+1))
                 if tc_blob_has(structs,rt) || tc_blob_has(enums,rt) { eq_bad=true }
               }
+              // Direct literals: Shape.Circle==Shape.Square and
+              // a struct/enum variable against such a literal.
+              if tc_token_text(p,t-2)=="." && tc_blob_has(enums,tc_token_text(p,t-3)) { eq_bad=true }
+              if tc_token_text(p,t+2)=="." && tc_blob_has(enums,tc_token_text(p,t+1)) { eq_bad=true }
+              if tc_token_text(p,t-1)==")" {
+                let eopen:i32=tc_matching_back(p,t-1,"(",")")
+                if eopen>2 && tc_token_text(p,eopen-2)=="." && tc_blob_has(enums,tc_token_text(p,eopen-3)) { eq_bad=true }
+              }
               if eq_bad {
                 out("TK type error: struct/enum equality is not supported; compare fields or use match")
                 errors=errors+1
               }
             }
-            if kw=="for" && tc_token_text(p,t+2)=="in" && tc_token_text(p,t+4)=="{" {
-              var iter_fam:str=tc_literal_family(p,t+3)
-              if iter_fam=="" && scan_kind(p.tokens[t+3])==1 {
-                let itype:str=tc_var_family(decl_types,tc_token_text(p,t+3))
-                if itype!="" { iter_fam=tc_family(itype) }
-                if tc_blob_has(structs,itype) || tc_blob_has(enums,itype) { iter_fam="struct" }
+            if kw=="for" && tc_token_text(p,t+2)=="in" {
+              // Header runs to the body brace at depth 0. A range
+              // operator at depth 0 splits bound/step segments;
+              // otherwise the whole header is the iterable.
+              var hbrace:i32=t+3
+              var hdepth:i32=0
+              var range_at:i32=0-1
+              var step_at:i32=0-1
+              whl hbrace<body_end && !(tc_token_text(p,hbrace)=="{" && hdepth==0) {
+                let hw:str=tc_token_text(p,hbrace)
+                if hw=="(" || hw=="[" { hdepth=hdepth+1 }
+                if hw==")" || hw=="]" { hdepth=hdepth-1 }
+                if hdepth==0 && (hw==".." || hw=="..=") && range_at<0 { range_at=hbrace }
+                if hdepth==0 && hw=="step" && range_at>=0 && step_at<0 { step_at=hbrace }
+                hbrace=hbrace+1
               }
-              if iter_fam=="str" || iter_fam=="int" || iter_fam=="float" || iter_fam=="bol" || iter_fam=="struct" {
-                out("TK type error: for-in needs an array or a range, not",iter_fam)
-                errors=errors+1
+              if tc_token_text(p,hbrace)=="{" {
+                if range_at>=0 {
+                  var bound_end:i32=hbrace
+                  if step_at>=0 { bound_end=step_at }
+                  let lo_fam:str=tc_segment_family(p,t+3,range_at,decl_types,returns,field_types)
+                  let hi_fam:str=tc_segment_family(p,range_at+1,bound_end,decl_types,returns,field_types)
+                  if lo_fam!="" && lo_fam!="int" {
+                    out("TK type error: for range start must be int, not",lo_fam)
+                    errors=errors+1
+                  }
+                  if hi_fam!="" && hi_fam!="int" {
+                    out("TK type error: for range end must be int, not",hi_fam)
+                    errors=errors+1
+                  }
+                  if step_at>=0 {
+                    let step_fam:str=tc_segment_family(p,step_at+1,hbrace,decl_types,returns,field_types)
+                    if step_fam!="" && step_fam!="int" {
+                      out("TK type error: for step must be int, not",step_fam)
+                      errors=errors+1
+                    }
+                  }
+                } els {
+                  var iter_fam:str=tc_segment_family(p,t+3,hbrace,decl_types,returns,field_types)
+                  if tc_blob_has(structs,iter_fam) || tc_blob_has(enums,iter_fam) { iter_fam="struct" }
+                  if iter_fam=="str" || iter_fam=="int" || iter_fam=="float" || iter_fam=="bol" || iter_fam=="struct" || iter_fam=="v0d" {
+                    out("TK type error: for-in needs an array or a range, not",iter_fam)
+                    errors=errors+1
+                  }
+                }
               }
             }
             if kw=="=" || kw=="+=" || kw=="-=" || kw=="*=" || kw=="/=" || kw=="%=" {
@@ -1001,6 +1112,14 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
                   if tc_var_family(decl_types,base)=="str" {
                     out("TK type error: strings are immutable; cannot assign to a string index")
                     errors=errors+1
+                  }
+                  // Field index assignment: b.s[0]=65 where s:str.
+                  if tc_token_text(p,open-2)=="." && scan_kind(p.tokens[open-3])==1 {
+                    let owner_type:str=tc_var_family(decl_types,tc_token_text(p,open-3))
+                    if owner_type!="" && tc_family(tc_var_family(field_types,owner_type+"."+base))=="str" {
+                      out("TK type error: strings are immutable; cannot assign to a string field index")
+                      errors=errors+1
+                    }
                   }
                 }
               }
@@ -1089,8 +1208,15 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
   ret errors
 }
 
-fn tc_module_errors(path:str,src:str,mod_stack:str)->i32 {
-  if !str.ends(path,".tk") { ret 0 }
+fn tc_check_mode(var p:Parser,imported:str,require_main:bol)->i32;
+fn tc_imported_names_seen(path:str,src:str,seen_in:str)->str;
+// Returns "<errors>#<seen blob>" so diamond imports are checked
+// once, not once per importer. Imported bodies are checked with
+// no main required: a bad return inside a library used to build
+// and print garbage instead of failing the gate.
+fn tc_module_scan(path:str,src:str,mod_stack:str,seen_in:str)->str {
+  var seen:str=seen_in
+  if !str.ends(path,".tk") { ret "0#"+seen }
   var errors:i32=0
   let toks:array=scan_text(src)
   var dir:str=""
@@ -1110,16 +1236,32 @@ fn tc_module_errors(path:str,src:str,mod_stack:str)->i32 {
       } els if str.contains(mod_stack,"|"+full+"|") {
         out("TK type error: module cycle through",full)
         errors=errors+1
-      } els {
-        errors=errors+tc_module_errors(full,fs.read(full),mod_stack+full+"|")
+      } els if !str.contains(seen,"|"+full+"|") {
+        seen=seen+full+"|"
+        let mod_src:str=fs.read(full)
+        var mp:Parser=parse_program(mod_src)
+        errors=errors+tc_check_mode(mp,tc_imported_names_seen(full,mod_src,"|"+full+"|"),false)
+        let sub:str=tc_module_scan(full,mod_src,mod_stack+full+"|",seen)
+        let hash:i32=str.find(sub,"#")
+        var sub_errors:i32=0
+        for k in 0..hash { sub_errors=sub_errors*10+(sub[k]-48) }
+        errors=errors+sub_errors
+        seen=str.slice(sub,hash+1,len(sub))
       }
     }
   }
+  ret scan_num_text(errors)+"#"+seen
+}
+fn tc_module_errors(path:str,src:str,mod_stack:str)->i32 {
+  let result:str=tc_module_scan(path,src,mod_stack,mod_stack)
+  let hash:i32=str.find(result,"#")
+  var errors:i32=0
+  for k in 0..hash { errors=errors*10+(result[k]-48) }
   ret errors
 }
 
 
-fn tc_check(var p:Parser,imported:str)->i32 {
+fn tc_check_mode(var p:Parser,imported:str,require_main:bol)->i32 {
   var errors:i32=p.errors
   var mains:i32=0
   var defined:str="|"
@@ -1343,7 +1485,7 @@ fn tc_check(var p:Parser,imported:str)->i32 {
     }
   }
   errors=errors+tc_extra_checks(p,imported)
-  if mains==0 {
+  if mains==0 && require_main {
     out("TK type error: program must define fn main()")
     errors=errors+1
   }
@@ -1352,6 +1494,9 @@ fn tc_check(var p:Parser,imported:str)->i32 {
     errors=errors+1
   }
   ret errors
+}
+fn tc_check(var p:Parser,imported:str)->i32 {
+  ret tc_check_mode(p,imported,true)
 }
 
 fn tc_imported_names_seen(path:str,src:str,seen_in:str)->str {
@@ -1380,7 +1525,7 @@ fn tc_imported_names_seen(path:str,src:str,seen_in:str)->str {
             names=names+scan_token_text(qsrc,ntok)+"|"
           }
         }
-        names=names+tc_imported_names_seen(full,fs.read(full),seen)
+        names=names+tc_imported_names_seen(full,qsrc,seen)
       }
     }
   }

@@ -1,0 +1,8 @@
+use "../stdlib/hex.tk"
+
+encoded = hex_encode_text("Tk")
+out(encoded)
+raw = hex_decode(encoded)
+out(len(raw))
+out(raw[0])
+out(raw[1])

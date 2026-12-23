@@ -33,6 +33,9 @@ out(doc)
 - `path.tk`: path stage 1 — join/dir/base/ext/stem as pure string
   helpers; both `/` and `\` separators parse, joining keeps the
   left-hand separator style. `examples/path.tk`.
+- `hex.tk`: hex stage 1 — lowercase encode of bytes/text,
+  decode upper or lower case, invalid input returns an empty
+  array. `examples/hex.tk`.
 - `heap.tk`: heap stage 1 — integer min-heap priority queue,
   push/pop O(log n), peek smallest. `examples/heap.tk`.
 - `random.tk`: random stage 1 — deterministic seeded generator

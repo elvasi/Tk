@@ -1,0 +1,2 @@
+fn f(x:i32)->v0d { ret x+1 }
+fn main()->i32 { f(1) ret 0 }

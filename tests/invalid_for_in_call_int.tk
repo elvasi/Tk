@@ -1,0 +1,2 @@
+fn n()->i32 { ret 3 }
+fn main()->i32 { for x in n() { out(x) } ret 0 }

@@ -1,0 +1,2 @@
+stc Box { s:str }
+fn main()->i32 { var b:Box=Box{s:"hi"} b.s[0]=65 out(b.s) ret 0 }
