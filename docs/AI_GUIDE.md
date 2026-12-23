@@ -35,6 +35,13 @@ fn main()->i32 {
 - `for i in start..end`, `for i in start..=end step n`, `for x in array`.
   Loop variables are immutable; step zero is a runtime error.
 - String concatenation/equality; integer overflow traps.
+- Number literals: hex `0xFF`, binary `0b1010`, underscores
+  `1_000_000`, float exponents `1e3`/`2.5e-1` (at most 15
+  significant digits, exponent -15..15). `-9223372036854775808`
+  is INT_MIN; larger integer literals are rejected. Shift counts
+  must be 0..63 or the program traps. Chained comparisons
+  (`3>2>1`), unknown string escapes, bare `push(...)` (assign the
+  result) and assignment inside an expression are rejected.
 
 ## Commands
 

@@ -80,6 +80,12 @@ test: $(TK)
 	./$(TK) run tests/audit_regressions.tk
 	./$(TK) run tests/for_loops.tk
 	./$(TK) run tests/correctness_regressions.tk
+	./$(TK) run tests/literals.tk
+	! ./$(TK) check tests/invalid_chained_comparison.tk
+	! ./$(TK) check tests/invalid_int_literal.tk
+	! ./$(TK) check tests/invalid_escape.tk
+	! ./$(TK) check tests/invalid_bare_push.tk
+	! ./$(TK) check tests/invalid_assign_expr.tk
 	./$(TK) run tests/module_main.tk
 	./$(TK) run tests/structs_enums_match.tk
 	./$(TK) run tests/everyday_tools.tk

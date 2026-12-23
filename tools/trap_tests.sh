@@ -44,4 +44,8 @@ check_trap_all u32_negative 'fn main()->i32 { var x:u32=0; x=x-1; out(x); ret 0 
 check_trap_all i16_field 'stc Point { x:i16 } fn main()->i32 { var p:Point=Point{x:1}; p.x=32768; out(p.x); ret 0 }'
 check_trap_all step_zero 'fn main()->i32 { for i in 0..10 step 0 { out(i) } ret 0 }'
 check_trap_all step_zero_var 'fn main()->i32 { var s:i32=0; for i in 0..10 step s { out(i) } ret 0 }'
+check_trap_all shift_64 'fn main()->i32 { out(1<<64); ret 0 }'
+check_trap_all shift_negative 'fn main()->i32 { out(8>>-1); ret 0 }'
+check_trap_all shift_var 'fn main()->i32 { var n:i64=64; out(1<<n); ret 0 }'
+check_trap_all neg_int_min 'fn main()->i32 { var x:i64=-9223372036854775808; out(-x); ret 0 }'
 exit $fail

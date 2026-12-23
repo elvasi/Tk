@@ -272,6 +272,26 @@ reject match_int 'mtc 1 {
   1 => { out(1) }
 }'
 
+check literals 'out(0xFF, 0b1010_0101, 1_000_000, -9223372036854775808)'
+check shift_bounds 'out(1<<63, -1>>63, 1<<2<<1)'
+check shift_trap 'out(1<<64)'
+check shift_neg_trap 'out(8>>-1)'
+check neg_int_min_trap 'x=-9223372036854775808
+out(-x)'
+check nested_brk_after_inner 'total=0
+i=0
+whl i<10
+ j=0
+ whl j<10
+  j=j+1
+  if j==3
+   brk
+ total=total+j
+ i=i+1
+ if i==2
+  brk
+out(total)'
+
 if [ "$fail" = 0 ]; then
   echo "ARM64 TESTS: PASS"
 else

@@ -386,7 +386,7 @@ fn sm_preprocess(src:str)->str {
             if rv=="[" { rtype="array" }
             els if rv=="true" || rv=="false" { rtype="bol" }
             els if str.starts(rv,"\"") { rtype="str" }
-            els if scan_kind(toks[k+1])==2 && str.contains(rv,".") { rtype="f64" }
+            els if scan_kind(toks[k+1])==2 && scan_is_float_literal(rv) { rtype="f64" }
             els { rtype="i64" }
           }
           k=k+1

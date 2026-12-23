@@ -1,0 +1,8 @@
+// push returns a new array; a bare push discards it and the
+// array stays empty. Write xs=push(xs,7) instead.
+fn main()->i32 {
+  var xs:array=[]
+  push(xs,7)
+  out(len(xs))
+  ret 0
+}

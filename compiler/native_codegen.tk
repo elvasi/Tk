@@ -257,22 +257,52 @@ fn ng_mov_imm(var g:NGen,v:i64)->NGen {
   ret g
 }
 fn ng_parse_int(text:str)->i64 {
-  var v:i64=0
-  for i in 0..len(text) { v=v*10+(text[i]-48) }
-  ret v
+  ret scan_parse_int(text)
 }
+// Float literal bits, including exponent form (1e3, 1.5e2,
+// 2.5e-1) and underscores. The checker bounds digits/exponent so
+// scaled/den cannot overflow i64; before this, 1e3 compiled to
+// the bits of 633 because e and the exponent were read as digits.
 fn ng_float_bits(text:str)->i64 {
   var scaled:i64=0
   var frac_digits:i32=0
   var seen_dot:bol=false
-  for i in 0..len(text) {
-    if text[i]==46 { seen_dot=true } els {
-      scaled=scaled*10+(text[i]-48)
+  var exp10:i32=0
+  var i:i32=0
+  whl i<len(text) {
+    let c:i32=text[i]
+    if c==46 { seen_dot=true }
+    els if c==101 || c==69 {
+      var sign:i32=1
+      i=i+1
+      if i<len(text) && (text[i]==43 || text[i]==45) {
+        if text[i]==45 { sign=0-1 }
+        i=i+1
+      }
+      var ev:i32=0
+      whl i<len(text) {
+        if text[i]!=95 { ev=ev*10+(text[i]-48) }
+        i=i+1
+      }
+      exp10=sign*ev
+      brk
+    }
+    els if c!=95 {
+      scaled=scaled*10+(c-48)
       if seen_dot { frac_digits=frac_digits+1 }
     }
+    i=i+1
   }
   var den:i64=1
-  for i in 0..frac_digits { den=den*10 }
+  for k in 0..frac_digits { den=den*10 }
+  whl exp10>0 {
+    if den%10==0 { den=den/10 } els { scaled=scaled*10 }
+    exp10=exp10-1
+  }
+  whl exp10<0 {
+    if scaled%10==0 && scaled!=0 { scaled=scaled/10 } els { den=den*10 }
+    exp10=exp10+1
+  }
   if scaled==0 { ret 0 }
   var num:i64=scaled
   var exponent:i64=0
@@ -288,6 +318,11 @@ fn ng_float_bits(text:str)->i64 {
   ret (exponent+1023)*4503599627370496+mantissa
 }
 
+fn ng_drop_last(values:array)->array {
+  var out_arr:array=[]
+  for i in 0..len(values)-1 { out_arr=push(out_arr,values[i]) }
+  ret out_arr
+}
 fn ng_expr(var g:NGen)->NGen;
 fn ng_var_type(var g:NGen,name:str)->str;
 fn ng_block(var g:NGen)->NGen;
@@ -314,9 +349,20 @@ fn ng_primary(var g:NGen)->NGen {
     g=ng_adv(g); g=ng_expr(g); ret ng_accept(g,")")
   }
   if text=="-" {
+    // -9223372036854775808: the magnitude literal is INT_MIN
+    // itself, so emit it directly instead of negating (which
+    // would trap as overflow, like negating an INT_MIN variable).
+    if g.pos+1<len(g.tokens) && scan_kind(g.tokens[g.pos+1])==2 {
+      let lit:str=scan_token_text(g.src,g.tokens[g.pos+1])
+      if scan_int_literal_state(lit)==2 {
+        g=ng_adv(g); g=ng_adv(g)
+        ret ng_mov_imm(g,0-9223372036854775807-1)
+      }
+    }
     g=ng_adv(g); g=ng_primary(g)
     if g.expr_float { ret ng_bytes(g,[72,185,0,0,0,0,0,0,0,128,72,49,200]) }
-    ret ng_b3(g,72,247,216)
+    g=ng_b3(g,72,247,216)
+    ret ng_jump2(g,15,128,0-34)
   }
   if text=="!" {
     g=ng_adv(g); g=ng_primary(g)
@@ -382,7 +428,7 @@ fn ng_primary(var g:NGen)->NGen {
     g.data_fix_off=push(g.data_fix_off,off)
     ret ng_imm32(g,0)
   }
-  if kind==2 { if str.contains(text,".") { g.expr_float=true; ret ng_mov_imm(g,ng_float_bits(text)) } ret ng_mov_imm(g,ng_parse_int(text)) }
+  if kind==2 { if scan_is_float_literal(text) { g.expr_float=true; ret ng_mov_imm(g,ng_float_bits(text)) } ret ng_mov_imm(g,ng_parse_int(text)) }
   if (text=="fs" || text=="str" || text=="net") && ng_is(g,".") {
     g=ng_adv(g)
     let member:str=ng_text(g); g=ng_adv(g)
@@ -614,8 +660,14 @@ fn ng_binary_tail(var g:NGen,op:str,left_float:bol,right_float:bol)->NGen {
   if op=="&&" { g=ng_b3(g,72,33,200) }
   if op=="||" { g=ng_b3(g,72,9,200) }
   if op=="^" { ret ng_b3(g,72,49,200) }
-  if op=="<<" { ret ng_b3(g,72,211,224) }
-  if op==">>" { ret ng_b3(g,72,211,248) }
+  if op=="<<" || op==">>" {
+    // Shift count must be 0..63: x86 masks it to 6 bits, so
+    // 1<<64 used to print 1 and 8>>-1 printed 0. Unsigned
+    // compare catches negatives too. Trap label -58.
+    g=ng_b4(g,72,131,249,64); g=ng_jump2(g,15,131,0-58)
+    if op=="<<" { ret ng_b3(g,72,211,224) }
+    ret ng_b3(g,72,211,248)
+  }
   if op=="&&" || op=="||" {
     ret ng_bytes(g,[72,131,248,0,15,149,192,72,15,182,192])
   }
@@ -699,9 +751,7 @@ fn ng_peek_const(var g:NGen,mode:i32)->i64 {
   if scan_kind(g.tokens[g.pos])!=2 { ret 0-1 }
   let text:str=ng_text(g)
   if len(text)==0 { ret 0-1 }
-  for i in 0..len(text) {
-    if text[i]<48 || text[i]>57 { ret 0-1 }
-  }
+  if scan_is_float_literal(text) || scan_int_literal_state(text)!=1 { ret 0-1 }
   let v:i64=ng_parse_int(text)
   if v>2147483647 { ret 0-1 }
   if ng_is_at(g,1,"*") || ng_is_at(g,1,"/") || ng_is_at(g,1,"%") { ret 0-1 }
@@ -728,7 +778,7 @@ fn ng_mul(var g:NGen)->NGen {
     var shift:i32=0-1
     if (op=="/" || op=="%") && !left_float && g.pos<len(g.tokens) && scan_kind(g.tokens[g.pos])==2 {
       let lit:str=ng_text(g)
-      if !str.contains(lit,".") { shift=ng_pow2_shift(ng_parse_int(lit)) }
+      if !scan_is_float_literal(lit) { shift=ng_pow2_shift(ng_parse_int(lit)) }
     }
     if shift>0 && shift<=30 {
       g=ng_adv(g)
@@ -1100,6 +1150,10 @@ fn ng_stmt(var g:NGen)->NGen {
     g.break_labels=push(g.break_labels,end_label)
     g.cont_labels=push(g.cont_labels,start_label)
     g=ng_block(g)
+    // Pop loop labels: without this, brk after an inner loop
+    // jumped to the inner loop end and spun forever.
+    g.break_labels=ng_drop_last(g.break_labels)
+    g.cont_labels=ng_drop_last(g.cont_labels)
     g=ng_jump1(g,233,start_label)
     ret ng_mark(g,end_label)
   }
@@ -1140,6 +1194,8 @@ fn ng_stmt(var g:NGen)->NGen {
       g.break_labels=push(g.break_labels,aend)
       g.cont_labels=push(g.cont_labels,acont)
       g=ng_block(g)
+      g.break_labels=ng_drop_last(g.break_labels)
+      g.cont_labels=ng_drop_last(g.cont_labels)
       g=ng_mark(g,acont)
       g=ng_load(g,idx_slot); g=ng_b4(g,72,131,192,1); g=ng_store(g,idx_slot)
       g=ng_jump1(g,233,astart)
@@ -1188,6 +1244,8 @@ fn ng_stmt(var g:NGen)->NGen {
     g.break_labels=push(g.break_labels,end_label)
     g.cont_labels=push(g.cont_labels,cont_label)
     g=ng_block(g)
+    g.break_labels=ng_drop_last(g.break_labels)
+    g.cont_labels=ng_drop_last(g.cont_labels)
     g=ng_mark(g,cont_label)
     g=ng_load(g,slot)
     g=ng_b3(g,72,3,133); g=ng_imm32(g,4294967296-(step_slot+1)*8)
@@ -1659,6 +1717,8 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
   g=ng_emit_trap(g,"Tk runtime error: unwrap on none/err")
   let step_trap_pos:i32=len(g.code)
   g=ng_emit_trap(g,"Tk runtime error: for loop step cannot be zero")
+  let shift_trap_pos:i32=len(g.code)
+  g=ng_emit_trap(g,"Tk runtime error: shift count out of range")
   let str_ends_pos:i32=len(g.code)
   g=ng_bytes(g,[85,72,137,229,72,131,236,64,72,137,69,248,72,137,77,240,72,49,201,128,60,8,0,116,5,72,255,193,235,245,72,137,77,232,72,139,69,240,72,49,201,128,60,8,0,116,5,72,255,193,235,245,72,137,77,224,72,59,77,232,119,39,72,139,69,248,72,3,69,232,72,43,69,224,72,49,201,72,59,77,224,115,23,138,20,8,76,139,69,240,65,58,20,8,117,5,72,255,193,235,232,72,49,192,201,195,72,199,192,1,0,0,0,201,195])
   let data_start:i32=len(g.code)
@@ -1817,6 +1877,7 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
     if g.fix_label[i]==0-34 { target_val=ovf_trap_pos }
     if g.fix_label[i]==0-38 { target_val=unwrap_trap_pos }
     if g.fix_label[i]==0-57 { target_val=step_trap_pos }
+    if g.fix_label[i]==0-58 { target_val=shift_trap_pos }
     if g.fix_label[i]==0-39 { target_val=str_ends_pos }
     if g.target_val==1 && g.fix_label[i]==0 { target_val=win_print_pos }
     if g.target_val==1 && g.fix_label[i]==0-2 { target_val=win_print_str_pos }

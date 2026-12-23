@@ -1,0 +1,42 @@
+// Literal regressions: hex/binary/underscore integers, INT_MIN,
+// float exponents and shift boundaries agree in native, the Tk
+// interpreter, the C reference and generated C. Before this,
+// 0xFF split into 0 plus a name, 1e3 compiled to 633 and
+// -9223372036854775808 failed to build.
+fn main()->i32 {
+  out(0xFF)
+  out(0Xff)
+  out(0b1010_0101)
+  out(1_000_000)
+  out(0xFF_FF)
+  out(9223372036854775807)
+  out(-9223372036854775808)
+  out(1e3)
+  out(1.5e2)
+  out(2.5e-1)
+  out(1<<63)
+  out(-1>>63)
+  out(1<<2<<1)
+  var n:i64=63
+  out(1<<n)
+  out((1<2)==true)
+  out(1<2 && 3>2)
+  var x:i64=0x10
+  out(x+0b1)
+  // brk after an inner loop must break the outer loop: loop
+  // labels used to stay on the stack, so this spun forever.
+  var total:i64=0
+  var i:i64=0
+  whl i<10 {
+    var j:i64=0
+    whl j<10 {
+      j=j+1
+      if j==3 { brk }
+    }
+    total=total+j
+    i=i+1
+    if i==2 { brk }
+  }
+  out(total)
+  ret 0
+}

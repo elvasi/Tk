@@ -141,27 +141,52 @@ fn e_field_index(var e:Eval,type_name:str,field:str)->i32 {
   ret 0-1
 }
 fn e_parse_int(text:str)->i64 {
-  var value:i64=0
-  for i in 0..len(text) {
-    let c:i32=text[i]
-    if c>=48 && c<=57 { value=value*10+(c-48) }
-  }
-  ret value
+  ret scan_parse_int(text)
 }
 
+// Float literal in thousandths, including exponent form and
+// underscores (1e3 = 1000000, 2.5e-1 = 250). Before this the
+// exponent digits were folded into the fraction: 1e3 read as 13.
 fn e_parse_milli(text:str)->i64 {
-  var whole:i64=0
-  var frac:i64=0
-  var digits:i32=0
+  var scaled:i64=0
+  var frac_digits:i32=0
   var seen_dot:bol=false
-  for i in 0..len(text) {
+  var exp10:i32=0
+  var i:i32=0
+  whl i<len(text) {
     let c:i32=text[i]
-    if c==46 { seen_dot=true } els if c>=48 && c<=57 {
-      if seen_dot { if digits<3 { frac=frac*10+(c-48); digits=digits+1 } } els { whole=whole*10+(c-48) }
+    if c==46 { seen_dot=true }
+    els if c==101 || c==69 {
+      var sign:i32=1
+      i=i+1
+      if i<len(text) && (text[i]==43 || text[i]==45) {
+        if text[i]==45 { sign=0-1 }
+        i=i+1
+      }
+      var ev:i32=0
+      whl i<len(text) {
+        if text[i]!=95 { ev=ev*10+(text[i]-48) }
+        i=i+1
+      }
+      exp10=sign*ev
+      brk
     }
+    els if c!=95 {
+      scaled=scaled*10+(c-48)
+      if seen_dot { frac_digits=frac_digits+1 }
+    }
+    i=i+1
   }
-  whl digits<3 { frac=frac*10; digits=digits+1 }
-  ret whole*1000+frac
+  var scale:i32=exp10-frac_digits+3
+  whl scale>0 { scaled=scaled*10; scale=scale-1 }
+  whl scale<0 {
+    var div:i64=1
+    var k:i32=0-scale
+    whl k>0 && div<=scaled { div=div*10; k=k-1 }
+    if k>0 { ret 0 }
+    ret (scaled+div/2)/div
+  }
+  ret scaled
 }
 fn e_expr(var e:Eval)->Res;
 fn e_primary(var e:Eval)->Res;
@@ -381,8 +406,18 @@ fn e_primary_base(var e:Eval)->Res {
     ret Res{e:e, v:r.v, s:r.s, a_off:r.a_off, a_len:r.a_len, f:r.f}
   }
   if text=="-" {
+    if e.pos+1<len(e.tokens) && scan_kind(e.tokens[e.pos+1])==2 {
+      let lit:str=scan_token_text(e.src,e.tokens[e.pos+1])
+      if scan_int_literal_state(lit)==2 {
+        e=e_adv(e); e=e_adv(e)
+        ret Res{e:e, v:0-9223372036854775807-1, s:"", a_off:0-1, a_len:0, f:0}
+      }
+    }
     e=e_adv(e)
     let r:Res=e_primary(e)
+    if r.f==0 && r.v==0-9223372036854775807-1 {
+      ret Res{e:e_error(r.e,"integer overflow"), v:0, s:"", a_off:0-1, a_len:0, f:0}
+    }
     ret Res{e:r.e, v:0-r.v, s:"", a_off:0-1, a_len:0, f:r.f}
   }
   if text=="!" {
@@ -429,7 +464,7 @@ fn e_primary_base(var e:Eval)->Res {
   }
   let kind:i32=scan_kind(e.tokens[e.pos])
   if kind==2 {
-    if str.contains(text,".") { ret Res{e:e_adv(e), v:e_parse_milli(text), s:"", a_off:0-1, a_len:0, f:1} }
+    if scan_is_float_literal(text) { ret Res{e:e_adv(e), v:e_parse_milli(text), s:"", a_off:0-1, a_len:0, f:1} }
     ret Res{e:e_adv(e), v:e_parse_int(text), s:"", a_off:0-1, a_len:0, f:0}
   }
   if kind==5 {
@@ -689,8 +724,13 @@ fn e_shift(var e:Eval)->Res {
   whl e_is(e,"<<") || e_is(e,">>") {
     let op:str=e_text(e)
     e=e_adv(e)
-    let rhs:Res=e_shift(e)
+    // Left-associative like native: 1<<2<<1 is (1<<2)<<1 = 8.
+    // The recursive right side made it 1<<(2<<1) = 16.
+    let rhs:Res=e_add(e)
     e=rhs.e
+    if rhs.v<0 || rhs.v>63 {
+      ret Res{e:e_error(e,"shift count out of range"), v:0, s:"", a_off:0-1, a_len:0, f:0}
+    }
     var v:i64=0
     if op=="<<" { v=e_shl(r.v,rhs.v) } els { v=e_shr(r.v,rhs.v) }
     r=Res{e:e, v:v, s:"", a_off:0-1, a_len:0, f:0}
@@ -703,7 +743,7 @@ fn e_cmp(var e:Eval)->Res {
   whl e_is(e,"==") || e_is(e,"!=") || e_is(e,"<") || e_is(e,">") || e_is(e,"<=") || e_is(e,">=") {
     let op:str=e_text(e)
     e=e_adv(e)
-    let rhs:Res=e_add(e)
+    let rhs:Res=e_shift(e)
     e=rhs.e
     var v:i64=0
     var lv:i64=r.v
@@ -988,7 +1028,12 @@ fn e_stmt(var e:Eval)->Eval {
       var go:bol=false
       if step_val>0 && (i<hi.v || (inclusive && i<=hi.v)) { go=true }
       if step_val<0 && (i>hi.v || (inclusive && i>=hi.v)) { go=true }
-      if !go { e.pos=body_pos; e=e_skip_block(e); ret e }
+      if !go {
+        // Loop variable keeps its final value, like native:
+        // for i in 0..3 leaves i==3, not the last body value 2.
+        e=e_var_set(e,name,i)
+        e.pos=body_pos; e=e_skip_block(e); ret e
+      }
       e=e_var_set(e,name,i)
       e.pos=body_pos
       e=e_block(e)

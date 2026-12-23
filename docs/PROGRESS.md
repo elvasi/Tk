@@ -16,9 +16,9 @@ Legend: 🟢🟩🟡🟨🟠🟧🔴🟥🔵🟦🟣🟪🟤🟫⚫⬛⚪⬜
 | Modules | 🟡 | native loader works; no namespaces |
 | Structs / enums / match | 🟡 | works; no methods, no equality |
 | Arrays / strings / file I/O | 🟡 | works; capacity push, binary-safe bytes |
-| Type checker (Tk) | 🟡 | stage 6; literal/variable expression typing plus loop-control, immutability, call arity/type, struct/enum/match, unknown-type and module checks; all 29 invalid test files rejected; no full inference |
+| Type checker (Tk) | 🟡 | stage 6; literal/variable expression typing plus loop-control, immutability, call arity/type, struct/enum/match, unknown-type and module checks; all 34 invalid test files rejected; no full inference |
 | Interpreter (Tk) | 🟡 | stage 3; structs/enums/match/modules/opt-res/generics/fs-str builtins; float arrays and map array-fields match native; 28/28 non-socket examples match native |
-| Independence | 🟡 | 16,986 Tk lines in 188 files (96.1% of Tk+C); tk suite/fuzz/count in Tk; C = first build + reference only; Python emulator/BPE, shell bootstrap, JS editor remain |
+| Independence | 🟡 | 17,567 Tk lines in 195 files (95.8% of Tk+C); tk suite/fuzz/count in Tk; C = first build + reference only; Python emulator/BPE, shell bootstrap, JS editor remain |
 | Bootstrap test Tk compiles Tk | 🟢 | stage1 == stage2 byte-identical, make bootstrap |
 | Generics | 🟠 | fn name<T> erased stage 1; no generic structs/monomorphisation |
 | opt/res | 🟠 | some/none/ok/err + unwrap; no generic payload typing |
@@ -40,5 +40,6 @@ Legend: 🟢🟩🟡🟨🟠🟧🔴🟥🔵🟦🟣🟪🟤🟫⚫⬛⚪⬜
 
 | Contextual names | 🟢 | registry words without syntax (stack/target/test/lock/step) are ordinary names in Tk driver + C; active syntax words stay keywords; tests/contextual_names.tk |
 | For step | 🟢 | runtime step expression evaluated once in native/ARM64/codegen/interpreter/C; variable/negative/>127 agree, zero traps exit 1 everywhere; loop variables immutable in checker |
-Suites: make test 72 PASS, make test-native 78 PASS, tk suite 95 PASS, make trap-test PASS (native/interp/C/generated C), ARM64 emulator 42 PASS, Tk fuzz 70 PASS, fuzz differential 60 programs PASS, socket test PASS, boot test PASS (stage 2/3 images executed in tools/boot_emulate.py).
+| Literals + break-fix | 🟢 | hex/binary/underscore integers, float exponents, INT_MIN literal in native/ARM64/codegen/interpreter/C/generated C; shift count and INT_MIN negation trap exit 1 everywhere; chained comparisons, oversized literals, unknown escapes, bare push and assignment-as-expression rejected; brk after an inner loop fixed (loop labels now popped); tests/literals.tk, examples/literals.tk |
+Suites: make test 72 PASS, make test-native 78 PASS, tk suite 102 PASS, make trap-test PASS 21 cases (native/interp/C/generated C), ARM64 emulator 48 PASS, Tk fuzz 70 PASS, fuzz differential 60 programs PASS, socket test PASS, boot test PASS (stage 2/3 images executed in tools/boot_emulate.py).
 

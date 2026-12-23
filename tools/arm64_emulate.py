@@ -87,6 +87,9 @@ class Emu:
             12: not self.z and self.n == self.v,
             13: self.z or self.n != self.v,
             2: self.c, 3: not self.c,
+            4: self.n, 5: not self.n,
+            6: self.v, 7: not self.v,
+            8: self.c and not self.z, 9: not self.c or self.z,
         }[cond]
 
     def set_flags_sub(self, a, b):
@@ -268,7 +271,10 @@ class Emu:
             elif op == 0xCB000000:
                 self.set(rd, a - b); name = f"sub x{rd}, x{rn}, x{rm}"
             elif op == 0xEB000000:
-                self.set_flags_sub(a, b); name = f"cmp x{rn}, x{rm}"
+                self.set_flags_sub(a, b)
+                if rd != 31:
+                    self.set(rd, a - b)
+                name = f"subs x{rd}, x{rn}, x{rm}"
             elif op == 0xAA000000:
                 self.set(rd, a | b); name = f"orr x{rd}, x{rn}, x{rm}"
             elif op == 0xCA000000:

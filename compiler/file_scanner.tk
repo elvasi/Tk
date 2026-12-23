@@ -88,6 +88,83 @@ fn scan_num_text(var n:i64)->str {
   ret digits
 }
 
+// Integer literals: decimal, 0x hex and 0b binary, with single
+// underscores between digits (1_000, 0xFF_FF, 0b1010_0101). The
+// one parser for native codegen, ARM64, the interpreter and the
+// assembly codegen; each used to parse decimal only, so 0xFF was
+// tokenised as 0 followed by the name xFF and miscompiled.
+// State: 0 invalid syntax, 1 fits i64, 2 magnitude is exactly
+// 9223372036854775808 (only valid after unary minus, as INT_MIN),
+// 3 too large. Range is decided by digit count and lexicographic
+// comparison, so checking a huge literal cannot overflow.
+fn scan_digit_value(c:i32)->i32 {
+  if c>=48 && c<=57 { ret c-48 }
+  if c>=65 && c<=70 { ret c-55 }
+  if c>=97 && c<=102 { ret c-87 }
+  ret 0-1
+}
+fn scan_int_base(text:str)->i32 {
+  if len(text)>2 && text[0]==48 && (text[1]==120 || text[1]==88) { ret 16 }
+  if len(text)>2 && text[0]==48 && (text[1]==98 || text[1]==66) { ret 2 }
+  ret 10
+}
+fn scan_int_literal_state(text:str)->i32 {
+  let base:i32=scan_int_base(text)
+  var i:i32=0
+  if base!=10 { i=2 }
+  if i>=len(text) { ret 0 }
+  var digits:str=""
+  var prev_digit:bol=false
+  whl i<len(text) {
+    let c:i32=text[i]
+    if c==95 {
+      if !prev_digit { ret 0 }
+      prev_digit=false
+    } els {
+      let d:i32=scan_digit_value(c)
+      if d<0 || d>=base { ret 0 }
+      if len(digits)>0 || d!=0 {
+        digits=digits+str.slice("0123456789ABCDEF",d,d+1)
+      }
+      prev_digit=true
+    }
+    i=i+1
+  }
+  if !prev_digit { ret 0 }
+  if len(digits)==0 { ret 1 }
+  var limit:str="9223372036854775808"
+  if base==16 { limit="8000000000000000" }
+  if base==2 { limit="1000000000000000000000000000000000000000000000000000000000000000" }
+  if len(digits)<len(limit) { ret 1 }
+  if len(digits)>len(limit) { ret 3 }
+  for k in 0..len(limit) {
+    if digits[k]<limit[k] { ret 1 }
+    if digits[k]>limit[k] { ret 3 }
+  }
+  ret 2
+}
+// Value of an integer literal. Magnitude 9223372036854775808
+// returns INT_MIN (the checker only allows it after unary minus);
+// too-large literals saturate to INT_MIN instead of overflowing
+// the compiler itself, and the checker rejects them before codegen.
+fn scan_parse_int(text:str)->i64 {
+  if scan_int_literal_state(text)==3 { ret 0-9223372036854775807-1 }
+  let base:i32=scan_int_base(text)
+  var i:i32=0
+  if base!=10 { i=2 }
+  var v:i64=0
+  whl i<len(text) {
+    if text[i]!=95 { v=v*base-scan_digit_value(text[i]) }
+    i=i+1
+  }
+  if v==0-9223372036854775807-1 { ret v }
+  ret 0-v
+}
+fn scan_is_float_literal(text:str)->bol {
+  if scan_int_base(text)!=10 { ret false }
+  ret str.contains(text,".") || str.contains(text,"e") || str.contains(text,"E")
+}
+
 
 // |a|b|c| name blobs are the compiler's symbol tables. These are
 // the one implementation of their lookups; native codegen, ARM64,
@@ -176,19 +253,40 @@ fn scan_one(src:str,cursor:i32,n:i32)->i64 {
     ret scan_pack(scan_word_kind(src,start,i-start),start,i-start)
   }
   if c==2 {
+    // 0x hex / 0b binary: consume the whole word, then validate,
+    // so 0xFG and 0b102 are one error token, not a number plus a
+    // name that silently changes the program's meaning.
+    if b==48 && i+1<n && (src[i+1]==120 || src[i+1]==88 || src[i+1]==98 || src[i+1]==66) {
+      i=i+2
+      whl i<n && (scan_class(src[i])==1 || scan_class(src[i])==2) { i=i+1 }
+      if scan_int_literal_state(str.slice(src,start,i))==0 { ret scan_pack(9,start,i-start) }
+      ret scan_pack(2,start,i-start)
+    }
     i=i+1
-    whl i<n && scan_class(src[i])==2 { i=i+1 }
+    whl i<n && (scan_class(src[i])==2 || src[i]==95) { i=i+1 }
+    var is_float:bol=false
     if i+1<n && src[i]==46 && scan_class(src[i+1])==2 {
+      is_float=true
       i=i+1
-      whl i<n && scan_class(src[i])==2 { i=i+1 }
+      whl i<n && (scan_class(src[i])==2 || src[i]==95) { i=i+1 }
     }
     if i<n && (src[i]==101 || src[i]==69) {
       var j:i32=i+1
       if j<n && (src[j]==43 || src[j]==45) { j=j+1 }
       if j<n && scan_class(src[j])==2 {
+        is_float=true
         i=j
-        whl i<n && scan_class(src[i])==2 { i=i+1 }
+        whl i<n && (scan_class(src[i])==2 || src[i]==95) { i=i+1 }
       }
+    }
+    // A letter or underscore glued to a number (123abc, 1__000,
+    // 1_) is one invalid literal, not two tokens.
+    if i<n && scan_class(src[i])==1 {
+      whl i<n && (scan_class(src[i])==1 || scan_class(src[i])==2) { i=i+1 }
+      ret scan_pack(9,start,i-start)
+    }
+    if !is_float && scan_int_literal_state(str.slice(src,start,i))==0 {
+      ret scan_pack(9,start,i-start)
     }
     ret scan_pack(2,start,i-start)
   }
@@ -347,6 +445,12 @@ fn main()->i32 {
   if scan_blob_index("|a|b|a|","b")!=1 || scan_blob_last_index("|a|b|a|","a")!=2 { out("SCANNER BLOB INDEX FAIL"); failures=failures+1 }
   if scan_blob_value("|x:i32|x:f64|","x")!="f64" || scan_blob_value("|x:i32|","y")!="" { out("SCANNER BLOB VALUE FAIL"); failures=failures+1 }
   if scan_num_text(0)!="0" || scan_num_text(42)!="42" || scan_num_text(0-42)!="-42" { out("SCANNER NUM TEXT FAIL"); failures=failures+1 }
+  if scan_parse_int("0xFF")!=255 || scan_parse_int("0b1010_0101")!=165 || scan_parse_int("1_000_000")!=1000000 { out("SCANNER LITERAL VALUE FAIL"); failures=failures+1 }
+  if scan_parse_int("9223372036854775808")!=0-9223372036854775807-1 { out("SCANNER INT MIN LITERAL FAIL"); failures=failures+1 }
+  if scan_int_literal_state("9223372036854775807")!=1 || scan_int_literal_state("9223372036854775808")!=2 || scan_int_literal_state("9223372036854775809")!=3 { out("SCANNER LITERAL RANGE FAIL"); failures=failures+1 }
+  if scan_int_literal_state("0x8000000000000000")!=2 || scan_int_literal_state("0x8000000000000001")!=3 || scan_int_literal_state("0x")!=0 || scan_int_literal_state("1__000")!=0 { out("SCANNER HEX LITERAL RANGE FAIL"); failures=failures+1 }
+  let lit_tokens:array=scan_text("0xFF 0b1010 1_000 0xFG 123abc")
+  if scan_count_kind(lit_tokens,2)!=3 || scan_count_kind(lit_tokens,9)!=2 { out("SCANNER LITERAL TOKEN FAIL"); failures=failures+1 }
 
   let bad_tokens:array=scan_text("let s=\"unterminated")
   if scan_count_kind(bad_tokens,9)!=1 { out("SCANNER UNTERMINATED STRING FAIL"); failures=failures+1 }

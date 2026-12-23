@@ -1,0 +1,6 @@
+// One past INT_MAX: only -9223372036854775808 may use this
+// magnitude, as INT_MIN after unary minus.
+fn main()->i32 {
+  out(9223372036854775808)
+  ret 0
+}

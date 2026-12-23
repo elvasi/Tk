@@ -25,6 +25,8 @@
 // - array equality is rejected; struct literals are complete
 // - enum variants exist; match on a known enum is exhaustive
 // - declared types are known; modules exist and do not cycle
+// - chained comparisons, oversized literals, unknown escapes
+//   and bare push(...) are rejected instead of miscompiling
 
 use "parser.tk"
 
@@ -83,7 +85,7 @@ fn tc_literal_family(var p:Parser,at:i32)->str {
   if kind==5 { ret "str" }
   if text=="true" || text=="false" { ret "bol" }
   if kind==2 {
-    if str.contains(text,".") || str.contains(text,"e") { ret "float" }
+    if scan_is_float_literal(text) { ret "float" }
     ret "int"
   }
   ret ""
@@ -272,8 +274,193 @@ fn tc_check_args(var p:Parser,open:i32,wants:str,call_name:str)->i32 {
   ret errors
 }
 
-fn tc_extra_checks(var p:Parser,imported:str)->i32 {
+
+// Float literal bounds: native f64 bits and the interpreter's
+// thousandths arithmetic must both represent the literal honestly.
+// At most 15 significant digits, exponent -15..15, and the scaled
+// thousandths value must fit i64. Outside that, reject instead of
+// printing garbage (1e3 used to compile to 633).
+fn tc_float_literal_ok(text:str)->bol {
+  var sig:i32=0
+  var frac_digits:i32=0
+  var seen_dot:bol=false
+  var seen_nonzero:bol=false
+  var exp10:i32=0
+  var i:i32=0
+  whl i<len(text) {
+    let c:i32=text[i]
+    if c==95 {
+      if i==0 || i+1>=len(text) { ret false }
+      let prev:i32=text[i-1]
+      let nxt:i32=text[i+1]
+      if prev<48 || prev>57 || nxt<48 || nxt>57 { ret false }
+    }
+    els if c==46 { seen_dot=true }
+    els if c==101 || c==69 {
+      var sign:i32=1
+      i=i+1
+      if i<len(text) && (text[i]==43 || text[i]==45) {
+        if text[i]==45 { sign=0-1 }
+        i=i+1
+      }
+      var ev:i32=0
+      var edigits:i32=0
+      whl i<len(text) {
+        if text[i]==95 {
+          if i==0 || i+1>=len(text) || text[i-1]<48 || text[i-1]>57 || text[i+1]<48 || text[i+1]>57 { ret false }
+        } els {
+          ev=ev*10+(text[i]-48)
+          edigits=edigits+1
+          if ev>99 { ret false }
+        }
+        i=i+1
+      }
+      if edigits==0 { ret false }
+      exp10=sign*ev
+      brk
+    }
+    els if c>=48 && c<=57 {
+      if seen_dot { frac_digits=frac_digits+1 }
+      if c!=48 { seen_nonzero=true }
+      if seen_nonzero { sig=sig+1 }
+    }
+    els { ret false }
+    i=i+1
+  }
+  if sig>15 { ret false }
+  if exp10>15 || exp10<0-15 { ret false }
+  if frac_digits-exp10>15 { ret false }
+  var scale:i32=exp10-frac_digits+3
+  if scale>0 && sig+scale>18 { ret false }
+  ret true
+}
+
+// Literal and expression-shape checks that used to miscompile
+// silently: chained comparisons (3>2>1 printed 0), out-of-range
+// integer literals, unknown string escapes (backslash dropped),
+// and bare push(...) whose new array was discarded.
+fn tc_literal_checks(var p:Parser)->i32 {
   var errors:i32=0
+  let ntok:i32=len(p.tokens)
+  var cmp_seen:array=[]
+  for i in 0..256 { cmp_seen=push(cmp_seen,0) }
+  var depth:i32=0
+  for t in 0..ntok {
+    let w:str=tc_token_text(p,t)
+    let kind:i32=scan_kind(p.tokens[t])
+    if w=="(" || w=="[" || w=="{" {
+      cmp_seen[depth]=0
+      if depth<255 { depth=depth+1 }
+      cmp_seen[depth]=0
+    }
+    els if w==")" || w=="]" || w=="}" {
+      if depth>0 { depth=depth-1 }
+      cmp_seen[depth]=0
+    }
+    els if w==";" || w=="," || w=="=" || w=="+=" || w=="-=" || w=="*=" || w=="/=" || w=="%=" || w=="&&" || w=="||" || w=="&" || w=="|" || w=="^" || w=="=>" || w==":" || w=="if" || w=="whl" || w=="while" || w=="ret" || w=="return" || w=="els" || w=="else" || w=="for" || w=="let" || w=="var" || w=="const" || w=="brk" || w=="cnt" {
+      cmp_seen[depth]=0
+    }
+    els if w=="==" || w=="!=" || w=="<" || w==">" || w=="<=" || w==">=" {
+      // Generic parameter lists fn id<T>(...) and fn f<T:Ord>
+      // use < > as brackets, not comparisons.
+      var generic:bol=false
+      if w=="<" && tc_token_text(p,t-2)=="fn" { generic=true }
+      if w==">" && tc_token_text(p,t+1)=="(" {
+        var back:i32=t-1
+        var steps:i32=0
+        whl back>=2 && steps<32 {
+          if tc_token_text(p,back)=="<" && tc_token_text(p,back-2)=="fn" { generic=true; brk }
+          if tc_token_text(p,back)==";" || tc_token_text(p,back)=="{" { brk }
+          back=back-1
+          steps=steps+1
+        }
+      }
+      if !generic {
+        if cmp_seen[depth]==1 {
+          out("TK type error: chained comparison is not supported; use && or parentheses")
+          errors=errors+1
+          cmp_seen[depth]=2
+        } els if cmp_seen[depth]==0 {
+          cmp_seen[depth]=1
+        }
+      }
+    }
+    if kind==2 {
+      if scan_is_float_literal(w) {
+        if !tc_float_literal_ok(w) {
+          out("TK type error: float literal out of supported range",w)
+          errors=errors+1
+        }
+      } els {
+        let state:i32=scan_int_literal_state(w)
+        if state==3 {
+          out("TK type error: integer literal too large",w)
+          errors=errors+1
+        }
+        if state==2 {
+          var unary_minus:bol=false
+          if tc_token_text(p,t-1)=="-" {
+            let pp:str=tc_token_text(p,t-2)
+            var ppkind:i32=0
+            if t-2>=0 { ppkind=scan_kind(p.tokens[t-2]) }
+            if ppkind!=1 && ppkind!=2 && ppkind!=5 && pp!=")" && pp!="]" && pp!="true" && pp!="false" { unary_minus=true }
+          }
+          if !unary_minus {
+            out("TK type error: integer literal too large",w)
+            errors=errors+1
+          }
+        }
+        if state==0 {
+          out("TK type error: invalid integer literal",w)
+          errors=errors+1
+        }
+      }
+    }
+    if kind==5 {
+      var i:i32=0
+      whl i+1<len(w) {
+        if w[i]==92 {
+          let esc:i32=w[i+1]
+          if esc!=110 && esc!=116 && esc!=114 && esc!=92 && esc!=34 {
+            out("TK type error: unknown string escape in",w)
+            errors=errors+1
+            i=len(w)
+          } els {
+            i=i+2
+          }
+        } els {
+          i=i+1
+        }
+      }
+    }
+    if (w=="=" || w=="+=" || w=="-=" || w=="*=" || w=="/=" || w=="%=") && t>=2 && scan_kind(p.tokens[t-1])==1 {
+      // Assignment is a statement, not an expression: out(x=5)
+      // used to check clean, print garbage in the interpreter
+      // and fail native build with unknown variable "=".
+      let pp:str=tc_token_text(p,t-2)
+      if pp=="(" || pp=="," || pp=="[" || pp=="+" || pp=="-" || pp=="*" || pp=="/" || pp=="%" || pp=="==" || pp=="!=" || pp=="<" || pp==">" || pp=="<=" || pp==">=" || pp=="&&" || pp=="||" || pp=="&" || pp=="|" || pp=="^" || pp=="<<" || pp==">>" || pp=="!" || pp=="~" || pp=="=" || pp=="+=" || pp=="-=" || pp=="ret" || pp=="return" || pp=="if" || pp=="whl" || pp=="while" || pp=="=>" {
+        out("TK type error: assignment is a statement, not an expression")
+        errors=errors+1
+      }
+    }
+    if w=="push" && tc_token_text(p,t+1)=="(" && tc_token_text(p,t-1)!="fn" && tc_token_text(p,t-1)!="." {
+      // Bare push at statement start discards the new array.
+      // Expression positions (assignment, argument, return,
+      // operator operand) keep the result and stay valid.
+      let prev:str=tc_token_text(p,t-1)
+      var expr_pos:bol=false
+      if prev=="=" || prev=="(" || prev=="," || prev=="[" || prev=="+" || prev=="-" || prev=="*" || prev=="/" || prev=="%" || prev=="==" || prev=="!=" || prev=="<" || prev==">" || prev=="<=" || prev==">=" || prev=="&&" || prev=="||" || prev=="&" || prev=="|" || prev=="^" || prev=="<<" || prev==">>" || prev=="!" || prev=="~" || prev=="ret" || prev=="return" || prev=="=>" || prev==":" || prev=="+=" || prev=="-=" || prev=="*=" || prev=="/=" || prev=="%=" { expr_pos=true }
+      if !expr_pos {
+        out("TK type error: push returns a new array; assign it, for example xs=push(xs,value)")
+        errors=errors+1
+      }
+    }
+  }
+  ret errors
+}
+
+fn tc_extra_checks(var p:Parser,imported:str)->i32 {
+  var errors:i32=tc_literal_checks(p)
   let ntok:i32=len(p.tokens)
   var structs:str="|"
   var enums:str="|"

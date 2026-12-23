@@ -1,0 +1,7 @@
+// Assignment is a statement, not an expression: out(x=5) used
+// to check clean and then fail native build.
+fn main()->i32 {
+  var x:i64=0
+  out(x=5)
+  ret 0
+}

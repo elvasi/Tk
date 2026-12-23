@@ -1,0 +1,6 @@
+// Unknown escapes used to drop the backslash silently:
+// "\x41" printed x41. Supported: \n \t \r \\ \"
+fn main()->i32 {
+  out("\x41")
+  ret 0
+}

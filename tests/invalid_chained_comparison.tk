@@ -1,0 +1,6 @@
+// Chained comparisons used to evaluate left-associatively:
+// 3>2>1 printed 0. Write 3>2 && 2>1 instead.
+fn main()->i32 {
+  out(3>2>1)
+  ret 0
+}

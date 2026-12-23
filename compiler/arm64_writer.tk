@@ -33,7 +33,7 @@
 
 use "script_mode.tk"
 
-stc AGen { src:str, tokens:array, pos:i32, code:array, names:str, str_names:str, str_labels:array, str_lens:array, blob:str, label_pos:array, fix_pos:array, fix_label:array, fix_kind:array, break_labels:array, cont_labels:array, break_sp:array, err_id:i32, print_label:i32, trap_label:i32, trap_str:i32, fn_names:str, fn_labels:array, fn_at:array, fn_params:array, in_fn:bol, local_names:str, arr_names:str, arr_lens:array, arr_labels:array, bounds_label:i32, bounds_str:i32, is_mac:bol, tmp_str:str, sbounds_label:i32, sbounds_str:i32, var_types:str, ovf_label:i32, ovf_str:i32, step_label:i32, step_str:i32, ret_type:str }
+stc AGen { src:str, tokens:array, pos:i32, code:array, names:str, str_names:str, str_labels:array, str_lens:array, blob:str, label_pos:array, fix_pos:array, fix_label:array, fix_kind:array, break_labels:array, cont_labels:array, break_sp:array, err_id:i32, print_label:i32, trap_label:i32, trap_str:i32, fn_names:str, fn_labels:array, fn_at:array, fn_params:array, in_fn:bol, local_names:str, arr_names:str, arr_lens:array, arr_labels:array, bounds_label:i32, bounds_str:i32, is_mac:bol, tmp_str:str, sbounds_label:i32, sbounds_str:i32, var_types:str, ovf_label:i32, ovf_str:i32, step_label:i32, step_str:i32, shift_label:i32, shift_str:i32, ret_type:str }
 
 fn a64_word(var code:array,var w:i64)->array {
   for i in 0..4 { code=push(code,w%256); w=w/256 }
@@ -62,6 +62,10 @@ fn a64_movz(var g:AGen,rd:i64,imm:i64)->AGen {
   ret a64_emit(g,3531603968+imm*32+rd)
 }
 fn a64_mov_imm(var g:AGen,rd:i64,var v:i64)->AGen {
+  if v==0-9223372036854775807-1 {
+    // movz rd, 0x8000, lsl 48 (negating INT_MIN would overflow)
+    ret a64_emit(g,3531603968+3*2097152+32768*32+rd)
+  }
   if v<0 {
     if v>=0-65536 { ret a64_emit(g,2457862144+(0-v-1)*32+rd) }
     g=a64_mov_imm(g,rd,0-v)
@@ -321,9 +325,8 @@ fn a64_parse_known_string(var g:AGen)->AGen {
 fn a64_primary(var g:AGen)->AGen {
   let word:str=a64_text(g)
   if a64_kind(g)==2 {
-    if str.contains(word,".") { g.err_id=1; g.pos=g.pos+1; ret g }
-    var v:i64=0
-    for i in 0..len(word) { v=v*10+(word[i]-48) }
+    if scan_is_float_literal(word) { g.err_id=1; g.pos=g.pos+1; ret g }
+    let v:i64=scan_parse_int(word)
     g.pos=g.pos+1
     ret a64_mov_imm(g,0,v)
   }
@@ -402,9 +405,15 @@ fn a64_primary(var g:AGen)->AGen {
 fn a64_unary(var g:AGen)->AGen {
   let word:str=a64_text(g)
   if word=="-" {
+    if a64_kind_at(g,1)==2 && scan_int_literal_state(a64_peek(g,1))==2 {
+      g.pos=g.pos+2
+      ret a64_mov_imm(g,0,0-9223372036854775807-1)
+    }
     g.pos=g.pos+1
     g=a64_unary(g)
-    ret a64_emit(g,3405774848+0*65536+31*32+0)
+    // subs x0, xzr, x0; b.vs overflow trap (negating INT_MIN)
+    g=a64_emit(g,3942645760+0*65536+31*32+0)
+    ret a64_branch(g,1409286144+6,g.ovf_label,2)
   }
   if word=="!" {
     g.pos=g.pos+1
@@ -475,8 +484,14 @@ fn a64_binary(var g:AGen,level:i32)->AGen {
     els if op=="&" { g=a64_emit(g,2315255808+2*65536+1*32+0) }
     els if op=="|" { g=a64_emit(g,2852126720+2*65536+1*32+0) }
     els if op=="^" { g=a64_emit(g,3388997632+2*65536+1*32+0) }
-    els if op=="<<" { g=a64_emit(g,2596282368+2*65536+1*32+0) }
-    els if op==">>" { g=a64_emit(g,2596284416+2*65536+1*32+0) }
+    els if op=="<<" || op==">>" {
+      // cmp x2, 64; b.hs shift trap: AArch64 masks the count
+      // to 6 bits, so 1<<64 and 8>>-1 used to wrap silently.
+      g=a64_emit(g,4043309056+64*1024+2*32+31)
+      g=a64_branch(g,1409286144+2,g.shift_label,2)
+      if op=="<<" { g=a64_emit(g,2596282368+2*65536+1*32+0) }
+      els { g=a64_emit(g,2596284416+2*65536+1*32+0) }
+    }
     els if op=="&&" || op=="||" {
       g=a64_cmp_imm0(g,1)
       g=a64_cset(g,1,1)
@@ -1522,12 +1537,13 @@ fn arm64_codegen_mode(src_in:str,is_mac:bol)->array {
   let expanded:str=script_expand(src_in)
   let src:str=a64_se_expand(expanded)
   if len(src)==0 { ret [] }
-  var g:AGen=AGen{src:src, tokens:scan_text(src), pos:0, code:[], names:"|", str_names:"|", str_labels:[], str_lens:[], blob:"", label_pos:[0-1,0-1,0-1,0-1,0-1,0-1], fix_pos:[], fix_label:[], fix_kind:[], break_labels:[], cont_labels:[], break_sp:[], err_id:0, print_label:0, trap_label:1, trap_str:0, fn_names:"|", fn_labels:[], fn_at:[], fn_params:[], in_fn:false, local_names:"|", arr_names:"|", arr_lens:[], arr_labels:[], bounds_label:2, bounds_str:1, is_mac:is_mac, tmp_str:"", sbounds_label:3, sbounds_str:2, var_types:"|", ovf_label:4, ovf_str:3, step_label:5, step_str:4, ret_type:""}
+  var g:AGen=AGen{src:src, tokens:scan_text(src), pos:0, code:[], names:"|", str_names:"|", str_labels:[], str_lens:[], blob:"", label_pos:[0-1,0-1,0-1,0-1,0-1,0-1,0-1], fix_pos:[], fix_label:[], fix_kind:[], break_labels:[], cont_labels:[], break_sp:[], err_id:0, print_label:0, trap_label:1, trap_str:0, fn_names:"|", fn_labels:[], fn_at:[], fn_params:[], in_fn:false, local_names:"|", arr_names:"|", arr_lens:[], arr_labels:[], bounds_label:2, bounds_str:1, is_mac:is_mac, tmp_str:"", sbounds_label:3, sbounds_str:2, var_types:"|", ovf_label:4, ovf_str:3, step_label:5, step_str:4, shift_label:6, shift_str:5, ret_type:""}
   g=a64_add_string(g,"","Tk runtime error: division by zero")
   g=a64_add_string(g,"","Tk runtime error: array index out of bounds")
   g=a64_add_string(g,"","Tk runtime error: string index out of bounds")
   g=a64_add_string(g,"","Tk runtime error: integer overflow")
   g=a64_add_string(g,"","Tk runtime error: for loop step cannot be zero")
+  g=a64_add_string(g,"","Tk runtime error: shift count out of range")
   // Collect function definitions; reject other declarations.
   var scan:i32=0
   var main_at:i32=0-1
@@ -1616,6 +1632,10 @@ fn arm64_codegen_mode(src_in:str,is_mac:bol)->array {
   g=a64_exit_x0(g)
   g=a64_set_label(g,g.step_label)
   g=a64_write_string(g,g.step_str)
+  g=a64_mov_imm(g,0,1)
+  g=a64_exit_x0(g)
+  g=a64_set_label(g,g.shift_label)
+  g=a64_write_string(g,g.shift_str)
   g=a64_mov_imm(g,0,1)
   g=a64_exit_x0(g)
   var blob_off:i32=0

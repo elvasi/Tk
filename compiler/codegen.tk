@@ -32,6 +32,11 @@ fn cg_declare(var g:Gen,name:str)->Gen {
   ret g
 }
 
+fn cg_drop_last(values:array)->array {
+  var out_arr:array=[]
+  for i in 0..len(values)-1 { out_arr=push(out_arr,values[i]) }
+  ret out_arr
+}
 fn cg_expr(var g:Gen)->Gen;
 fn cg_block(var g:Gen)->Gen;
 fn cg_stmt(var g:Gen)->Gen;
@@ -44,9 +49,14 @@ fn cg_primary(var g:Gen)->Gen {
     ret cg_accept(g,")")
   }
   if text=="-" {
+    if g.pos+1<len(g.tokens) && scan_kind(g.tokens[g.pos+1])==2 && scan_int_literal_state(scan_token_text(g.src,g.tokens[g.pos+1]))==2 {
+      g=cg_adv(g); g=cg_adv(g)
+      ret cg_emit(g,"  mov $-9223372036854775808, %rax")
+    }
     g=cg_adv(g)
     g=cg_primary(g)
-    ret cg_emit(g,"  neg %rax")
+    g=cg_emit(g,"  neg %rax")
+    ret cg_emit(g,"  jo tk_ovf_trap")
   }
   if text=="!" {
     g=cg_adv(g)
@@ -59,7 +69,14 @@ fn cg_primary(var g:Gen)->Gen {
   if text=="false" { g=cg_adv(g); ret cg_emit(g,"  mov $0, %rax") }
   let kind:i32=scan_kind(g.tokens[g.pos])
   g=cg_adv(g)
-  if kind==2 { ret cg_emit(g,"  mov $"+text+", %rax") }
+  if kind==2 {
+    if scan_is_float_literal(text) {
+      out("TK codegen error: float literal not in assembly subset",text)
+      g.err_count=g.err_count+1
+      ret cg_emit(g,"  mov $0, %rax")
+    }
+    ret cg_emit(g,"  mov $"+scan_num_text(scan_parse_int(text))+", %rax")
+  }
   let slot:i32=cg_slot(g,text)
   if slot<0 {
     out("TK codegen error: unknown variable",text)
@@ -97,13 +114,28 @@ fn cg_add(var g:Gen)->Gen {
   }
   ret g
 }
-fn cg_cmp(var g:Gen)->Gen {
+fn cg_shift(var g:Gen)->Gen {
   g=cg_add(g)
-  whl cg_is(g,"==") || cg_is(g,"!=") || cg_is(g,"<") || cg_is(g,">") || cg_is(g,"<=") || cg_is(g,">=") {
+  whl cg_is(g,"<<") || cg_is(g,">>") {
     let op:str=cg_text(g)
     g=cg_adv(g)
     g=cg_emit(g,"  push %rax")
     g=cg_add(g)
+    g=cg_emit(g,"  mov %rax, %rcx")
+    g=cg_emit(g,"  pop %rax")
+    g=cg_emit(g,"  cmp $64, %rcx")
+    g=cg_emit(g,"  jae tk_shift_trap")
+    if op=="<<" { g=cg_emit(g,"  shl %cl, %rax") } els { g=cg_emit(g,"  sar %cl, %rax") }
+  }
+  ret g
+}
+fn cg_cmp(var g:Gen)->Gen {
+  g=cg_shift(g)
+  whl cg_is(g,"==") || cg_is(g,"!=") || cg_is(g,"<") || cg_is(g,">") || cg_is(g,"<=") || cg_is(g,">=") {
+    let op:str=cg_text(g)
+    g=cg_adv(g)
+    g=cg_emit(g,"  push %rax")
+    g=cg_shift(g)
     g=cg_emit(g,"  mov %rax, %rcx")
     g=cg_emit(g,"  pop %rax")
     g=cg_emit(g,"  cmp %rcx, %rax")
@@ -117,13 +149,49 @@ fn cg_cmp(var g:Gen)->Gen {
   }
   ret g
 }
-fn cg_expr(var g:Gen)->Gen {
+fn cg_bitand(var g:Gen)->Gen {
   g=cg_cmp(g)
+  whl cg_is(g,"&") {
+    g=cg_adv(g)
+    g=cg_emit(g,"  push %rax")
+    g=cg_cmp(g)
+    g=cg_emit(g,"  mov %rax, %rcx")
+    g=cg_emit(g,"  pop %rax")
+    g=cg_emit(g,"  and %rcx, %rax")
+  }
+  ret g
+}
+fn cg_bitxor(var g:Gen)->Gen {
+  g=cg_bitand(g)
+  whl cg_is(g,"^") {
+    g=cg_adv(g)
+    g=cg_emit(g,"  push %rax")
+    g=cg_bitand(g)
+    g=cg_emit(g,"  mov %rax, %rcx")
+    g=cg_emit(g,"  pop %rax")
+    g=cg_emit(g,"  xor %rcx, %rax")
+  }
+  ret g
+}
+fn cg_bitwise(var g:Gen)->Gen {
+  g=cg_bitxor(g)
+  whl cg_is(g,"|") {
+    g=cg_adv(g)
+    g=cg_emit(g,"  push %rax")
+    g=cg_bitxor(g)
+    g=cg_emit(g,"  mov %rax, %rcx")
+    g=cg_emit(g,"  pop %rax")
+    g=cg_emit(g,"  or %rcx, %rax")
+  }
+  ret g
+}
+fn cg_expr(var g:Gen)->Gen {
+  g=cg_bitwise(g)
   whl cg_is(g,"&&") || cg_is(g,"||") {
     let op:str=cg_text(g)
     g=cg_adv(g)
     g=cg_emit(g,"  push %rax")
-    g=cg_cmp(g)
+    g=cg_bitwise(g)
     g=cg_emit(g,"  mov %rax, %rcx")
     g=cg_emit(g,"  pop %rax")
     if op=="&&" { g=cg_emit(g,"  and %rcx, %rax") }
@@ -223,6 +291,8 @@ fn cg_stmt(var g:Gen)->Gen {
     g.break_labels=push(g.break_labels,end_label_id)
     g.cont_labels=push(g.cont_labels,start_label_id)
     g=cg_block(g)
+    g.break_labels=cg_drop_last(g.break_labels)
+    g.cont_labels=cg_drop_last(g.cont_labels)
     g=cg_emit(g,"  jmp .L"+scan_num_text(start_label_id))
     ret cg_emit(g,".L"+scan_num_text(end_label_id)+":")
   }
@@ -282,6 +352,8 @@ fn cg_stmt(var g:Gen)->Gen {
     g.break_labels=push(g.break_labels,end_label_id)
     g.cont_labels=push(g.cont_labels,cont_label_id)
     g=cg_block(g)
+    g.break_labels=cg_drop_last(g.break_labels)
+    g.cont_labels=cg_drop_last(g.cont_labels)
     g=cg_emit(g,".L"+scan_num_text(cont_label_id)+":")
     g=cg_emit(g,"  mov -"+scan_num_text((slot+1)*8)+"(%rbp), %rax")
     g=cg_emit(g,"  add -"+scan_num_text((step_slot+1)*8)+"(%rbp), %rax")
@@ -318,11 +390,19 @@ fn cg_print_routine()->str {
     + ".Lprint_write:\n  mov %r9, %rdx\n"
     + "  mov $1, %rax\n  mov $1, %rdi\n  syscall\n"
     + "  leave\n  ret\n"
+    + "tk_ovf_trap:\n"
+    + "  mov $1, %rax\n  mov $2, %rdi\n  lea tk_ovf_msg(%rip), %rsi\n  mov $35, %rdx\n  syscall\n"
+    + "  mov $60, %rax\n  mov $1, %rdi\n  syscall\n"
+    + "tk_shift_trap:\n"
+    + "  mov $1, %rax\n  mov $2, %rdi\n  lea tk_shift_msg(%rip), %rsi\n  mov $43, %rdx\n  syscall\n"
+    + "  mov $60, %rax\n  mov $1, %rdi\n  syscall\n"
     + "tk_step_trap:\n"
     + "  mov $1, %rax\n  mov $2, %rdi\n  lea tk_step_msg(%rip), %rsi\n  mov $47, %rdx\n  syscall\n"
     + "  mov $60, %rax\n  mov $1, %rdi\n  syscall\n"
     + "  .section .rodata\n"
     + "tk_step_msg: .ascii \"Tk runtime error: for loop step cannot be zero\\n\"\n"
+    + "tk_ovf_msg: .ascii \"Tk runtime error: integer overflow\\n\"\n"
+    + "tk_shift_msg: .ascii \"Tk runtime error: shift count out of range\\n\"\n"
     + "  .text\n"
 }
 
