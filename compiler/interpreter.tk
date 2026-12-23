@@ -19,7 +19,7 @@ stc Res { e:Eval, v:i64, s:str, a_off:i64, a_len:i64, f:i64 }
 fn e_text(var e:Eval)->str {
   if e.pos>=len(e.tokens) { ret "" }
   let tok:i64=e.tokens[e.pos]
-  ret str.slice(e.src,scan_start(tok),scan_start(tok)+scan_length(tok))
+  ret scan_token_text(e.src,tok)
 }
 fn e_is(var e:Eval,word:str)->bol { ret e_text(e)==word }
 fn e_adv(var e:Eval)->Eval { e.pos=e.pos+1; ret e }
@@ -51,19 +51,7 @@ fn e_range_check(var e:Eval,vtype:str,value:i64)->Eval {
   ret e_error(e,"integer overflow")
 }
 fn e_var_type(var e:Eval,name:str)->str {
-  var at:i32=str.find(e.var_types,"|"+name+":")
-  if at<0 { ret "" }
-  var scan_at:i32=at
-  whl scan_at>=0 {
-    at=scan_at
-    let rest:str=str.slice(e.var_types,scan_at+1,len(e.var_types))
-    let next:i32=str.find(rest,"|"+name+":")
-    if next<0 { scan_at=0-1 } els { scan_at=scan_at+1+next }
-  }
-  let start:i32=at+len(name)+2
-  var end:i32=start
-  whl end<len(e.var_types) && e.var_types[end]!=124 { end=end+1 }
-  ret str.slice(e.var_types,start,end)
+  ret scan_blob_value(e.var_types,name)
 }
 fn e_field_type(var e:Eval,type_name:str,field:str)->str {
   var at:i32=0
@@ -82,12 +70,7 @@ fn e_field_type(var e:Eval,type_name:str,field:str)->str {
 }
 
 fn e_var_index(var e:Eval,name:str)->i32 {
-  let needle:str="|"+name+"|"
-  let at:i32=str.find(e.names,needle)
-  if at<0 { ret 0-1 }
-  var idx:i32=0
-  for i in 0..at { if e.names[i]==124 { idx=idx+1 } }
-  ret idx
+  ret scan_blob_index(e.names,name)
 }
 fn e_var_get(var e:Eval,name:str)->i64 {
   let idx:i32=e_var_index(e,name)
@@ -138,7 +121,7 @@ fn e_alloc_arr(var e:Eval,items:array)->Eval {
 fn e_token_at(var e:Eval,at:i32)->str {
   if at<0 || at>=len(e.tokens) { ret "" }
   let tok:i64=e.tokens[at]
-  ret str.slice(e.src,scan_start(tok),scan_start(tok)+scan_length(tok))
+  ret scan_token_text(e.src,tok)
 }
 fn e_field_index(var e:Eval,type_name:str,field:str)->i32 {
   var at:i32=0
@@ -166,12 +149,6 @@ fn e_parse_int(text:str)->i64 {
   ret value
 }
 
-fn cg_num(var n:i64)->str {
-  if n==0 { ret "0" }
-  var d:str=""
-  whl n>0 { d=str.slice("0123456789",n%10,n%10+1)+d; n=n/10 }
-  ret d
-}
 fn e_parse_milli(text:str)->i64 {
   var whole:i64=0
   var frac:i64=0
@@ -237,7 +214,7 @@ fn e_call(var e:Eval,name:str)->Res {
         var frac:i64=mv%1000
         var fs:str=""
         if frac<10 { fs="00" } els if frac<100 { fs="0" }
-        out(sign+cg_num(mv/1000)+"."+fs+cg_num(frac))
+        out(sign+scan_num_text(mv/1000)+"."+fs+scan_num_text(frac))
       } els { out(args[i]) }
     }
     ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0, f:0}
@@ -1145,9 +1122,9 @@ fn interpret_mode(src_in:str,trace_mode:i32,break_word:str)->i64 {
   var found:i32=0-1
   whl at+1<len(e.tokens) {
     let tok:i64=e.tokens[at]
-    let word:str=str.slice(src,scan_start(tok),scan_start(tok)+scan_length(tok))
+    let word:str=scan_token_text(src,tok)
     let tok2:i64=e.tokens[at+1]
-    let word2:str=str.slice(src,scan_start(tok2),scan_start(tok2)+scan_length(tok2))
+    let word2:str=scan_token_text(src,tok2)
     if word=="fn" && word2=="main" { found=at }
     at=at+1
   }

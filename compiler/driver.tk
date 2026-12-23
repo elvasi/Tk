@@ -284,7 +284,7 @@ fn main()->i32 {
     let src:str=fs.read(argv(2))
     let tokens:array=scan_text(src)
     for i in 0..len(tokens) {
-      out(scan_kind(tokens[i])); out(str.slice(src,scan_start(tokens[i]),scan_start(tokens[i])+scan_length(tokens[i])))
+      out(scan_kind(tokens[i])); out(scan_token_text(src,tokens[i]))
     }
     ret 0
   }

@@ -160,49 +160,30 @@ fn a64_sbounds_check(var g:AGen,reg:i64,size:i64)->AGen {
 fn a64_text(var g:AGen)->str {
   if g.pos>=len(g.tokens) { ret "" }
   let tok:i64=g.tokens[g.pos]
-  ret str.slice(g.src,scan_start(tok),scan_start(tok)+scan_length(tok))
+  ret scan_token_text(g.src,tok)
 }
 fn a64_peek(var g:AGen,off:i32)->str {
   if g.pos+off>=len(g.tokens) || g.pos+off<0 { ret "" }
   let tok:i64=g.tokens[g.pos+off]
-  ret str.slice(g.src,scan_start(tok),scan_start(tok)+scan_length(tok))
+  ret scan_token_text(g.src,tok)
 }
 fn a64_kind(var g:AGen)->i32 {
   if g.pos>=len(g.tokens) { ret 0 }
   ret scan_kind(g.tokens[g.pos])
-}
-fn a64_accept(var g:AGen,word:str)->AGen {
-  if a64_text(g)==word { g.pos=g.pos+1 }
-  ret g
 }
 fn a64_expect(var g:AGen,word:str)->AGen {
   if a64_text(g)==word { g.pos=g.pos+1 } els { g.err_id=1 }
   ret g
 }
 // Index of name in a |a|b| blob, or -1.
-fn a64_index(blob:str,name:str)->i32 {
-  var idx:i32=0
-  var found:i32=0-1
-  var start:i32=1
-  var i:i32=1
-  whl i<len(blob) {
-    if blob[i]==124 {
-      if str.slice(blob,start,i)==name { found=idx }
-      idx=idx+1
-      start=i+1
-    }
-    i=i+1
-  }
-  ret found
-}
 fn a64_declare(var g:AGen,name:str)->AGen {
   if g.in_fn {
-    if a64_index(g.local_names,name)<0 { g.err_id=1 }
+    if scan_blob_last_index(g.local_names,name)<0 { g.err_id=1 }
     ret g
   }
-  if a64_index(g.names,name)>=0 { ret g }
-  if a64_index(g.str_names,name)>=0 { g.err_id=1; ret g }
-  if a64_index(g.arr_names,name)>=0 { g.err_id=1; ret g }
+  if scan_blob_last_index(g.names,name)>=0 { ret g }
+  if scan_blob_last_index(g.str_names,name)>=0 { g.err_id=1; ret g }
+  if scan_blob_last_index(g.arr_names,name)>=0 { g.err_id=1; ret g }
   var count:i32=0
   for i in 0..len(g.names) { if g.names[i]==124 { count=count+1 } }
   if count-1>=10 { g.err_id=1; ret g }
@@ -210,14 +191,14 @@ fn a64_declare(var g:AGen,name:str)->AGen {
   ret g
 }
 fn a64_var_reg(var g:AGen,name:str)->i64 {
-  let idx:i32=a64_index(g.names,name)
+  let idx:i32=scan_blob_last_index(g.names,name)
   if idx<0 { ret 0-1 }
   ret 19+idx
 }
 // Load variable name into x0; false if unknown in this scope.
 fn a64_load_var(var g:AGen,name:str)->AGen {
   if g.in_fn {
-    let idx:i32=a64_index(g.local_names,name)
+    let idx:i32=scan_blob_last_index(g.local_names,name)
     if idx<0 { g.err_id=1; ret g }
     ret a64_ldur(g,0,a64_local_off(idx))
   }
@@ -226,19 +207,7 @@ fn a64_load_var(var g:AGen,name:str)->AGen {
   ret a64_mov_reg(g,0,reg)
 }
 fn a64_var_type(var g:AGen,name:str)->str {
-  var at:i32=str.find(g.var_types,"|"+name+":")
-  if at<0 { ret "" }
-  var scan_at:i32=at
-  whl scan_at>=0 {
-    at=scan_at
-    let rest:str=str.slice(g.var_types,scan_at+1,len(g.var_types))
-    let next:i32=str.find(rest,"|"+name+":")
-    if next<0 { scan_at=0-1 } els { scan_at=scan_at+1+next }
-  }
-  let start:i32=at+len(name)+2
-  var end:i32=start
-  whl end<len(g.var_types) && g.var_types[end]!=124 { end=end+1 }
-  ret str.slice(g.var_types,start,end)
+  ret scan_blob_value(g.var_types,name)
 }
 // Narrow range check on x0: extend low bits into x1 (sxtb/sxth/
 // sxtw/uxtb/uxth/uxtw), compare, branch to overflow trap if unequal.
@@ -257,7 +226,7 @@ fn a64_range_check(var g:AGen,vtype:str)->AGen {
 fn a64_store_var(var g:AGen,name:str)->AGen {
   g=a64_range_check(g,a64_var_type(g,name))
   if g.in_fn {
-    let idx:i32=a64_index(g.local_names,name)
+    let idx:i32=scan_blob_last_index(g.local_names,name)
     if idx<0 { g.err_id=1; ret g }
     ret a64_stur(g,0,a64_local_off(idx))
   }
@@ -292,7 +261,7 @@ fn a64_add_string(var g:AGen,name:str,text:str)->AGen {
   g.str_lens=push(g.str_lens,len(text)+1)
   g.str_labels=push(g.str_labels,lab)
   if len(name)>0 {
-    if a64_index(g.names,name)>=0 { g.err_id=1 }
+    if scan_blob_last_index(g.names,name)>=0 { g.err_id=1 }
     g.str_names=g.str_names+name+"|"
   } els {
     g.str_names=g.str_names+"|"
@@ -318,7 +287,7 @@ fn a64_string_ahead(var g:AGen,for_out:bol)->bol {
   var off:i32=0
   whl true {
     if a64_kind_at(g,off)==5 { off=off+1 }
-    els if a64_kind_at(g,off)==1 && a64_index(g.str_names,a64_peek(g,off))>=0 { off=off+1 }
+    els if a64_kind_at(g,off)==1 && scan_blob_last_index(g.str_names,a64_peek(g,off))>=0 { off=off+1 }
     els { ret false }
     if a64_peek(g,off)=="+" { off=off+1 } els { brk }
   }
@@ -336,7 +305,7 @@ fn a64_parse_known_string(var g:AGen)->AGen {
       g.tmp_str=g.tmp_str+a64_unescape(a64_text(g))
       g.pos=g.pos+1
     } els {
-      let idx:i32=a64_index(g.str_names,a64_text(g))
+      let idx:i32=scan_blob_last_index(g.str_names,a64_text(g))
       // stored text carries a trailing newline for out(); strip it
       var stored:str=""
       var blob_off:i32=0
@@ -372,9 +341,9 @@ fn a64_primary(var g:AGen)->AGen {
       size=len(a64_unescape(a64_text(g)))
       g.pos=g.pos+1
     } els {
-      let idx:i32=a64_index(g.str_names,a64_text(g))
+      let idx:i32=scan_blob_last_index(g.str_names,a64_text(g))
       if idx>=0 { size=g.str_lens[idx]-1 }
-      let aidx:i32=a64_index(g.arr_names,a64_text(g))
+      let aidx:i32=scan_blob_last_index(g.arr_names,a64_text(g))
       if aidx>=0 { size=g.arr_lens[aidx] }
       g.pos=g.pos+1
     }
@@ -383,8 +352,8 @@ fn a64_primary(var g:AGen)->AGen {
     ret a64_mov_imm(g,0,size)
   }
   if a64_kind(g)==1 && a64_peek(g,1)=="[" {
-    let aidx2:i32=a64_index(g.arr_names,word)
-    let sidx2:i32=a64_index(g.str_names,word)
+    let aidx2:i32=scan_blob_last_index(g.arr_names,word)
+    let sidx2:i32=scan_blob_last_index(g.str_names,word)
     if g.in_fn || (aidx2<0 && sidx2<0) { g.err_id=1; g.pos=g.pos+1; ret g }
     g.pos=g.pos+2
     g=a64_expr(g)
@@ -401,7 +370,7 @@ fn a64_primary(var g:AGen)->AGen {
     ret a64_emit(g,945846272+1*65536+9*32+0)
   }
   if a64_kind(g)==1 && a64_peek(g,1)=="(" {
-    let fidx:i32=a64_index(g.fn_names,word)
+    let fidx:i32=scan_blob_last_index(g.fn_names,word)
     if fidx<0 { g.err_id=1; g.pos=g.pos+1; ret g }
     g.pos=g.pos+2
     var argc:i32=0
@@ -458,8 +427,8 @@ fn a64_unary(var g:AGen)->AGen {
 fn a64_binary(var g:AGen,level:i32)->AGen {
   if level>=9 { ret a64_unary(g) }
   if level==5 && g.in_fn==false && (a64_peek(g,1)=="==" || a64_peek(g,1)=="!=") {
-    let left_known:bol=a64_kind(g)==5 || a64_index(g.str_names,a64_text(g))>=0
-    let right_known:bol=a64_kind_at(g,2)==5 || a64_index(g.str_names,a64_peek(g,2))>=0
+    let left_known:bol=a64_kind(g)==5 || scan_blob_last_index(g.str_names,a64_text(g))>=0
+    let right_known:bol=a64_kind_at(g,2)==5 || scan_blob_last_index(g.str_names,a64_peek(g,2))>=0
     if left_known && right_known {
       g=a64_parse_known_string(g)
       let left_text:str=g.tmp_str
@@ -544,7 +513,7 @@ fn a64_assign_rhs(var g:AGen,name:str)->AGen {
   // pos is just after "="
   if a64_text(g)=="[" {
     if g.in_fn { g.err_id=1; ret g }
-    if a64_index(g.names,name)>=0 || a64_index(g.str_names,name)>=0 { g.err_id=1; ret g }
+    if scan_blob_last_index(g.names,name)>=0 || scan_blob_last_index(g.str_names,name)>=0 { g.err_id=1; ret g }
     let start_pos:i32=g.pos
     var commas:i32=0
     var depth:i32=0
@@ -564,7 +533,7 @@ fn a64_assign_rhs(var g:AGen,name:str)->AGen {
     if scan==start_pos+1 { elems=0 }
     let lab:i32=len(g.label_pos)
     g=a64_new_label(g)
-    let existing:i32=a64_index(g.arr_names,name)
+    let existing:i32=scan_blob_last_index(g.arr_names,name)
     if existing>=0 {
       g.arr_lens[existing]=elems
       g.arr_labels[existing]=lab
@@ -584,7 +553,7 @@ fn a64_assign_rhs(var g:AGen,name:str)->AGen {
     ret a64_expect(g,"]")
   }
   if a64_string_ahead(g,false) {
-    if a64_index(g.names,name)>=0 || a64_index(g.arr_names,name)>=0 { g.err_id=1; ret g }
+    if scan_blob_last_index(g.names,name)>=0 || scan_blob_last_index(g.arr_names,name)>=0 { g.err_id=1; ret g }
     g=a64_parse_known_string(g)
     ret a64_add_string(g,name,g.tmp_str)
   }
@@ -660,8 +629,8 @@ fn a64_stmt(var g:AGen)->AGen {
     let name:str=a64_text(g)
     g.pos=g.pos+1
     g=a64_expect(g,"in")
-    if g.in_fn==false && a64_index(g.arr_names,a64_text(g))>=0 && a64_peek(g,1)!=".." && a64_peek(g,1)!="..=" {
-      let arr_idx:i32=a64_index(g.arr_names,a64_text(g))
+    if g.in_fn==false && scan_blob_last_index(g.arr_names,a64_text(g))>=0 && a64_peek(g,1)!=".." && a64_peek(g,1)!="..=" {
+      let arr_idx:i32=scan_blob_last_index(g.arr_names,a64_text(g))
       g.pos=g.pos+1
       g=a64_declare(g,name)
       if g.err_id!=0 { ret g }
@@ -811,7 +780,7 @@ fn a64_stmt(var g:AGen)->AGen {
   }
   if a64_kind(g)==1 && a64_peek(g,1)=="[" {
     let aname:str=word
-    let aidx3:i32=a64_index(g.arr_names,aname)
+    let aidx3:i32=scan_blob_last_index(g.arr_names,aname)
     if g.in_fn || aidx3<0 { g.err_id=1; g.pos=g.pos+1; ret g }
     g.pos=g.pos+2
     g=a64_expr(g)
@@ -956,7 +925,7 @@ fn a64_patch(var g:AGen)->array {
 fn a64_collect_fn(var g:AGen,at:i32)->AGen {
   g.pos=at+1
   let name:str=a64_text(g)
-  if a64_index(g.fn_names,name)>=0 { g.err_id=1; ret g }
+  if scan_blob_last_index(g.fn_names,name)>=0 { g.err_id=1; ret g }
   g.pos=g.pos+1
   g=a64_expect(g,"(")
   var params:str="|"
@@ -1076,7 +1045,7 @@ fn a64_scan_locals(var g:AGen,body_at:i32,params:str)->str {
         cand=a64_text(g)
       }
     }
-    if len(cand)>0 && a64_index(locals,cand)<0 {
+    if len(cand)>0 && scan_blob_last_index(locals,cand)<0 {
       locals=locals+cand+"|"
     }
     i=i+1
@@ -1151,7 +1120,7 @@ fn a64_emit_fn(var g:AGen,fidx:i32)->AGen {
 fn a64_tok(src:str,toks:array,i:i32)->str {
   if i<0 || i>=len(toks) { ret "" }
   let tok:i64=toks[i]
-  ret str.slice(src,scan_start(tok),scan_start(tok)+scan_length(tok))
+  ret scan_token_text(src,tok)
 }
 fn a64_csv_count(csv:str)->i32 {
   if len(csv)==0 { ret 0 }
@@ -1205,12 +1174,12 @@ fn a64_se_copy(src:str,toks:array,from_at:i32,to_at:i32,svars:str,evars:str,snam
   whl i<to_at {
     let w:str=a64_tok(src,toks,i)
     if w=="mtc" || w=="match" || w=="stc" || w=="struct" || w=="enm" || w=="enum" { ret "" }
-    if a64_index(snames,w)>=0 || a64_index(enames,w)>=0 { ret "" }
-    if a64_index(svars,w)>=0 {
+    if scan_blob_last_index(snames,w)>=0 || scan_blob_last_index(enames,w)>=0 { ret "" }
+    if scan_blob_last_index(svars,w)>=0 {
       if a64_tok(src,toks,i+1)!="." { ret "" }
       built=built+w+"_"+a64_tok(src,toks,i+2)+" "
       i=i+3
-    } els if a64_index(evars,w)>=0 {
+    } els if scan_blob_last_index(evars,w)>=0 {
       ret ""
     } els {
       built=built+w+" "
@@ -1234,7 +1203,7 @@ fn a64_se_expand(src:str)->str {
     if w=="stc" || w=="struct" {
       let name:str=a64_tok(src,toks,i+1)
       if len(name)==0 || a64_tok(src,toks,i+2)!="{" { ret "" }
-      if a64_index(snames,name)>=0 { ret "" }
+      if scan_blob_last_index(snames,name)>=0 { ret "" }
       var fields:str=""
       var field_types:str=""
       i=i+3
@@ -1257,7 +1226,7 @@ fn a64_se_expand(src:str)->str {
     } els if w=="enm" || w=="enum" {
       let name2:str=a64_tok(src,toks,i+1)
       if len(name2)==0 || a64_tok(src,toks,i+2)!="{" { ret "" }
-      if a64_index(enames,name2)>=0 { ret "" }
+      if scan_blob_last_index(enames,name2)>=0 { ret "" }
       var variants:str=""
       var payload:str=""
       i=i+3
@@ -1307,17 +1276,17 @@ fn a64_se_expand(src:str)->str {
     if a64_tok(src,toks,k)=="=" { rhs=a64_tok(src,toks,k+1) }
     var stype:str=""
     var etype:str=""
-    if a64_index(snames,declared)>=0 { stype=declared }
-    if a64_index(enames,declared)>=0 { etype=declared }
-    if a64_index(snames,rhs)>=0 && a64_tok(src,toks,k+2)=="{" { stype=rhs }
-    if a64_index(enames,rhs)>=0 && a64_tok(src,toks,k+2)=="." { etype=rhs }
+    if scan_blob_last_index(snames,declared)>=0 { stype=declared }
+    if scan_blob_last_index(enames,declared)>=0 { etype=declared }
+    if scan_blob_last_index(snames,rhs)>=0 && a64_tok(src,toks,k+2)=="{" { stype=rhs }
+    if scan_blob_last_index(enames,rhs)>=0 && a64_tok(src,toks,k+2)=="." { etype=rhs }
     if len(vname)>0 && len(stype)>0 {
-      let at:i32=a64_index(svars,vname)
+      let at:i32=scan_blob_last_index(svars,vname)
       if at>=0 && a64_semi_item(svtypes,at)!=stype { ret "" }
       if at<0 { svars=svars+vname+"|"; svtypes=svtypes+stype+";" }
     }
     if len(vname)>0 && len(etype)>0 {
-      let at2:i32=a64_index(evars,vname)
+      let at2:i32=scan_blob_last_index(evars,vname)
       if at2>=0 && a64_semi_item(evtypes,at2)!=etype { ret "" }
       if at2<0 { evars=evars+vname+"|"; evtypes=evtypes+etype+";" }
     }
@@ -1349,15 +1318,15 @@ fn a64_se_expand(src:str)->str {
       var valvar:str=""
       var etype2:str=""
       var arms_at:i32=0
-      if a64_index(evars,a64_tok(src,toks,i+1))>=0 && a64_tok(src,toks,i+2)=="{" {
+      if scan_blob_last_index(evars,a64_tok(src,toks,i+1))>=0 && a64_tok(src,toks,i+2)=="{" {
         let sname:str=a64_tok(src,toks,i+1)
         tagvar=sname+"_tag"
         valvar=sname+"_val"
-        etype2=a64_semi_item(evtypes,a64_index(evars,sname))
+        etype2=a64_semi_item(evtypes,scan_blob_last_index(evars,sname))
         arms_at=i+3
-      } els if a64_index(enames,a64_tok(src,toks,i+1))>=0 && a64_tok(src,toks,i+2)=="." {
+      } els if scan_blob_last_index(enames,a64_tok(src,toks,i+1))>=0 && a64_tok(src,toks,i+2)=="." {
         etype2=a64_tok(src,toks,i+1)
-        let eidx:i32=a64_index(enames,etype2)
+        let eidx:i32=scan_blob_last_index(enames,etype2)
         let variant:str=a64_tok(src,toks,i+3)
         let vidx:i32=a64_csv_index(a64_semi_item(evariants,eidx),variant)
         if vidx<0 || vidx>9 { ret "" }
@@ -1388,7 +1357,7 @@ fn a64_se_expand(src:str)->str {
       } els {
         ret ""
       }
-      let variants2:str=a64_semi_item(evariants,a64_index(enames,etype2))
+      let variants2:str=a64_semi_item(evariants,scan_blob_last_index(enames,etype2))
       var first:bol=true
       var saw_wild:bol=false
       i=arms_at
@@ -1445,9 +1414,9 @@ fn a64_se_expand(src:str)->str {
       var handled:bol=false
       if a64_tok(src,toks,k2)=="=" {
         let rhs2:str=a64_tok(src,toks,k2+1)
-        if a64_index(snames,rhs2)>=0 && a64_tok(src,toks,k2+2)=="{" {
-          let fields2:str=a64_semi_item(sfields,a64_index(snames,rhs2))
-          let ftypes2:str=a64_semi_item(sfield_types,a64_index(snames,rhs2))
+        if scan_blob_last_index(snames,rhs2)>=0 && a64_tok(src,toks,k2+2)=="{" {
+          let fields2:str=a64_semi_item(sfields,scan_blob_last_index(snames,rhs2))
+          let ftypes2:str=a64_semi_item(sfield_types,scan_blob_last_index(snames,rhs2))
           for f in 0..a64_csv_count(fields2) {
             built=built+"var "+vname2+"_"+a64_csv_item(fields2,f)+":"+a64_csv_item(ftypes2,f)+"=0 ; "
           }
@@ -1476,8 +1445,8 @@ fn a64_se_expand(src:str)->str {
           if p2>=n { ret "" }
           i=p2+1
           handled=true
-        } els if a64_index(enames,rhs2)>=0 && a64_tok(src,toks,k2+2)=="." {
-          let eidx2:i32=a64_index(enames,rhs2)
+        } els if scan_blob_last_index(enames,rhs2)>=0 && a64_tok(src,toks,k2+2)=="." {
+          let eidx2:i32=scan_blob_last_index(enames,rhs2)
           let variant2:str=a64_tok(src,toks,k2+3)
           let vidx2:i32=a64_csv_index(a64_semi_item(evariants,eidx2),variant2)
           if vidx2<0 || vidx2>9 { ret "" }
@@ -1504,30 +1473,30 @@ fn a64_se_expand(src:str)->str {
           i=p3
           handled=true
         }
-      } els if (w2=="var" || w2=="let") && a64_index(snames,declared2)>=0 {
-        let fields3:str=a64_semi_item(sfields,a64_index(snames,declared2))
-        let ftypes3:str=a64_semi_item(sfield_types,a64_index(snames,declared2))
+      } els if (w2=="var" || w2=="let") && scan_blob_last_index(snames,declared2)>=0 {
+        let fields3:str=a64_semi_item(sfields,scan_blob_last_index(snames,declared2))
+        let ftypes3:str=a64_semi_item(sfield_types,scan_blob_last_index(snames,declared2))
         for f2 in 0..a64_csv_count(fields3) {
           built=built+"var "+vname2+"_"+a64_csv_item(fields3,f2)+":"+a64_csv_item(ftypes3,f2)+"=0 ; "
         }
         i=k2
         handled=true
-      } els if (w2=="var" || w2=="let") && a64_index(enames,declared2)>=0 {
+      } els if (w2=="var" || w2=="let") && scan_blob_last_index(enames,declared2)>=0 {
         built=built+vname2+"_tag=0 ; "+vname2+"_val=0 ; "
         i=k2
         handled=true
       }
       if handled==false {
-        if a64_index(svars,w2)>=0 {
+        if scan_blob_last_index(svars,w2)>=0 {
           if a64_tok(src,toks,i+1)!="." { ret "" }
-          let svtype:str=a64_semi_item(svtypes,a64_index(svars,w2))
-          let fields4:str=a64_semi_item(sfields,a64_index(snames,svtype))
+          let svtype:str=a64_semi_item(svtypes,scan_blob_last_index(svars,w2))
+          let fields4:str=a64_semi_item(sfields,scan_blob_last_index(snames,svtype))
           if a64_csv_index(fields4,a64_tok(src,toks,i+2))<0 { ret "" }
           built=built+w2+"_"+a64_tok(src,toks,i+2)+" "
           i=i+3
-        } els if a64_index(evars,w2)>=0 {
+        } els if scan_blob_last_index(evars,w2)>=0 {
           ret ""
-        } els if a64_index(snames,w2)>=0 || a64_index(enames,w2)>=0 {
+        } els if scan_blob_last_index(snames,w2)>=0 || scan_blob_last_index(enames,w2)>=0 {
           ret ""
         } els {
           built=built+w2+" "

@@ -13,7 +13,7 @@ use "file_scanner.tk"
 fn sm_text(src:str,toks:array,at:i32)->str {
   if at<0 || at>=len(toks) { ret "" }
   let tok:i64=toks[at]
-  ret str.slice(src,scan_start(tok),scan_start(tok)+scan_length(tok))
+  ret scan_token_text(src,tok)
 }
 fn sm_compound(word:str)->bol {
   ret word=="+=" || word=="-=" || word=="*=" || word=="/=" || word=="%="

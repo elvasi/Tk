@@ -112,6 +112,7 @@ test: $(TK)
 	./$(TK) run compiler/type_checker.tk
 	./$(TK) run compiler/interpreter.tk
 	./$(TK) run compiler/codegen.tk
+	./$(TK) run compiler/byte_writer.tk
 	./$(TK) run compiler/elf_writer.tk
 	./$(TK) run compiler/native_codegen.tk
 	./$(TK) run compiler/win64_codegen.tk
@@ -195,6 +196,8 @@ test-native: $(TK)
 	./build/interpreter.tke
 	./$(TK) build compiler/codegen.tk -o build/codegen.tke
 	./build/codegen.tke
+	./$(TK) build compiler/byte_writer.tk -o build/byte_writer.tke
+	./build/byte_writer.tke
 	./$(TK) build compiler/elf_writer.tk -o build/elf_writer.tke
 	./build/elf_writer.tke
 	@chmod +x build/tk_elf_test && ./build/tk_elf_test | grep -qx "Tk ELF" && echo "Tk ELF executable: PASS"

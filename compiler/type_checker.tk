@@ -28,12 +28,6 @@
 
 use "parser.tk"
 
-fn tc_num(var n:i64)->str {
-  if n==0 { ret "0" }
-  var digits:str=""
-  whl n>0 { digits=str.slice("0123456789",n%10,n%10+1)+digits; n=n/10 }
-  ret digits
-}
 fn tc_kind(var p:Parser,node:i32)->i32 { ret p.ast[node]%32 }
 
 fn tc_has_ancestor(var p:Parser,node:i32,kind:i32)->bol {
@@ -50,13 +44,13 @@ fn tc_fn_name_at(var p:Parser,node:i32)->str {
   let at:i32=p.ast[node]/32
   if at>=len(p.tokens) { ret "" }
   let tok:i64=p.tokens[at]
-  ret str.slice(p.src,scan_start(tok),scan_start(tok)+scan_length(tok))
+  ret scan_token_text(p.src,tok)
 }
 
 fn tc_token_text(var p:Parser,at:i32)->str {
   if at<0 || at>=len(p.tokens) { ret "" }
   let tok:i64=p.tokens[at]
-  ret str.slice(p.src,scan_start(tok),scan_start(tok)+scan_length(tok))
+  ret scan_token_text(p.src,tok)
 }
 
 fn tc_ancestor_node(var p:Parser,node:i32,kind:i32)->i32 {
@@ -778,7 +772,7 @@ fn tc_check(var p:Parser,imported:str)->i32 {
   for d in 0..len(p.ast) {
     if tc_kind(p,d)==9 {
       let anc:i32=tc_ancestor_node(p,d,1)
-      if anc>=0 { fns_with_ret=fns_with_ret+tc_num(anc)+"|" }
+      if anc>=0 { fns_with_ret=fns_with_ret+scan_num_text(anc)+"|" }
     }
   }
   for i in 0..len(p.ast) {
@@ -793,7 +787,7 @@ fn tc_check(var p:Parser,imported:str)->i32 {
         errors=errors+1
       }
       if tc_fn_return_family(p,i)!="v0d" {
-        if !str.contains(fns_with_ret,"|"+tc_num(i)+"|") {
+        if !str.contains(fns_with_ret,"|"+scan_num_text(i)+"|") {
           out("TK type error: missing return in",fname)
           errors=errors+1
         }
@@ -1000,7 +994,7 @@ fn tc_imported_names_seen(path:str,src:str,seen_in:str)->str {
         for j in 0..len(qtoks)-1 {
           if scan_token_is(qsrc,qtoks[j],"fn") || scan_token_is(qsrc,qtoks[j],"stc") || scan_token_is(qsrc,qtoks[j],"struct") {
             let ntok:i64=qtoks[j+1]
-            names=names+str.slice(qsrc,scan_start(ntok),scan_start(ntok)+scan_length(ntok))+"|"
+            names=names+scan_token_text(qsrc,ntok)+"|"
           }
         }
         names=names+tc_imported_names_seen(full,fs.read(full),seen)

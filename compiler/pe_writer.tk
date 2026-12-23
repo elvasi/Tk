@@ -7,41 +7,9 @@
 // Winsock stage 1 (8 functions, IAT at code_len+216). Code bytes
 // are supplied by the caller; pe_hello_code() is a proof using IAT.
 
-stc PeBytes { buf:array }
-fn pe_put8(var b:PeBytes,v:i64)->PeBytes {
-  var bval:i64=v%256
-  if bval<0 { bval=bval+256 }
-  b.buf=push(b.buf,bval)
-  ret b
-}
-fn pe_put16(var b:PeBytes,v:i64)->PeBytes { b=pe_put8(b,v); ret pe_put8(b,v/256) }
-fn pe_put32(var b:PeBytes,var v:i64)->PeBytes {
-  for i in 0..4 {
-    var bval:i64=v%256
-    if bval<0 { bval=bval+256 }
-    b=pe_put8(b,bval)
-    v=(v-bval)/256
-  }
-  ret b
-}
-fn pe_put64(var b:PeBytes,var v:i64)->PeBytes { for i in 0..8 { b=pe_put8(b,v); v=v/256 } ret b }
-fn pe_put_bytes(var b:PeBytes,src:array)->PeBytes { for i in 0..len(src) { b=pe_put8(b,src[i]) } ret b }
+use "byte_writer.tk"
 
-fn pe_align(v:i64,a:i64)->i64 { ret (v+a-1)/a*a }
 fn pe_iat_rva(code_len:i64)->i64 { ret 4096+code_len+128 }
-fn pe_patch32(var code:array,at:i64,var v:i64)->array {
-  for i in 0..4 {
-    var bval:i64=v%256
-    if bval<0 { bval=bval+256 }
-    code[at+i]=bval
-    v=(v-bval)/256
-  }
-  ret code
-}
-fn pe_put_at(var b:PeBytes,at:i64,v:i64)->PeBytes {
-  whl len(b.buf)<at { b.buf=push(b.buf,0) }
-  ret pe_put8(b,v)
-}
 fn pe_executable(code:array)->array {
   let sec_rva:i64=4096
   let hdr:i64=512
@@ -81,76 +49,74 @@ fn pe_executable(code:array)->array {
     }
   }
   let total_size:i64=cursor
-  let sec_size:i64=pe_align(total_size,512)
-  var b:PeBytes=PeBytes{buf:[]}
-  b=pe_put_bytes(b,[77,90])
-  b=pe_put_at(b,60,128); b=pe_put_bytes(b,[0,0,0])
-  b=pe_put_at(b,128,80); b=pe_put_bytes(b,[69,0,0])
-  b=pe_put16(b,34404); b=pe_put16(b,1); b=pe_put32(b,0); b=pe_put32(b,0); b=pe_put32(b,0)
-  b=pe_put16(b,240); b=pe_put16(b,34)
+  let sec_size:i64=bw_align(total_size,512)
+  var b:Bytes=bw_new()
+  b=bw_put_bytes(b,[77,90])
+  b=bw_put_at(b,60,128); b=bw_put_bytes(b,[0,0,0])
+  b=bw_put_at(b,128,80); b=bw_put_bytes(b,[69,0,0])
+  b=bw_put16(b,34404); b=bw_put16(b,1); b=bw_put32(b,0); b=bw_put32(b,0); b=bw_put32(b,0)
+  b=bw_put16(b,240); b=bw_put16(b,34)
   // optional header PE32+
-  b=pe_put16(b,523); b=pe_put8(b,0); b=pe_put8(b,0)
-  b=pe_put32(b,sec_size); b=pe_put32(b,0); b=pe_put32(b,0)
-  b=pe_put32(b,sec_rva); b=pe_put32(b,sec_rva)
-  b=pe_put64(b,5368709120)
-  b=pe_put32(b,4096); b=pe_put32(b,512)
-  b=pe_put16(b,6); b=pe_put16(b,0); b=pe_put16(b,0); b=pe_put16(b,0); b=pe_put16(b,6); b=pe_put16(b,0)
-  b=pe_put32(b,0); b=pe_put32(b,pe_align(sec_rva+total_size,4096)); b=pe_put32(b,hdr); b=pe_put32(b,0)
-  b=pe_put16(b,3); b=pe_put16(b,0)
-  b=pe_put64(b,268435456); b=pe_put64(b,67108864); b=pe_put64(b,1048576); b=pe_put64(b,4096)
-  b=pe_put32(b,0); b=pe_put32(b,16)
-  b=pe_put64(b,0)
-  b=pe_put32(b,sec_rva+imp_off); b=pe_put32(b,60)
-  for i in 0..14 { b=pe_put64(b,0) }
+  b=bw_put16(b,523); b=bw_put8(b,0); b=bw_put8(b,0)
+  b=bw_put32(b,sec_size); b=bw_put32(b,0); b=bw_put32(b,0)
+  b=bw_put32(b,sec_rva); b=bw_put32(b,sec_rva)
+  b=bw_put64(b,5368709120)
+  b=bw_put32(b,4096); b=bw_put32(b,512)
+  b=bw_put16(b,6); b=bw_put16(b,0); b=bw_put16(b,0); b=bw_put16(b,0); b=bw_put16(b,6); b=bw_put16(b,0)
+  b=bw_put32(b,0); b=bw_put32(b,bw_align(sec_rva+total_size,4096)); b=bw_put32(b,hdr); b=bw_put32(b,0)
+  b=bw_put16(b,3); b=bw_put16(b,0)
+  b=bw_put64(b,268435456); b=bw_put64(b,67108864); b=bw_put64(b,1048576); b=bw_put64(b,4096)
+  b=bw_put32(b,0); b=bw_put32(b,16)
+  b=bw_put64(b,0)
+  b=bw_put32(b,sec_rva+imp_off); b=bw_put32(b,60)
+  for i in 0..14 { b=bw_put64(b,0) }
   // section header .text
-  b=pe_put_bytes(b,[46,116,101,120,116,0,0,0])
-  b=pe_put32(b,total_size); b=pe_put32(b,sec_rva); b=pe_put32(b,sec_size); b=pe_put32(b,hdr)
-  b=pe_put32(b,0); b=pe_put32(b,0); b=pe_put16(b,0); b=pe_put16(b,0)
-  b=pe_put32(b,0-536870880)
-  whl len(b.buf)<hdr { b.buf=push(b.buf,0) }
-  b=pe_put_bytes(b,code)
+  b=bw_put_bytes(b,[46,116,101,120,116,0,0,0])
+  b=bw_put32(b,total_size); b=bw_put32(b,sec_rva); b=bw_put32(b,sec_size); b=bw_put32(b,hdr)
+  b=bw_put32(b,0); b=bw_put32(b,0); b=bw_put16(b,0); b=bw_put16(b,0)
+  b=bw_put32(b,0-536870880)
+  b=bw_pad_to(b,hdr)
+  b=bw_put_bytes(b,code)
   // import directory: kernel32 + ws2_32 descriptors + null descriptor
-  b=pe_put32(b,sec_rva+ilt_off); b=pe_put32(b,0); b=pe_put32(b,0)
-  b=pe_put32(b,sec_rva+dll_off); b=pe_put32(b,sec_rva+iat_off)
-  b=pe_put32(b,sec_rva+ilt_ws_off); b=pe_put32(b,0); b=pe_put32(b,0)
-  b=pe_put32(b,sec_rva+ws_dll_off); b=pe_put32(b,sec_rva+iat_ws_off)
-  for i in 0..5 { b=pe_put32(b,0) }
-  whl len(b.buf)<hdr+iat_off { b.buf=push(b.buf,0) }
+  b=bw_put32(b,sec_rva+ilt_off); b=bw_put32(b,0); b=bw_put32(b,0)
+  b=bw_put32(b,sec_rva+dll_off); b=bw_put32(b,sec_rva+iat_off)
+  b=bw_put32(b,sec_rva+ilt_ws_off); b=bw_put32(b,0); b=bw_put32(b,0)
+  b=bw_put32(b,sec_rva+ws_dll_off); b=bw_put32(b,sec_rva+iat_ws_off)
+  for i in 0..5 { b=bw_put32(b,0) }
+  b=bw_pad_to(b,hdr+iat_off)
   // kernel32 IAT, then ws2_32 IAT, then both ILTs (same contents)
   for rep in 0..2 {
-    for ei in 0..len(entry_off) { b=pe_put64(b,sec_rva+entry_off[ei]) }
-    b=pe_put64(b,0)
-    for ei in 0..len(ws_entry_off) { b=pe_put64(b,sec_rva+ws_entry_off[ei]) }
-    b=pe_put64(b,0)
+    for ei in 0..len(entry_off) { b=bw_put64(b,sec_rva+entry_off[ei]) }
+    b=bw_put64(b,0)
+    for ei in 0..len(ws_entry_off) { b=bw_put64(b,sec_rva+ws_entry_off[ei]) }
+    b=bw_put64(b,0)
   }
-  let dll_name:str="kernel32.dll"
-  for i in 0..len(dll_name) { b=pe_put8(b,dll_name[i]) }
-  b=pe_put8(b,0); b=pe_put8(b,0)
+  b=bw_put_text(b,"kernel32.dll")
+  b=bw_put8(b,0); b=bw_put8(b,0)
   start=0
   for ni in 0..len(names) {
     if names[ni]==124 {
-      b=pe_put16(b,0)
-      for k in start..ni { b=pe_put8(b,names[k]) }
-      b=pe_put8(b,0)
-      if (ni-start)%2==0 { b=pe_put8(b,0) }
+      b=bw_put16(b,0)
+      for k in start..ni { b=bw_put8(b,names[k]) }
+      b=bw_put8(b,0)
+      if (ni-start)%2==0 { b=bw_put8(b,0) }
       start=ni+1
     }
   }
-  let ws_dll_name:str="ws2_32.dll"
-  for i in 0..len(ws_dll_name) { b=pe_put8(b,ws_dll_name[i]) }
-  b=pe_put8(b,0); b=pe_put8(b,0)
+  b=bw_put_text(b,"ws2_32.dll")
+  b=bw_put8(b,0); b=bw_put8(b,0)
   start=0
   for ni in 0..len(ws_names) {
     if ws_names[ni]==124 {
-      b=pe_put16(b,0)
-      for k in start..ni { b=pe_put8(b,ws_names[k]) }
-      b=pe_put8(b,0)
-      if (ni-start)%2==0 { b=pe_put8(b,0) }
+      b=bw_put16(b,0)
+      for k in start..ni { b=bw_put8(b,ws_names[k]) }
+      b=bw_put8(b,0)
+      if (ni-start)%2==0 { b=bw_put8(b,0) }
       start=ni+1
     }
   }
-  whl len(b.buf)<hdr+sec_size { b.buf=push(b.buf,0) }
-  ret b.buf
+  b=bw_pad_to(b,hdr+sec_size)
+  ret b.data
 }
 fn pe_hello_code()->array {
   // sub rsp,56; GetStdHandle(-11); WriteFile(h,msg,9,&written,NULL); ExitProcess(0)
@@ -161,10 +127,10 @@ fn pe_hello_code()->array {
   let msg:str="Tk PE ok\n"
   for i in 0..len(msg) { code=push(code,msg[i]) }
   let iat:i64=pe_iat_rva(len(code))
-  code=pe_patch32(code,11,iat-(4096+15))
-  code=pe_patch32(code,21,(4096+59)-(4096+25))
-  code=pe_patch32(code,47,(iat+8)-(4096+51))
-  code=pe_patch32(code,55,(iat+16)-(4096+59))
+  code=bw_patch32(code,11,iat-(4096+15))
+  code=bw_patch32(code,21,(4096+59)-(4096+25))
+  code=bw_patch32(code,47,(iat+8)-(4096+51))
+  code=bw_patch32(code,55,(iat+16)-(4096+59))
   ret code
 }
 fn main()->i32 {

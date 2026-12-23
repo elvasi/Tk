@@ -1,0 +1,63 @@
+#tk 0.1
+#mode app
+
+// Shared little-endian byte writer for the ELF, PE and Mach-O
+// writers: one implementation instead of three copies. Every value
+// is reduced to a byte in 0..255, so negative fields (for example
+// PE characteristics) encode the same in all three writers.
+
+stc Bytes { data:array }
+
+fn bw_new()->Bytes { ret Bytes{data:[]} }
+fn bw_byte(v:i64)->i64 {
+  var bval:i64=v%256
+  if bval<0 { bval=bval+256 }
+  ret bval
+}
+fn bw_put8(var b:Bytes,v:i64)->Bytes { b.data=push(b.data,bw_byte(v)); ret b }
+fn bw_putn(var b:Bytes,var v:i64,n:i32)->Bytes {
+  for i in 0..n {
+    let bval:i64=bw_byte(v)
+    b=bw_put8(b,bval)
+    v=(v-bval)/256
+  }
+  ret b
+}
+fn bw_put16(var b:Bytes,v:i64)->Bytes { ret bw_putn(b,v,2) }
+fn bw_put32(var b:Bytes,v:i64)->Bytes { ret bw_putn(b,v,4) }
+fn bw_put64(var b:Bytes,v:i64)->Bytes { ret bw_putn(b,v,8) }
+fn bw_put_bytes(var b:Bytes,src:array)->Bytes {
+  for i in 0..len(src) { b=bw_put8(b,src[i]) }
+  ret b
+}
+fn bw_put_text(var b:Bytes,text:str)->Bytes {
+  for i in 0..len(text) { b=bw_put8(b,text[i]) }
+  ret b
+}
+fn bw_align(v:i64,a:i64)->i64 { ret (v+a-1)/a*a }
+fn bw_pad_to(var b:Bytes,total:i64)->Bytes {
+  whl len(b.data)<total { b.data=push(b.data,0) }
+  ret b
+}
+fn bw_put_at(var b:Bytes,at:i64,v:i64)->Bytes { ret bw_put8(bw_pad_to(b,at),v) }
+fn bw_patch32(var code:array,at:i64,var v:i64)->array {
+  for i in 0..4 {
+    let bval:i64=bw_byte(v)
+    code[at+i]=bval
+    v=(v-bval)/256
+  }
+  ret code
+}
+
+fn main()->i32 {
+  var b:Bytes=bw_new()
+  b=bw_put32(b,0-1)
+  b=bw_put16(b,34404)
+  b=bw_put_text(b,"Tk")
+  b=bw_pad_to(b,10)
+  if len(b.data)!=10 || b.data[0]!=255 || b.data[3]!=255 { out("Tk byte writer: FAIL"); ret 1 }
+  if b.data[4]!=100 || b.data[5]!=134 || b.data[6]!=84 || b.data[7]!=107 { out("Tk byte writer: FAIL text"); ret 1 }
+  if bw_align(513,512)!=1024 { out("Tk byte writer: FAIL align"); ret 1 }
+  out("Tk byte writer: PASS")
+  ret 0
+}

@@ -4,54 +4,41 @@
 // Tk-written ELF writer (first stage): writes a complete x86-64 Linux
 // ELF executable byte by byte in Tk. No assembler, no linker, no C.
 // The payload is hand-encoded machine code for now (write + exit
-// syscalls); feeding it from compiler/codegen.tk is the next stage.
+// syscalls); feeding it from compiler/native_codegen.tk.
 
-stc Bytes { data:array }
-fn put8(var b:Bytes,v:i64)->Bytes { b.data=push(b.data,v%256); ret b }
-fn put16(var b:Bytes,v:i64)->Bytes { b=put8(b,v); ret put8(b,v/256) }
-fn put32(var b:Bytes,var v:i64)->Bytes {
-  for i in 0..4 { b=put8(b,v); v=v/256 }
-  ret b
-}
-fn put64(var b:Bytes,var v:i64)->Bytes {
-  for i in 0..8 { b=put8(b,v); v=v/256 }
-  ret b
-}
-fn put_bytes(var b:Bytes,src:array)->Bytes {
-  for i in 0..len(src) { b=put8(b,src[i]) }
-  ret b
-}
+use "byte_writer.tk"
+
 
 fn elf_executable(code:array)->array {
   // ELF64 header (64 bytes) + one program header (56 bytes) + code.
   // Loaded at 0x400000, entry right after the headers.
   let header_size:i64=120
   let total:i64=header_size+len(code)
-  var b:Bytes=Bytes{data:[]}
-  b=put_bytes(b,[127,69,76,70,2,1,1,0,0,0,0,0,0,0,0,0])
-  b=put16(b,2)
-  b=put16(b,62)
-  b=put32(b,1)
-  b=put64(b,4194304+header_size)
-  b=put64(b,64)
-  b=put64(b,0)
-  b=put32(b,0)
-  b=put16(b,64)
-  b=put16(b,56)
-  b=put16(b,1)
-  b=put16(b,0)
-  b=put16(b,0)
-  b=put16(b,0)
+  var b:Bytes=bw_new()
+  b=bw_put_bytes(b,[127,69,76,70,2,1,1,0,0,0,0,0,0,0,0,0])
+  b=bw_put16(b,2)
+  b=bw_put16(b,62)
+  b=bw_put32(b,1)
+  b=bw_put64(b,4194304+header_size)
+  b=bw_put64(b,64)
+  b=bw_put64(b,0)
+  b=bw_put32(b,0)
+  b=bw_put16(b,64)
+  b=bw_put16(b,56)
+  b=bw_put16(b,1)
+  b=bw_put16(b,0)
+  b=bw_put16(b,0)
+  b=bw_put16(b,0)
   // program header: PT_LOAD, R+W+X, whole file (argv slot is writable data)
-  b=put32(b,1)
-  b=put32(b,7)
-  b=put64(b,0)
-  b=put64(b,4194304)
-  b=put64(b,4194304)
-  b=put64(b,total)
-  b=put64(b,total)
-  b=put64(b,4096)
-  b=put_bytes(b,code)
+  b=bw_put32(b,1)
+  b=bw_put32(b,7)
+  b=bw_put64(b,0)
+  b=bw_put64(b,4194304)
+  b=bw_put64(b,4194304)
+  b=bw_put64(b,total)
+  b=bw_put64(b,total)
+  b=bw_put64(b,4096)
+  b=bw_put_bytes(b,code)
   ret b.data
 }
 

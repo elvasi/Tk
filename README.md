@@ -56,11 +56,11 @@ Rust: production memory safety and performance; Tk is a 16k-line research langua
 
 Counted from the repository, excluding build output and the local docs archive:
 
-- **16,938 Tk lines** in 183 `.tk` files — **96.1%** of Tk+C lines
+- **16,851 Tk lines** in 184 `.tk` files — **96.1%** of Tk+C lines
 - **680 C lines** (`src/tk.c`) — bootstrap/reference only
-- Compiler: **10,206 Tk lines** in 29 files
+- Compiler: **10,119 Tk lines** in 30 files
 - Tests: 64 files · Examples: 45 · Docs: 32 current files plus 14 design notes and 100 archived per-version records (see [docs/INDEX.md](docs/INDEX.md)) · Stdlib: 17 modules
-- Suites: `make test` **71 PASS**, `make test-native` **77 PASS**, `tk suite` **91 PASS** (all 28 invalid test files rejected by `tk check`), `make trap-test` traps in native/interpreter/C/generated C, ARM64 emulator tests **38 PASS**, `make boot-test` boot stage 2/3 images executed in the real-mode emulator, Tk fuzz **70 PASS**, fuzz differential **60 programs** agree (native/interpreter/ARM64)
+- Suites: `make test` **72 PASS**, `make test-native` **78 PASS**, `tk suite` **91 PASS** (all 28 invalid test files rejected by `tk check`), `make trap-test` traps in native/interpreter/C/generated C, ARM64 emulator tests **38 PASS**, `make boot-test` boot stage 2/3 images executed in the real-mode emulator, Tk fuzz **70 PASS**, fuzz differential **60 programs** agree (native/interpreter/ARM64)
 - Bootstrap: Tk driver recompiles itself **byte-identically**
 - Benchmark (loop 0..100M): Tk native 0.184s, Python 12.218s, about **66x**; fib(32): Tk 0.040s, C -O2 0.009s, Python 0.504s
 

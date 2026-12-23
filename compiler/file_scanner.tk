@@ -67,7 +67,67 @@ fn scan_pack(kind:i32,start:i32,tok_len:i32)->i64 {
 fn scan_kind(word:i64)->i32 { ret word%16 }
 fn scan_length(word:i64)->i32 { ret (word/16)%1048576 }
 fn scan_start(word:i64)->i32 { ret word/16777216 }
+fn scan_token_text(src:str,tok:i64)->str {
+  ret str.slice(src,scan_start(tok),scan_start(tok)+scan_length(tok))
+}
+// Decimal text for an integer, including negatives and INT_MIN
+// (digits come from the remainder, so the value is never negated).
+// The one copy: codegen, interpreter and type checker used to each
+// carry their own, with different negative handling.
+fn scan_num_text(var n:i64)->str {
+  if n==0 { ret "0" }
+  let neg:bol=n<0
+  var digits:str=""
+  whl n!=0 {
+    var d:i64=n%10
+    if d<0 { d=0-d }
+    digits=str.slice("0123456789",d,d+1)+digits
+    n=n/10
+  }
+  if neg { ret "-"+digits }
+  ret digits
+}
 
+
+// |a|b|c| name blobs are the compiler's symbol tables. These are
+// the one implementation of their lookups; native codegen, ARM64,
+// the interpreter and codegen each carried a copy before.
+fn scan_blob_index(blob:str,name:str)->i32 {
+  let at:i32=str.find(blob,"|"+name+"|")
+  if at<0 { ret 0-1 }
+  var idx:i32=0
+  for i in 0..at { if blob[i]==124 { idx=idx+1 } }
+  ret idx
+}
+fn scan_blob_last_index(blob:str,name:str)->i32 {
+  var at:i32=str.find(blob,"|"+name+"|")
+  if at<0 { ret 0-1 }
+  var last:i32=at
+  whl at>=0 {
+    last=at
+    let next:i32=str.find(str.slice(blob,at+1,len(blob)),"|"+name+"|")
+    if next<0 { at=0-1 } els { at=at+1+next }
+  }
+  var idx:i32=0
+  for i in 0..last { if blob[i]==124 { idx=idx+1 } }
+  ret idx
+}
+// Value of the last |name:value| entry, or "" when absent. Last
+// wins so a later declaration can refine an earlier type.
+fn scan_blob_value(blob:str,name:str)->str {
+  var at:i32=str.find(blob,"|"+name+":")
+  if at<0 { ret "" }
+  var scan_at:i32=at
+  whl scan_at>=0 {
+    at=scan_at
+    let next:i32=str.find(str.slice(blob,scan_at+1,len(blob)),"|"+name+":")
+    if next<0 { scan_at=0-1 } els { scan_at=scan_at+1+next }
+  }
+  let start:i32=at+len(name)+2
+  var end:i32=start
+  whl end<len(blob) && blob[end]!=124 { end=end+1 }
+  ret str.slice(blob,start,end)
+}
 
 fn scan_blob_has(blob:str,src:str,start:i32,tok_len:i32)->bol {
   let bn:i32=len(blob)
@@ -278,6 +338,10 @@ fn main()->i32 {
   let prefix_tokens:array=scan_text("letter fnord whilex i32x")
   if scan_count_kind(prefix_tokens,1)!=4 { out("SCANNER PREFIX IDENTIFIER FAIL"); failures=failures+1 }
   if len(sample_tokens)<15 { out("SCANNER SAMPLE TOKEN COUNT FAIL"); failures=failures+1 }
+  if scan_token_text(sample,sample_tokens[0])!="#" { out("SCANNER TOKEN TEXT FAIL"); failures=failures+1 }
+  if scan_blob_index("|a|b|a|","b")!=1 || scan_blob_last_index("|a|b|a|","a")!=2 { out("SCANNER BLOB INDEX FAIL"); failures=failures+1 }
+  if scan_blob_value("|x:i32|x:f64|","x")!="f64" || scan_blob_value("|x:i32|","y")!="" { out("SCANNER BLOB VALUE FAIL"); failures=failures+1 }
+  if scan_num_text(0)!="0" || scan_num_text(42)!="42" || scan_num_text(0-42)!="-42" { out("SCANNER NUM TEXT FAIL"); failures=failures+1 }
 
   let bad_tokens:array=scan_text("let s=\"unterminated")
   if scan_count_kind(bad_tokens,9)!=1 { out("SCANNER UNTERMINATED STRING FAIL"); failures=failures+1 }

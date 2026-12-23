@@ -5,73 +5,47 @@
 // One __TEXT segment R+W+X, LC_UNIXTHREAD entry. macOS syscall
 // numbers: write 0x2000004, exit 0x2000001.
 
-stc MachoBytes { buf:array }
-fn mo_put8(var b:MachoBytes,v:i64)->MachoBytes {
-  var bval:i64=v%256
-  if bval<0 { bval=bval+256 }
-  b.buf=push(b.buf,bval)
-  ret b
-}
-fn mo_put16(var b:MachoBytes,v:i64)->MachoBytes { b=mo_put8(b,v); ret mo_put8(b,v/256) }
-fn mo_put32(var b:MachoBytes,var v:i64)->MachoBytes {
-  for i in 0..4 {
-    var bval:i64=v%256
-    if bval<0 { bval=bval+256 }
-    b=mo_put8(b,bval)
-    v=(v-bval)/256
-  }
-  ret b
-}
-fn mo_put64(var b:MachoBytes,var v:i64)->MachoBytes {
-  for i in 0..8 { b=mo_put8(b,v); v=v/256 }
-  ret b
-}
-fn mo_put_bytes(var b:MachoBytes,src:array)->MachoBytes {
-  for i in 0..len(src) { b=mo_put8(b,src[i]) }
-  ret b
-}
-fn mo_align(v:i64,a:i64)->i64 { ret (v+a-1)/a*a }
+use "byte_writer.tk"
 
 fn macho_executable(code:array)->array {
   let hdr:i64=288
   let total:i64=hdr+len(code)
-  let page:i64=mo_align(total,4096)
-  var b:MachoBytes=MachoBytes{buf:[]}
+  let page:i64=bw_align(total,4096)
+  var b:Bytes=bw_new()
   // mach_header_64: magic, cputype x86_64, subtype, MH_EXECUTE, ncmds, sizeofcmds, flags, reserved
-  b=mo_put32(b,4277009103)
-  b=mo_put32(b,16777223)
-  b=mo_put32(b,3)
-  b=mo_put32(b,2)
-  b=mo_put32(b,2)
-  b=mo_put32(b,256)
-  b=mo_put32(b,0)
-  b=mo_put32(b,0)
+  b=bw_put32(b,4277009103)
+  b=bw_put32(b,16777223)
+  b=bw_put32(b,3)
+  b=bw_put32(b,2)
+  b=bw_put32(b,2)
+  b=bw_put32(b,256)
+  b=bw_put32(b,0)
+  b=bw_put32(b,0)
   // LC_SEGMENT_64 __TEXT
-  b=mo_put32(b,25)
-  b=mo_put32(b,72)
-  let segname:str="__TEXT"
-  for i in 0..len(segname) { b=mo_put8(b,segname[i]) }
-  for i in 0..10 { b=mo_put8(b,0) }
-  b=mo_put64(b,4294967296)
-  b=mo_put64(b,page)
-  b=mo_put64(b,0)
-  b=mo_put64(b,page)
-  b=mo_put32(b,7)
-  b=mo_put32(b,7)
-  b=mo_put32(b,0)
-  b=mo_put32(b,0)
+  b=bw_put32(b,25)
+  b=bw_put32(b,72)
+  b=bw_put_text(b,"__TEXT")
+  for i in 0..10 { b=bw_put8(b,0) }
+  b=bw_put64(b,4294967296)
+  b=bw_put64(b,page)
+  b=bw_put64(b,0)
+  b=bw_put64(b,page)
+  b=bw_put32(b,7)
+  b=bw_put32(b,7)
+  b=bw_put32(b,0)
+  b=bw_put32(b,0)
   // LC_UNIXTHREAD, x86_THREAD_STATE64 (flavor 4, count 42)
-  b=mo_put32(b,5)
-  b=mo_put32(b,184)
-  b=mo_put32(b,4)
-  b=mo_put32(b,42)
+  b=bw_put32(b,5)
+  b=bw_put32(b,184)
+  b=bw_put32(b,4)
+  b=bw_put32(b,42)
   // thread state: rax..r15, rip at index 16, rflags, cs, fs, gs
-  for i in 0..16 { b=mo_put64(b,0) }
-  b=mo_put64(b,4294967296+hdr)
-  for i in 0..4 { b=mo_put64(b,0) }
-  b=mo_put_bytes(b,code)
-  whl len(b.buf)<page { b.buf=push(b.buf,0) }
-  ret b.buf
+  for i in 0..16 { b=bw_put64(b,0) }
+  b=bw_put64(b,4294967296+hdr)
+  for i in 0..4 { b=bw_put64(b,0) }
+  b=bw_put_bytes(b,code)
+  b=bw_pad_to(b,page)
+  ret b.data
 }
 
 fn macho_hello_code()->array {
