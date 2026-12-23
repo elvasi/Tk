@@ -1,0 +1,7 @@
+// Base64 stdlib from script mode.
+// Run it:  tk run examples/base64.tk
+use "../stdlib/base64.tk"
+
+encoded=base64_encode_text("Hello, Tk!")
+out(encoded)
+out(base64_decode_text(encoded))

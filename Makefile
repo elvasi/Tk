@@ -168,6 +168,8 @@ test: $(TK)
 	./$(TK) run compiler/primitive_types.tk
 	./$(TK) run tests/primitive_types.tk
 	./$(TK) run tests/narrow_ints.tk
+	./$(TK) run tests/break_fix2_regressions.tk
+	./$(TK) run stdlib/base64.tk
 	./$(TK) run compiler/type_semantics.tk
 	./$(TK) run tests/type_semantics.tk
 

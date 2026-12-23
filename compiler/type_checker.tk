@@ -459,6 +459,109 @@ fn tc_literal_checks(var p:Parser)->i32 {
   ret errors
 }
 
+// Guaranteed-return analysis on tokens: does control always
+// leave through ret before reaching the end of this statement?
+// start is a statement start (ret, if, match, whl true, or a
+// block brace). Conservative: anything unrecognised is false,
+// so a function must end in a shape listed here.
+fn tc_if_returns(var p:Parser,start:i32,brace:i32)->bol;
+fn tc_range_returns(var p:Parser,start:i32)->bol {
+  let w0:str=tc_token_text(p,start)
+  if w0=="ret" || w0=="return" { ret true }
+  if w0=="{" {
+    let bend:i32=tc_matching(p,start,"{","}")
+    if bend<0 { ret false }
+    // A ret directly in this block is reached on every path that
+    // reaches the block end (statements need no semicolons, so
+    // last-statement detection alone misses "out(x) ret 0").
+    var rdepth:i32=1
+    for t in start+1..bend {
+      let rw:str=tc_token_text(p,t)
+      if rw=="{" { rdepth=rdepth+1 }
+      if rw=="}" { rdepth=rdepth-1 }
+      if rdepth==1 && (rw=="ret" || rw=="return") && tc_token_text(p,t-1)!="." { ret true }
+    }
+    // Find the last top-level statement in the block.
+    var stmt_start:i32=start+1
+    var depth:i32=1
+    for t in start+1..bend {
+      let w:str=tc_token_text(p,t)
+      if w=="{" { depth=depth+1 }
+      if w=="}" {
+        depth=depth-1
+        if depth==1 {
+          let nxt:str=tc_token_text(p,t+1)
+          if nxt!="els" && nxt!="else" && nxt!=";" && nxt!="," && nxt!=")" && nxt!="]" && nxt!="." && nxt!="+" && nxt!="-" && nxt!="*" && nxt!="/" && nxt!="%" && nxt!="==" && nxt!="!=" && nxt!="<" && nxt!=">" && nxt!="<=" && nxt!=">=" && nxt!="&&" && nxt!="||" && t+1<bend {
+            stmt_start=t+1
+          }
+        }
+      }
+      if depth==1 && w==";" && t+1<bend { stmt_start=t+1 }
+    }
+    if stmt_start>=bend { ret false }
+    ret tc_range_returns(p,stmt_start)
+  }
+  if w0=="if" {
+    var brace:i32=start+1
+    var paren:i32=0
+    whl brace<len(p.tokens) && !(tc_token_text(p,brace)=="{" && paren==0) {
+      let bw:str=tc_token_text(p,brace)
+      if bw=="(" || bw=="[" { paren=paren+1 }
+      if bw==")" || bw=="]" { paren=paren-1 }
+      brace=brace+1
+    }
+    if brace>=len(p.tokens) { ret false }
+    ret tc_if_returns(p,start,brace)
+  }
+  if w0=="mtc" || w0=="match" {
+    var brace:i32=start+1
+    var paren:i32=0
+    whl brace<len(p.tokens) && !(tc_token_text(p,brace)=="{" && paren==0) {
+      let bw:str=tc_token_text(p,brace)
+      if bw=="(" || bw=="[" { paren=paren+1 }
+      if bw==")" || bw=="]" { paren=paren-1 }
+      brace=brace+1
+    }
+    let mend:i32=tc_matching(p,brace,"{","}")
+    if mend<0 { ret false }
+    var arms:i32=0
+    var all_ret:bol=true
+    var depth:i32=1
+    for t in brace+1..mend {
+      let w:str=tc_token_text(p,t)
+      if w=="{" { depth=depth+1 }
+      if w=="}" { depth=depth-1 }
+      if depth==1 && w=="=>" && tc_token_text(p,t+1)=="{" {
+        arms=arms+1
+        if !tc_range_returns(p,t+1) { all_ret=false }
+      }
+    }
+    ret arms>0 && all_ret
+  }
+  if (w0=="whl" || w0=="while") && tc_token_text(p,start+1)=="true" && tc_token_text(p,start+2)=="{" {
+    let bend:i32=tc_matching(p,start+2,"{","}")
+    if bend<0 { ret false }
+    var depth:i32=1
+    for t in start+3..bend {
+      let w:str=tc_token_text(p,t)
+      if w=="{" { depth=depth+1 }
+      if w=="}" { depth=depth-1 }
+      if depth==1 && (w=="brk" || w=="break") { ret false }
+    }
+    ret tc_range_returns(p,start+2)
+  }
+  ret false
+}
+fn tc_if_returns(var p:Parser,start:i32,brace:i32)->bol {
+  let bend:i32=tc_matching(p,brace,"{","}")
+  if bend<0 { ret false }
+  if !tc_range_returns(p,brace) { ret false }
+  let nxt:str=tc_token_text(p,bend+1)
+  if nxt!="els" && nxt!="else" { ret false }
+  if tc_token_text(p,bend+2)=="if" { ret tc_range_returns(p,bend+2) }
+  if tc_token_text(p,bend+2)=="{" { ret tc_range_returns(p,bend+2) }
+  ret false
+}
 fn tc_extra_checks(var p:Parser,imported:str)->i32 {
   var errors:i32=tc_literal_checks(p)
   let ntok:i32=len(p.tokens)
@@ -597,14 +700,29 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
     }
   }
   // Declared types in let/var/const and struct fields must be known.
+  var const_depth:i32=0
   for t in 0..ntok {
     let w:str=tc_token_text(p,t)
     if (w=="let" || w=="var" || w=="const") && tc_token_text(p,t-1)!="." {
-      if w=="const" && (scan_kind(p.tokens[t+1])==1 || scan_kind(p.tokens[t+1])==7) { consts=consts+tc_token_text(p,t+1)+"|" }
+      if w=="const" && (scan_kind(p.tokens[t+1])==1 || scan_kind(p.tokens[t+1])==7) {
+        let cname:str=tc_token_text(p,t+1)
+        if const_depth>0 {
+          out("TK type error: const",cname,"must be declared at top level")
+          errors=errors+1
+        }
+        if str.contains(consts,"|"+cname+"|") {
+          out("TK type error: duplicate const",cname)
+          errors=errors+1
+        } els {
+          consts=consts+cname+"|"
+        }
+      }
       if tc_token_text(p,t+2)==":" {
         errors=errors+tc_type_known(p,t+3,structs,enums,imported,generics)
       }
     }
+    if w=="{" { const_depth=const_depth+1 }
+    if w=="}" { const_depth=const_depth-1 }
   }
   for d in 0..len(p.ast) {
     if tc_kind(p,d)==2 {
@@ -771,6 +889,11 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
               if kw=="let" { let_names=let_names+vname+"|" } els { var_names=var_names+vname+"|" }
               if tc_token_text(p,t+2)==":" { decl_types=decl_types+vname+":"+tc_token_text(p,t+3)+"|" }
               if tc_token_text(p,t+2)=="=" && tc_blob_has(enums,tc_token_text(p,t+3)) && tc_token_text(p,t+4)=="." { decl_types=decl_types+vname+":"+tc_token_text(p,t+3)+"|" }
+              if tc_token_text(p,t+2)=="=" && tc_blob_has(structs,tc_token_text(p,t+3)) && tc_token_text(p,t+4)=="{" { decl_types=decl_types+vname+":"+tc_token_text(p,t+3)+"|" }
+              if tc_token_text(p,t+2)=="=" && tc_token_text(p,t+4)=="(" {
+                let rtype2:str=tc_var_family(returns,tc_token_text(p,t+3))
+                if tc_blob_has(structs,rtype2) || tc_blob_has(enums,rtype2) { decl_types=decl_types+vname+":"+rtype2+"|" }
+              }
             }
             // Loop variables are immutable (docs/AI_GUIDE.md, C
             // reference): assigning one used to pass check and
@@ -779,8 +902,70 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
             if kw=="for" && scan_kind(p.tokens[t+1])==1 { let_names=let_names+tc_token_text(p,t+1)+"|" }
             if kw=="=>" && tc_token_text(p,t-1)==")" && scan_kind(p.tokens[t-2])==1 { var_names=var_names+tc_token_text(p,t-2)+"|" }
           }
+          let fname2:str=tc_token_text(p,name_at)
+          let ret_fam:str=tc_var_family(returns,fname2)
+          if fname2=="main" {
+            var pscan:i32=name_at+1
+            whl pscan<body && tc_token_text(p,pscan)!="(" { pscan=pscan+1 }
+            if tc_token_text(p,pscan)=="(" {
+              let pclose:i32=tc_matching(p,pscan,"(",")")
+              if pclose>pscan+1 {
+                out("TK type error: fn main must take no parameters")
+                errors=errors+1
+              }
+              if tc_token_text(p,pclose+1)=="->" {
+                let main_ret:str=tc_family(tc_token_text(p,pclose+2))
+                if main_ret!="int" && main_ret!="v0d" {
+                  out("TK type error: fn main must return an integer or v0d, not",tc_token_text(p,pclose+2))
+                  errors=errors+1
+                }
+              }
+            }
+          }
+          var has_ret:bol=false
           for t in body..body_end {
             let kw:str=tc_token_text(p,t)
+            if (kw=="ret" || kw=="return") && tc_token_text(p,t-1)!="." {
+              has_ret=true
+              if (tc_token_text(p,t+1)=="}" || tc_token_text(p,t+1)==";") && ret_fam!="v0d" && ret_fam!="" {
+                out("TK type error: bare ret in",fname2,"which returns",ret_fam)
+                errors=errors+1
+              }
+            }
+          }
+          if ret_fam!="v0d" && ret_fam!="" && has_ret && !tc_range_returns(p,body) {
+            out("TK type error: missing return on some path in",fname2)
+            errors=errors+1
+          }
+          for t in body..body_end {
+            let kw:str=tc_token_text(p,t)
+            if kw=="==" || kw=="!=" {
+              var eq_bad:bol=false
+              if scan_kind(p.tokens[t-1])==1 && tc_token_text(p,t-2)!="." {
+                let lt:str=tc_var_family(decl_types,tc_token_text(p,t-1))
+                if tc_blob_has(structs,lt) || tc_blob_has(enums,lt) { eq_bad=true }
+              }
+              if scan_kind(p.tokens[t+1])==1 && tc_token_text(p,t+2)!="." {
+                let rt:str=tc_var_family(decl_types,tc_token_text(p,t+1))
+                if tc_blob_has(structs,rt) || tc_blob_has(enums,rt) { eq_bad=true }
+              }
+              if eq_bad {
+                out("TK type error: struct/enum equality is not supported; compare fields or use match")
+                errors=errors+1
+              }
+            }
+            if kw=="for" && tc_token_text(p,t+2)=="in" && tc_token_text(p,t+4)=="{" {
+              var iter_fam:str=tc_literal_family(p,t+3)
+              if iter_fam=="" && scan_kind(p.tokens[t+3])==1 {
+                let itype:str=tc_var_family(decl_types,tc_token_text(p,t+3))
+                if itype!="" { iter_fam=tc_family(itype) }
+                if tc_blob_has(structs,itype) || tc_blob_has(enums,itype) { iter_fam="struct" }
+              }
+              if iter_fam=="str" || iter_fam=="int" || iter_fam=="float" || iter_fam=="bol" || iter_fam=="struct" {
+                out("TK type error: for-in needs an array or a range, not",iter_fam)
+                errors=errors+1
+              }
+            }
             if kw=="=" || kw=="+=" || kw=="-=" || kw=="*=" || kw=="/=" || kw=="%=" {
               let prev_w:str=tc_token_text(p,t-1)
               if scan_kind(p.tokens[t-1])==1 && tc_token_text(p,t-2)=="." && scan_kind(p.tokens[t-3])==1 {
@@ -789,12 +974,12 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
                   out("TK type error: assignment to immutable",base)
                   errors=errors+1
                 }
-              } els if (scan_kind(p.tokens[t-1])==1 || scan_kind(p.tokens[t-1])==7) && tc_token_text(p,t-2)!="let" && tc_token_text(p,t-2)!="var" && tc_token_text(p,t-2)!="const" && tc_token_text(p,t-2)!=":" {
+              } els if (scan_kind(p.tokens[t-1])==1 || scan_kind(p.tokens[t-1])==7) && tc_token_text(p,t-2)!="let" && tc_token_text(p,t-2)!="var" && tc_token_text(p,t-2)!="const" && tc_token_text(p,t-2)!=":"  && tc_token_text(p,t-2)!="." {
                 if str.contains(let_names,"|"+prev_w+"|") && !str.contains(var_names,"|"+prev_w+"|") {
                   out("TK type error: assignment to immutable",prev_w)
                   errors=errors+1
                 }
-                if str.contains(consts,"|"+prev_w+"|") {
+                if str.contains(consts,"|"+prev_w+"|") && !str.contains(var_names,"|"+prev_w+"|") && !str.contains(let_names,"|"+prev_w+"|") {
                   out("TK type error: assignment to constant",prev_w)
                   errors=errors+1
                 }
@@ -802,12 +987,19 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
                   out("TK type error: assignment to undeclared variable",prev_w)
                   errors=errors+1
                 }
+              } els if tc_token_text(p,t-2)=="." {
+                // Field assignment through an index or call:
+                // ps[0].y=9 assigns a field, not a variable y.
               } els if prev_w=="]" {
                 let open:i32=tc_matching_back(p,t-1,"[","]")
                 if open>0 && scan_kind(p.tokens[open-1])==1 {
                   let base:str=tc_token_text(p,open-1)
                   if str.contains(let_names,"|"+base+"|") && !str.contains(var_names,"|"+base+"|") {
                     out("TK type error: assignment to immutable",base)
+                    errors=errors+1
+                  }
+                  if tc_var_family(decl_types,base)=="str" {
+                    out("TK type error: strings are immutable; cannot assign to a string index")
                     errors=errors+1
                   }
                 }

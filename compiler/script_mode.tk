@@ -442,6 +442,27 @@ fn sm_preprocess(src:str)->str {
   if !changed { ret src }
   ret out_text
 }
+// elif works in explicit fn main programs too, not only script
+// mode: rewrite elif tokens to "els if" and leave every other
+// byte untouched. Token-based, so "elif" inside a string or
+// comment is not rewritten.
+fn sm_rewrite_elif(src:str)->str {
+  if !str.contains(src,"elif") { ret src }
+  let toks:array=scan_text(src)
+  var out_text:str=""
+  var last:i32=0
+  var changed:bol=false
+  for i in 0..len(toks) {
+    if sm_text(src,toks,i)=="elif" {
+      let tok:i64=toks[i]
+      out_text=out_text+str.slice(src,last,scan_start(tok))+"els if"
+      last=scan_start(tok)+scan_length(tok)
+      changed=true
+    }
+  }
+  if !changed { ret src }
+  ret out_text+str.slice(src,last,len(src))
+}
 fn script_expand(src_in:str)->str {
   var src:str=src_in
   var toks:array=scan_text(src)
@@ -464,9 +485,10 @@ fn script_expand(src_in:str)->str {
     i=sm_segment_end(src,toks,i)
   }
   // fn main programs keep the fast path: no preprocess scan, so
-  // compiler self-builds pay nothing. elif/bare/untyped syntax is
-  // script-mode surface syntax (no explicit fn main).
-  if has_main && !has_compound { ret src }
+  // compiler self-builds pay nothing. Bare/untyped syntax is
+  // script-mode surface syntax (no explicit fn main); elif is
+  // rewritten above the fast path so it works everywhere.
+  if has_main && !has_compound { ret sm_rewrite_elif(src) }
   src=sm_preprocess(src_in)
   toks=scan_text(src)
   n=len(toks)

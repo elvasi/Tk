@@ -1,0 +1,2 @@
+enm Shape { Circle(i64), Square }
+fn main()->i32 { var a:Shape=Shape.Circle(5); var b:Shape=Shape.Circle(5); out(a==b); ret 0 }

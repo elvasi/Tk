@@ -56,11 +56,11 @@ Rust: production memory safety and performance; Tk is a 16k-line research langua
 
 Counted from the repository, excluding build output and the local docs archive:
 
-- **17,567 Tk lines** in 195 `.tk` files — **95.8%** of Tk+C lines
-- **774 C lines** (`src/tk.c`) — bootstrap/reference only
-- Compiler: **10,684 Tk lines** in 30 files
-- Tests: 73 files · Examples: 47 · Docs: 32 current files plus 14 design notes and 100 archived per-version records (see [docs/INDEX.md](docs/INDEX.md)) · Stdlib: 17 modules
-- Suites: `make test` **72 PASS**, `make test-native` **78 PASS**, `tk suite` **102 PASS** (all 34 invalid test files rejected by `tk check`), `make trap-test` traps in native/interpreter/C/generated C, ARM64 emulator tests **48 PASS**, `make boot-test` boot stage 2/3 images executed in the real-mode emulator, Tk fuzz **70 PASS**, fuzz differential **60 programs** agree (native/interpreter/ARM64)
+- **18,320 Tk lines** in 206 `.tk` files — **95.9%** of Tk+C lines
+- **777 C lines** (`src/tk.c`) — bootstrap/reference only
+- Compiler: **11,205 Tk lines** in 30 files
+- Tests: 82 files · Examples: 48 · Docs: 32 current files plus 14 design notes and 100 archived per-version records (see [docs/INDEX.md](docs/INDEX.md)) · Stdlib: 18 modules
+- Suites: `make test` **74 PASS**, `make test-native` **78 PASS**, `tk suite` **113 PASS** (all 42 invalid test files rejected by `tk check`), `make trap-test` **26 cases** in native/interpreter/C/generated C, ARM64 emulator tests **48 PASS**, `make boot-test` boot stage 2/3 images executed in the real-mode emulator, Tk fuzz **70 PASS**, fuzz differential **60 programs** agree (native/interpreter/ARM64), Tk-interpreter differential **47 match / 0 diff**
 - Bootstrap: Tk driver recompiles itself **byte-identically**
 - Benchmark (loop 0..100M): Tk native 0.184s, Python 12.218s, about **66x**; fib(32): Tk 0.040s, C -O2 0.009s, Python 0.504s
 
@@ -79,7 +79,7 @@ Tutorials: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) · [docs/SCRIPTING
 - Targets from the same Tk-written compiler: **Linux ELF**, **Windows PE32+ x64**, macOS Mach-O 64 (stage 1), ARM64 Linux ELF (stage 5, `.arm`), ARM64 PIE stage 3 (`.apie`, PT_INTERP linker64 + DT_NEEDED libc.so), ARM64 Mach-O stage 2 shape (`.amach`, dyld/libSystem load commands, unsigned)
 - Windows verified on a real laptop: `hello.exe` prints and exits 0; `--version`, `keywords`, `tokens`, `ast` work; a debug driver compiled a user program on Windows and it ran
 - Language: number literals (hex `0xFF`, binary `0b1010`, underscores `1_000_000`, float exponents `1e3`/`2.5e-1`, `-9223372036854775808` INT_MIN; oversized literals, chained comparisons `3>2>1`, unknown string escapes, bare `push(...)` and assignment-as-expression rejected by the checker; `examples/literals.tk`, `tests/literals.tk`), bitwise/shift operators (`& | ^ ~ << >>`, C precedence, shift count 0..63 traps instead of wrapping, native x86-64/ARM64/interpreter/C agree; `examples/bitwise.tk`), contextual registry names (`stack`, `target`, `test`, `lock`, `step` are ordinary names until syntax claims them; only active syntax words are keywords, `tests/contextual_names.tk`), runtime `for` step expressions (variable/negative/>127, zero traps in every backend, `tests/for_step.tk`), immutable loop variables, `array_i32`-style typed array names, functions/recursion, structs, enums, match, modules via `use`, arrays with capacity doubling, strings, file I/O (text and bytes), `argc`/`argv`/`env`/`input`, option/result with unwrap traps, generics stage 1, script mode (top-level code, inferred locals, `+=`/`-=`/`*=`/`/=`/`%=`, library imports via `use`, see `examples/script_import.tk`), maps stage 1, native f64 stage 1 (one-line printing), REPL stage 1, package manifest + `pkg build` stage 1, standard library in Tk: math, json, csv, path, collections, random, time, text, canvas, framebuffer, http, tensor, bitops (examples verified native and interpreter)
-- Runtime traps: array bounds, division by zero (integer and float), integer overflow (including negating INT_MIN), shift count out of range, string index, unwrap on none/err. Narrow integer types (`i8`/`i16`/`i32`/`u8`/`u16`/`u32`) are range-checked on declaration, assignment, parameter passing, return and struct-field stores in native x86-64, ARM64, the Tk interpreter, the C reference interpreter and generated C: `var x:i32=2147483647; x=x+1` traps with `integer overflow` instead of printing 2147483648 (`tests/narrow_ints.tk`, `make trap-test`). Honest limits: array elements, enum payloads and match bindings are untyped 64-bit slots and are not narrow-checked yet; general `i64` arithmetic overflow traps on x86-64/C but not on ARM64 yet
+- Runtime traps: array bounds, division by zero (integer and float), integer overflow (including negating INT_MIN), shift count out of range, string index, unwrap on none/err, `argv` index out of bounds and `str.slice` out of bounds (both used to segfault or return garbage; now exit 1 in native/interpreter/C/generated C, `make trap-test`). Top-level `const` values work in every backend and a local/parameter with the same name shadows the const; `elif` works in explicit `fn main` programs as well as script mode; the checker rejects missing return on some path, bare `ret` in a value function, `fn main` with parameters or a non-integer return, string index assignment, struct/enum equality, `for-in` over a string, and duplicate/local `const` (`tests/break_fix2_regressions.tk`, `tests/invalid_*.tk`). Interpreter `push` appends in place at the arena top: 100,000 pushes went from timeout (>10s) to 0.83s on this VM. New stdlib module: `base64.tk` (RFC 4648 encode/decode, `examples/base64.tk`) Narrow integer types (`i8`/`i16`/`i32`/`u8`/`u16`/`u32`) are range-checked on declaration, assignment, parameter passing, return and struct-field stores in native x86-64, ARM64, the Tk interpreter, the C reference interpreter and generated C: `var x:i32=2147483647; x=x+1` traps with `integer overflow` instead of printing 2147483648 (`tests/narrow_ints.tk`, `make trap-test`). Honest limits: array elements, enum payloads and match bindings are untyped 64-bit slots and are not narrow-checked yet; general `i64` arithmetic overflow traps on x86-64/C but not on ARM64 yet
 - Canonical compact spellings in examples and stdlib: `ret`, `els`, `whl`, `brk`, `cnt`, `stc`, `enm`, `mtc`. Long forms (`return`, `else`, `while`, `struct`, `enum`, `match`) remain supported legacy aliases because the compiler and tests still use them; new code should write `ret`
 - Tk builds Tk with no C: `tools/build_no_c.sh` uses a shipped Tk binary from `release/` to compile the driver, byte-identical. That binary is not in git yet (see Quick start); without it the script says so and points at `make bootstrap`
 - Arena allocator stage 1 on Linux (256 MB bump arena, `arena_reset()` rewinds it; invalidates live allocations)
@@ -188,7 +188,7 @@ tk pkg
 
 ## Examples
 
-41 examples in `examples/`, including script mode with library imports (`examples/script_import.tk`, `examples/text.tk`), native f64, JSON,
+48 examples in `examples/`, including script mode with library imports (`examples/script_import.tk`, `examples/text.tk`), native f64, JSON,
 collections, seeded random, time/date and math library examples, the
 ARM64 stage 5 subset (`examples/arm64.tk`, `examples/arm64_structs.tk`),
 terminal games (`examples/game_guess.tk`, `examples/canvas_game.tk`),
@@ -198,9 +198,9 @@ a terminal canvas (`examples/canvas.tk`), an HTTP request handler
 (`examples/http_server.tk`), a real Linux socket HTTP server
 (`examples/http_socket_server.tk`; `make socket-test` curls it) and
 integer plus f64 tensor matrix multiplication (`examples/tensor.tk`,
-`examples/tensor_f64.tk`), backed by 16 library modules in `stdlib/` (math, json, csv, path,
+`examples/tensor_f64.tk`), backed by 18 library modules in `stdlib/` (math, json, csv, path,
 collections, random, time, text, canvas, framebuffer, http, tensor,
-bitops, bytecell, u128, utf8_stream). Honest limits: no
+bitops, bytecell, u128, utf8_stream, heap, base64). Honest limits: no
 window/colour graphics, sockets are Linux-native only with no TLS
 yet, and no GPU tensors yet; those are future stages.
 

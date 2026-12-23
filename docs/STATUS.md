@@ -8,7 +8,7 @@ Current checkpoint: **v0.9.165**. Checkpoint history lives in
 - Tk-written driver (`compiler/driver.tk`): scanner, parser, type
   checker stage 6, native codegen and ELF/PE/Mach-O/ARM64 writers in Tk.
   It compiles itself byte-identically (`make bootstrap`) and builds
-  programs with no C/cc/as/ld. The C11 bootstrap (`src/tk.c`, 659 lines)
+  programs with no C/cc/as/ld. The C11 bootstrap (`src/tk.c`, 777 lines)
   remains for the first build and as reference interpreter/test runner.
   Fully independent toolchain: not yet, until release binaries publish.
 - Compact canonical spellings `els`, `whl`, `ret`, `brk`, `cnt`, `bol`, `v0d`
@@ -31,9 +31,11 @@ Current checkpoint: **v0.9.165**. Checkpoint history lives in
   identifiers/keywords/types, and scans its own source with zero error tokens.
 - Tk-generated compiler tables: compact aliases and the 100-keyword registry
   (`make gen`).
-- `make test` (71 PASS), `make test-native` (77 PASS), `tk suite`
-  (78 PASS), `make trap-test`, ARM64 emulator tests (37 PASS) and
-  fuzz differential (60 programs) pass.
+- `make test` (74 PASS), `make test-native` (78 PASS), `tk suite`
+  (113 PASS), `make trap-test` (26 cases), ARM64 emulator tests
+  (48 PASS), fuzz differential (60 programs) and Tk-interpreter
+  differential (47 match / 0 diff) pass. 18,320 Tk lines in 206
+  files, 95.9% of Tk+C; 18 stdlib modules including base64.
 
 ## Not implemented yet
 

@@ -1,0 +1,112 @@
+// Base64 stage 1: RFC 4648 encode/decode in pure Tk.
+// Encode takes a byte array (values 0..255, masked) or text;
+// decode returns a byte array, or an empty array for invalid input
+// (bad length, bad character, or misplaced padding). Whitespace
+// in encoded text is not skipped yet.
+
+fn b64_alphabet()->str {
+  ret "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+}
+
+fn b64_char(value:i64)->str {
+  let alpha:str=b64_alphabet()
+  ret str.slice(alpha,value,value+1)
+}
+
+fn b64_value(code:i64)->i64 {
+  if code>=65 && code<=90 { ret code-65 }
+  if code>=97 && code<=122 { ret code-97+26 }
+  if code>=48 && code<=57 { ret code-48+52 }
+  if code==43 { ret 62 }
+  if code==47 { ret 63 }
+  ret 0-1
+}
+
+fn base64_encode(bytes:array)->str {
+  var out_text:str=""
+  var i:i64=0
+  whl i<len(bytes) {
+    let a:i64=bytes[i]&255
+    var b:i64=0
+    var c:i64=0
+    var have_b:bol=false
+    var have_c:bol=false
+    if i+1<len(bytes) { b=bytes[i+1]&255; have_b=true }
+    if i+2<len(bytes) { c=bytes[i+2]&255; have_c=true }
+    out_text=out_text+b64_char(a>>2)
+    out_text=out_text+b64_char(((a&3)<<4)|(b>>4))
+    if have_b { out_text=out_text+b64_char(((b&15)<<2)|(c>>6)) } els { out_text=out_text+"=" }
+    if have_c { out_text=out_text+b64_char(c&63) } els { out_text=out_text+"=" }
+    i=i+3
+  }
+  ret out_text
+}
+
+fn base64_encode_text(text:str)->str {
+  var bytes:array=[]
+  for i in 0..len(text) { bytes=push(bytes,text[i]) }
+  ret base64_encode(bytes)
+}
+
+fn base64_decode(text:str)->array {
+  var bytes:array=[]
+  if len(text)%4!=0 { ret bytes }
+  var i:i64=0
+  whl i<len(text) {
+    var pad:i64=0
+    if text[i+3]==61 { pad=pad+1 }
+    if text[i+2]==61 { pad=pad+1 }
+    if pad>0 && i+4!=len(text) { ret [] }
+    let a:i64=b64_value(text[i])
+    let b:i64=b64_value(text[i+1])
+    var c:i64=0
+    var d:i64=0
+    if pad<2 { c=b64_value(text[i+2]) }
+    if pad<1 { d=b64_value(text[i+3]) }
+    if a<0 || b<0 || c<0 || d<0 { ret [] }
+    bytes=push(bytes,((a<<2)|(b>>4))&255)
+    if pad<2 { bytes=push(bytes,(((b&15)<<4)|(c>>2))&255) }
+    if pad<1 { bytes=push(bytes,(((c&3)<<6)|d)&255) }
+    i=i+4
+  }
+  ret bytes
+}
+
+fn base64_decode_text(text:str)->str {
+  let bytes:array=base64_decode(text)
+  var out_text:str=""
+  for i in 0..len(bytes) {
+    out_text=out_text+base64_byte_text(bytes[i])
+  }
+  ret out_text
+}
+
+fn base64_byte_text(code:i64)->str {
+  // One-byte string via slice of a printable table for ASCII;
+  // bytes outside printable ASCII become "?" in text decoding.
+  if code<32 || code>126 { ret "?" }
+  let table:str=" !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+  ret str.slice(table,code-32,code-31)
+}
+
+fn main()->i32 {
+  if base64_encode_text("")!="" { out("FAIL base64 empty"); ret 1 }
+  if base64_encode_text("f")!="Zg==" { out("FAIL base64 f"); ret 1 }
+  if base64_encode_text("fo")!="Zm8=" { out("FAIL base64 fo"); ret 1 }
+  if base64_encode_text("foo")!="Zm9v" { out("FAIL base64 foo"); ret 1 }
+  if base64_encode_text("foob")!="Zm9vYg==" { out("FAIL base64 foob"); ret 1 }
+  if base64_encode_text("fooba")!="Zm9vYmE=" { out("FAIL base64 fooba"); ret 1 }
+  if base64_encode_text("foobar")!="Zm9vYmFy" { out("FAIL base64 foobar"); ret 1 }
+  if base64_encode_text("Hello, Tk!")!="SGVsbG8sIFRrIQ==" { out("FAIL base64 hello"); ret 1 }
+  if base64_decode_text("Zm9vYmFy")!="foobar" { out("FAIL base64 decode"); ret 1 }
+  if base64_decode_text("Zg==")!="f" { out("FAIL base64 decode pad2"); ret 1 }
+  if base64_decode_text("Zm8=")!="fo" { out("FAIL base64 decode pad1"); ret 1 }
+  let raw:array=base64_decode(base64_encode([0,1,2,250,251,252,253,254,255]))
+  if len(raw)!=9 { out("FAIL base64 raw len"); ret 1 }
+  if raw[0]!=0 || raw[3]!=250 || raw[8]!=255 { out("FAIL base64 raw bytes"); ret 1 }
+  if len(base64_decode("Zm9"))!=0 { out("FAIL base64 bad length"); ret 1 }
+  if len(base64_decode("Zm9!"))!=0 { out("FAIL base64 bad char"); ret 1 }
+  if len(base64_decode("Zg==Zg=="))!=0 { out("FAIL base64 mid pad"); ret 1 }
+  out("Tk base64 stdlib: PASS")
+  ret 0
+}

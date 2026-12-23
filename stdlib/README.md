@@ -61,6 +61,10 @@ out(doc)
   Core uses native bitwise operators where available.
 - `bytecell.tk`, `u128.tk`, `utf8_stream.tk`: byte cell, 128-bit
   integer and UTF-8 stream helpers with self-tests in `tk suite`.
+- `base64.tk`: Base64 stage 1 — RFC 4648 encode (byte array or
+  text) and decode (byte array or text). Invalid length,
+  character or padding returns an empty array; whitespace in
+  encoded text is not skipped yet. `examples/base64.tk`.
 
 ## Known quirks
 

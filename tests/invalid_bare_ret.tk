@@ -1,0 +1,2 @@
+fn f()->i64 { ret }
+fn main()->i32 { out(f()); ret 0 }
