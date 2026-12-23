@@ -243,30 +243,48 @@ fn cg_stmt(var g:Gen)->Gen {
     let limit_slot:i32=cg_slot(g,"__limit"+scan_num_text(g.label_id))
     g=cg_expr(g)
     g=cg_emit(g,"  mov %rax, -"+scan_num_text((limit_slot+1)*8)+"(%rbp)")
-    var step_val:i64=1
+    // Step is a runtime expression evaluated once; magnitude,
+    // sign and zero must match native/interpreter/C (the old
+    // code kept only the sign and always stepped by one).
+    g=cg_declare(g,"__step"+scan_num_text(g.label_id))
+    let step_slot:i32=cg_slot(g,"__step"+scan_num_text(g.label_id))
     if cg_is(g,"step") {
       g=cg_adv(g)
-      if cg_is(g,"-") { step_val=0-1; g=cg_adv(g); g=cg_adv(g) } els { g=cg_adv(g) }
+      g=cg_expr(g)
+    } els {
+      g=cg_emit(g,"  mov $1, %rax")
     }
+    g=cg_emit(g,"  mov %rax, -"+scan_num_text((step_slot+1)*8)+"(%rbp)")
+    g=cg_emit(g,"  cmp $0, %rax")
+    g=cg_emit(g,"  je tk_step_trap")
     let start_label_id:i32=g.label_id
     g.label_id=g.label_id+1
     let cont_label_id:i32=g.label_id
     g.label_id=g.label_id+1
     let end_label_id:i32=g.label_id
     g.label_id=g.label_id+1
+    let neg_label_id:i32=g.label_id
+    g.label_id=g.label_id+1
+    let body_label_id:i32=g.label_id
+    g.label_id=g.label_id+1
     g=cg_emit(g,".L"+scan_num_text(start_label_id)+":")
+    g=cg_emit(g,"  cmpq $0, -"+scan_num_text((step_slot+1)*8)+"(%rbp)")
+    g=cg_emit(g,"  jl .L"+scan_num_text(neg_label_id))
     g=cg_emit(g,"  mov -"+scan_num_text((slot+1)*8)+"(%rbp), %rax")
     g=cg_emit(g,"  cmp -"+scan_num_text((limit_slot+1)*8)+"(%rbp), %rax")
-    if step_val>0 && inclusive { g=cg_emit(g,"  jg .L"+scan_num_text(end_label_id)) }
-    if step_val>0 && !inclusive { g=cg_emit(g,"  jge .L"+scan_num_text(end_label_id)) }
-    if step_val<0 && inclusive { g=cg_emit(g,"  jl .L"+scan_num_text(end_label_id)) }
-    if step_val<0 && !inclusive { g=cg_emit(g,"  jle .L"+scan_num_text(end_label_id)) }
+    if inclusive { g=cg_emit(g,"  jg .L"+scan_num_text(end_label_id)) } els { g=cg_emit(g,"  jge .L"+scan_num_text(end_label_id)) }
+    g=cg_emit(g,"  jmp .L"+scan_num_text(body_label_id))
+    g=cg_emit(g,".L"+scan_num_text(neg_label_id)+":")
+    g=cg_emit(g,"  mov -"+scan_num_text((slot+1)*8)+"(%rbp), %rax")
+    g=cg_emit(g,"  cmp -"+scan_num_text((limit_slot+1)*8)+"(%rbp), %rax")
+    if inclusive { g=cg_emit(g,"  jl .L"+scan_num_text(end_label_id)) } els { g=cg_emit(g,"  jle .L"+scan_num_text(end_label_id)) }
+    g=cg_emit(g,".L"+scan_num_text(body_label_id)+":")
     g.break_labels=push(g.break_labels,end_label_id)
     g.cont_labels=push(g.cont_labels,cont_label_id)
     g=cg_block(g)
     g=cg_emit(g,".L"+scan_num_text(cont_label_id)+":")
     g=cg_emit(g,"  mov -"+scan_num_text((slot+1)*8)+"(%rbp), %rax")
-    g=cg_emit(g,"  add $"+scan_num_text(step_val)+", %rax")
+    g=cg_emit(g,"  add -"+scan_num_text((step_slot+1)*8)+"(%rbp), %rax")
     g=cg_emit(g,"  mov %rax, -"+scan_num_text((slot+1)*8)+"(%rbp)")
     g=cg_emit(g,"  jmp .L"+scan_num_text(start_label_id))
     ret cg_emit(g,".L"+scan_num_text(end_label_id)+":")
@@ -300,6 +318,12 @@ fn cg_print_routine()->str {
     + ".Lprint_write:\n  mov %r9, %rdx\n"
     + "  mov $1, %rax\n  mov $1, %rdi\n  syscall\n"
     + "  leave\n  ret\n"
+    + "tk_step_trap:\n"
+    + "  mov $1, %rax\n  mov $2, %rdi\n  lea tk_step_msg(%rip), %rsi\n  mov $47, %rdx\n  syscall\n"
+    + "  mov $60, %rax\n  mov $1, %rdi\n  syscall\n"
+    + "  .section .rodata\n"
+    + "tk_step_msg: .ascii \"Tk runtime error: for loop step cannot be zero\\n\"\n"
+    + "  .text\n"
 }
 
 fn codegen(src:str)->str {

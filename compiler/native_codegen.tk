@@ -1153,28 +1153,45 @@ fn ng_stmt(var g:NGen)->NGen {
     g=ng_declare(g,"__limit"+scan_num_text(start_label))
     let limit_slot:i32=ng_slot(g,"__limit"+scan_num_text(start_label))
     g=ng_expr(g); g=ng_store(g,limit_slot)
-    var step_val:i64=1
+    // Step is a runtime expression evaluated once (variable,
+    // negative and >127 steps used to miscompile: the old code
+    // parsed the step token text as an integer literal).
+    g=ng_declare(g,"__step"+scan_num_text(start_label))
+    let step_slot:i32=ng_slot(g,"__step"+scan_num_text(start_label))
     if ng_is(g,"step") {
       g=ng_adv(g)
-      var step_sign:i64=1
-      if ng_is(g,"-") { step_sign=0-1; g=ng_adv(g) }
-      step_val=step_sign*ng_parse_int(ng_text(g)); g=ng_adv(g)
+      g=ng_expr(g)
+    } els {
+      g=ng_mov_imm(g,1)
     }
+    g=ng_store(g,step_slot)
+    g=ng_load(g,step_slot)
+    g=ng_b4(g,72,131,248,0)
+    g=ng_jump2(g,15,132,0-57)
     g=ng_new_label(g); let cont_label:i32=g.label_id
     g=ng_new_label(g); let end_label:i32=g.label_id
+    g=ng_new_label(g); let neg_label:i32=g.label_id
+    g=ng_new_label(g); let body_label:i32=g.label_id
     g=ng_mark(g,start_label)
+    g=ng_load(g,step_slot)
+    g=ng_b4(g,72,131,248,0)
+    g=ng_jump2(g,15,140,neg_label)
     g=ng_load(g,slot)
     g=ng_b3(g,72,59,133); g=ng_imm32(g,4294967296-(limit_slot+1)*8)
-    if step_val>0 && inclusive { g=ng_jump2(g,15,143,end_label) }
-    if step_val>0 && !inclusive { g=ng_jump2(g,15,141,end_label) }
-    if step_val<0 && inclusive { g=ng_jump2(g,15,140,end_label) }
-    if step_val<0 && !inclusive { g=ng_jump2(g,15,142,end_label) }
+    if inclusive { g=ng_jump2(g,15,143,end_label) } els { g=ng_jump2(g,15,141,end_label) }
+    g=ng_jump1(g,233,body_label)
+    g=ng_mark(g,neg_label)
+    g=ng_load(g,slot)
+    g=ng_b3(g,72,59,133); g=ng_imm32(g,4294967296-(limit_slot+1)*8)
+    if inclusive { g=ng_jump2(g,15,140,end_label) } els { g=ng_jump2(g,15,142,end_label) }
+    g=ng_mark(g,body_label)
     g.break_labels=push(g.break_labels,end_label)
     g.cont_labels=push(g.cont_labels,cont_label)
     g=ng_block(g)
     g=ng_mark(g,cont_label)
     g=ng_load(g,slot)
-    g=ng_b3(g,72,131,192); g=ng_byte(g,step_val)
+    g=ng_b3(g,72,3,133); g=ng_imm32(g,4294967296-(step_slot+1)*8)
+    g=ng_jump2(g,15,128,0-34)
     g=ng_range_check(g,ng_var_type(g,name))
     g=ng_store(g,slot)
     g=ng_jump1(g,233,start_label)
@@ -1640,6 +1657,8 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
   g=ng_emit_trap(g,"Tk runtime error: integer overflow")
   let unwrap_trap_pos:i32=len(g.code)
   g=ng_emit_trap(g,"Tk runtime error: unwrap on none/err")
+  let step_trap_pos:i32=len(g.code)
+  g=ng_emit_trap(g,"Tk runtime error: for loop step cannot be zero")
   let str_ends_pos:i32=len(g.code)
   g=ng_bytes(g,[85,72,137,229,72,131,236,64,72,137,69,248,72,137,77,240,72,49,201,128,60,8,0,116,5,72,255,193,235,245,72,137,77,232,72,139,69,240,72,49,201,128,60,8,0,116,5,72,255,193,235,245,72,137,77,224,72,59,77,232,119,39,72,139,69,248,72,3,69,232,72,43,69,224,72,49,201,72,59,77,224,115,23,138,20,8,76,139,69,240,65,58,20,8,117,5,72,255,193,235,232,72,49,192,201,195,72,199,192,1,0,0,0,201,195])
   let data_start:i32=len(g.code)
@@ -1797,6 +1816,7 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
     if g.fix_label[i]==0-33 { target_val=str_index_pos }
     if g.fix_label[i]==0-34 { target_val=ovf_trap_pos }
     if g.fix_label[i]==0-38 { target_val=unwrap_trap_pos }
+    if g.fix_label[i]==0-57 { target_val=step_trap_pos }
     if g.fix_label[i]==0-39 { target_val=str_ends_pos }
     if g.target_val==1 && g.fix_label[i]==0 { target_val=win_print_pos }
     if g.target_val==1 && g.fix_label[i]==0-2 { target_val=win_print_str_pos }

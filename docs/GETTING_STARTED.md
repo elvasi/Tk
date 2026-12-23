@@ -127,8 +127,9 @@ commands. Install the `.vsix` package from VS Code.
 - Floats print with three decimals.
 - Assign a function result before `len(...)`:
   `var xs:array=list_unique(values)` then `len(xs)`.
-- Some words are reserved names (`stack`, `queue`, `target`,
-  `total`, `error`, `data`); rename variables that collide.
+- Registry words without syntax yet (`stack`, `target`, `test`,
+  `lock`, `step`) are ordinary names today; only active syntax
+  words (`fn`, `var`, `ret`, `some`, ...) cannot be names.
 - Narrow integers (`i8`/`i16`/`i32`/`u8`/`u16`/`u32`) trap when a
   stored value is out of range; use `i64` for big counters.
 - Write `ret`, not `return`: `return` still works as a legacy alias,

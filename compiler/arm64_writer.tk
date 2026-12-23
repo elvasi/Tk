@@ -33,7 +33,7 @@
 
 use "script_mode.tk"
 
-stc AGen { src:str, tokens:array, pos:i32, code:array, names:str, str_names:str, str_labels:array, str_lens:array, blob:str, label_pos:array, fix_pos:array, fix_label:array, fix_kind:array, break_labels:array, cont_labels:array, break_sp:array, err_id:i32, print_label:i32, trap_label:i32, trap_str:i32, fn_names:str, fn_labels:array, fn_at:array, fn_params:array, in_fn:bol, local_names:str, arr_names:str, arr_lens:array, arr_labels:array, bounds_label:i32, bounds_str:i32, is_mac:bol, tmp_str:str, sbounds_label:i32, sbounds_str:i32, var_types:str, ovf_label:i32, ovf_str:i32, ret_type:str }
+stc AGen { src:str, tokens:array, pos:i32, code:array, names:str, str_names:str, str_labels:array, str_lens:array, blob:str, label_pos:array, fix_pos:array, fix_label:array, fix_kind:array, break_labels:array, cont_labels:array, break_sp:array, err_id:i32, print_label:i32, trap_label:i32, trap_str:i32, fn_names:str, fn_labels:array, fn_at:array, fn_params:array, in_fn:bol, local_names:str, arr_names:str, arr_lens:array, arr_labels:array, bounds_label:i32, bounds_str:i32, is_mac:bol, tmp_str:str, sbounds_label:i32, sbounds_str:i32, var_types:str, ovf_label:i32, ovf_str:i32, step_label:i32, step_str:i32, ret_type:str }
 
 fn a64_word(var code:array,var w:i64)->array {
   for i in 0..4 { code=push(code,w%256); w=w/256 }
@@ -680,17 +680,18 @@ fn a64_stmt(var g:AGen)->AGen {
     }
     g=a64_expr(g)
     g=a64_push_x0(g)
-    var step_pos:i32=0-1
+    // Step is a runtime expression evaluated once, pushed above
+    // the limit: [sp]=step, [sp+16]=limit. Variable, negative
+    // and zero steps must behave like native/interpreter/C.
     if a64_text(g)=="step" {
       g.pos=g.pos+1
-      step_pos=g.pos
-      var depth:i32=0
-      whl g.pos<len(g.tokens) && !(depth==0 && a64_text(g)=="{") {
-        if a64_text(g)=="(" { depth=depth+1 }
-        if a64_text(g)==")" { depth=depth-1 }
-        g.pos=g.pos+1
-      }
+      g=a64_expr(g)
+    } els {
+      g=a64_mov_imm(g,0,1)
     }
+    g=a64_push_x0(g)
+    g=a64_cmp_imm0(g,0)
+    g=a64_branch(g,1409286144+0,g.step_label,2)
     let start_lab:i32=len(g.label_pos)
     g=a64_new_label(g)
     let cont_lab:i32=len(g.label_pos)
@@ -699,36 +700,44 @@ fn a64_stmt(var g:AGen)->AGen {
     g=a64_new_label(g)
     let break_lab:i32=len(g.label_pos)
     g=a64_new_label(g)
+    let neg_lab:i32=len(g.label_pos)
+    g=a64_new_label(g)
+    let body_lab:i32=len(g.label_pos)
+    g=a64_new_label(g)
     g=a64_set_label(g,start_lab)
-    g=a64_emit(g,4181721088+31*32+1)
+    g=a64_emit(g,4181721088+31*32+2)
+    g=a64_cmp_imm0(g,2)
+    g=a64_branch(g,1409286144+11,neg_lab,2)
+    g=a64_emit(g,4181721088+2*1024+31*32+1)
     g=a64_load_var(g,name)
     g=a64_cmp_reg(g,0,1)
     var exit_cond:i64=10
     if inclusive { exit_cond=12 }
     g=a64_branch(g,1409286144+exit_cond,end_lab,2)
+    g=a64_branch(g,335544320,body_lab,1)
+    g=a64_set_label(g,neg_lab)
+    g=a64_emit(g,4181721088+2*1024+31*32+1)
+    g=a64_load_var(g,name)
+    g=a64_cmp_reg(g,0,1)
+    var neg_cond:i64=13
+    if inclusive { neg_cond=11 }
+    g=a64_branch(g,1409286144+neg_cond,end_lab,2)
+    g=a64_set_label(g,body_lab)
     g.break_labels=push(g.break_labels,break_lab)
     g.cont_labels=push(g.cont_labels,cont_lab)
-    g.break_sp=push(g.break_sp,16)
+    g.break_sp=push(g.break_sp,32)
     g=a64_block(g)
     g.break_labels=a64_drop_last(g.break_labels)
     g.cont_labels=a64_drop_last(g.cont_labels)
     g.break_sp=a64_drop_last(g.break_sp)
     g=a64_set_label(g,cont_lab)
-    if step_pos>=0 {
-      let saved:i32=g.pos
-      g.pos=step_pos
-      g=a64_expr(g)
-      g.pos=saved
-    } els {
-      g=a64_mov_imm(g,0,1)
-    }
-    g=a64_mov_reg(g,2,0)
+    g=a64_emit(g,4181721088+31*32+2)
     g=a64_load_var(g,name)
     g=a64_emit(g,2332033024+2*65536+0*32+0)
     g=a64_store_var(g,name)
     g=a64_branch(g,335544320,start_lab,1)
     g=a64_set_label(g,end_lab)
-    g=a64_add_imm(g,31,31,16)
+    g=a64_add_imm(g,31,31,32)
     ret a64_set_label(g,break_lab)
   }
   if word=="brk" || word=="break" {
@@ -1513,11 +1522,12 @@ fn arm64_codegen_mode(src_in:str,is_mac:bol)->array {
   let expanded:str=script_expand(src_in)
   let src:str=a64_se_expand(expanded)
   if len(src)==0 { ret [] }
-  var g:AGen=AGen{src:src, tokens:scan_text(src), pos:0, code:[], names:"|", str_names:"|", str_labels:[], str_lens:[], blob:"", label_pos:[0-1,0-1,0-1,0-1,0-1], fix_pos:[], fix_label:[], fix_kind:[], break_labels:[], cont_labels:[], break_sp:[], err_id:0, print_label:0, trap_label:1, trap_str:0, fn_names:"|", fn_labels:[], fn_at:[], fn_params:[], in_fn:false, local_names:"|", arr_names:"|", arr_lens:[], arr_labels:[], bounds_label:2, bounds_str:1, is_mac:is_mac, tmp_str:"", sbounds_label:3, sbounds_str:2, var_types:"|", ovf_label:4, ovf_str:3, ret_type:""}
+  var g:AGen=AGen{src:src, tokens:scan_text(src), pos:0, code:[], names:"|", str_names:"|", str_labels:[], str_lens:[], blob:"", label_pos:[0-1,0-1,0-1,0-1,0-1,0-1], fix_pos:[], fix_label:[], fix_kind:[], break_labels:[], cont_labels:[], break_sp:[], err_id:0, print_label:0, trap_label:1, trap_str:0, fn_names:"|", fn_labels:[], fn_at:[], fn_params:[], in_fn:false, local_names:"|", arr_names:"|", arr_lens:[], arr_labels:[], bounds_label:2, bounds_str:1, is_mac:is_mac, tmp_str:"", sbounds_label:3, sbounds_str:2, var_types:"|", ovf_label:4, ovf_str:3, step_label:5, step_str:4, ret_type:""}
   g=a64_add_string(g,"","Tk runtime error: division by zero")
   g=a64_add_string(g,"","Tk runtime error: array index out of bounds")
   g=a64_add_string(g,"","Tk runtime error: string index out of bounds")
   g=a64_add_string(g,"","Tk runtime error: integer overflow")
+  g=a64_add_string(g,"","Tk runtime error: for loop step cannot be zero")
   // Collect function definitions; reject other declarations.
   var scan:i32=0
   var main_at:i32=0-1
@@ -1602,6 +1612,10 @@ fn arm64_codegen_mode(src_in:str,is_mac:bol)->array {
   g=a64_exit_x0(g)
   g=a64_set_label(g,g.ovf_label)
   g=a64_write_string(g,g.ovf_str)
+  g=a64_mov_imm(g,0,1)
+  g=a64_exit_x0(g)
+  g=a64_set_label(g,g.step_label)
+  g=a64_write_string(g,g.step_str)
   g=a64_mov_imm(g,0,1)
   g=a64_exit_x0(g)
   var blob_off:i32=0

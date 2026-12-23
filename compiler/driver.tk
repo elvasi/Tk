@@ -45,19 +45,19 @@ fn main()->i32 {
   if argv(1)=="--version" { out("Tk driver 0.9.165 (written in Tk)"); ret 0 }
   if argv(1)=="keywords" || argv(1)=="keyword" {
     let words:str="fn|let|var|if|else|while|return|use|true|false|for|in|break|continue|match|case|default|when|loop|until|then|yield|defer|try|catch|finally|throw|panic|recover|outcome|option|some|none|success|err|struct|enum|union|type|trait|impl|where|self|Self|mut|const|static|ref|move|copy|shared|alloc|free|arena|stack|heap|unsafe|safe|volatile|atomic|thread|async|await|spawn|parallel|mutex|lock|unlock|channel|select|module|import|export|package|public|private|protected|internal|extern|link|abi|inline|noinline|comptime|compile|runtime|vector|simd|gpu|kernel|device|target|feature|debug|release|test|bench|reflect|macro|asm|els|whl|ret|brk|cnt|stc|enm|mtc|typ|step|as|"
-    let active:str="|fn|let|var|if|else|while|return|use|true|false|for|in|match|some|none|err|struct|enum|const|els|whl|ret|brk|cnt|stc|enm|mtc|typ|as|"
+    let active:str="|fn|let|var|if|else|while|return|use|true|false|for|in|break|continue|match|some|none|err|struct|enum|const|els|whl|ret|brk|cnt|stc|enm|mtc|typ|as|"
     var start:i32=0
     var found:bol=false
     for i in 0..len(words) {
       if words[i]==124 {
         let word:str=str.slice(words,start,i)
         if argv(1)=="keywords" {
-          if str.contains(active,"|"+word+"|") { out(word+" [active]") } els { out(word+" [reserved]") }
+          if str.contains(active,"|"+word+"|") { out(word+" [active]") } els { out(word+" [contextual: usable as a name]") }
         } els {
           if argc()>2 && argv(2)==word {
             found=true
             out(word)
-            if str.contains(active,"|"+word+"|") { out("Status: active") } els { out("Status: reserved") }
+            if str.contains(active,"|"+word+"|") { out("Status: active") } els { out("Status: contextual (reserved for future syntax, usable as a name today)") }
           }
         }
         start=i+1
@@ -121,7 +121,7 @@ fn main()->i32 {
         start=i+1
       }
     }
-    let check_bad:str="tests/invalid_arg_count.tk|tests/invalid_array_equality.tk|tests/invalid_array_immutable.tk|tests/invalid_break_outside_loop.tk|tests/invalid_call.tk|tests/invalid_comment.tk|tests/invalid_const_assign.tk|tests/invalid_len_int.tk|tests/invalid_undeclared_assign.tk|tests/invalid_array_eq_var.tk|tests/invalid_continue_outside_loop.tk|tests/invalid_duplicate_parameter.tk|tests/invalid_enum_variant.tk|tests/invalid_file_io.tk|tests/invalid_float_remainder.tk|tests/invalid_immutable.tk|tests/invalid_match_exhaustive.tk|tests/invalid_module_cycle_a.tk|tests/invalid_module_cycle_b.tk|tests/invalid_module_missing.tk|tests/invalid_reserved_keyword.tk|tests/invalid_string.tk|tests/invalid_struct_field.tk|tests/invalid_syntax.tk|tests/invalid_type.tk|tests/invalid_unknown_struct_field.tk|tests/invalid_unknown_type.tk|tests/invalid_void_value.tk|"
+    let check_bad:str="tests/invalid_arg_count.tk|tests/invalid_array_equality.tk|tests/invalid_array_immutable.tk|tests/invalid_break_outside_loop.tk|tests/invalid_call.tk|tests/invalid_comment.tk|tests/invalid_const_assign.tk|tests/invalid_len_int.tk|tests/invalid_undeclared_assign.tk|tests/invalid_array_eq_var.tk|tests/invalid_continue_outside_loop.tk|tests/invalid_duplicate_parameter.tk|tests/invalid_enum_variant.tk|tests/invalid_file_io.tk|tests/invalid_float_remainder.tk|tests/invalid_immutable.tk|tests/invalid_match_exhaustive.tk|tests/invalid_module_cycle_a.tk|tests/invalid_module_cycle_b.tk|tests/invalid_module_missing.tk|tests/invalid_reserved_keyword.tk|tests/invalid_string.tk|tests/invalid_struct_field.tk|tests/invalid_syntax.tk|tests/invalid_type.tk|tests/invalid_unknown_struct_field.tk|tests/invalid_unknown_type.tk|tests/invalid_void_value.tk|tests/invalid_loop_assign.tk|"
     start=0
     for i in 0..len(check_bad) {
       if check_bad[i]==124 {
@@ -130,7 +130,7 @@ fn main()->i32 {
         start=i+1
       }
     }
-    let run_list:str="examples/hello.tk|examples/math.tk|examples/compact_names.tk|examples/compact.tk|examples/arrays.tk|examples/script.tk|examples/script_import.tk|examples/map.tk|examples/float_native.tk|tests/valid_while.tk|tests/arrays.tk|tests/file_io.tk|tests/audit_regressions.tk|tests/for_loops.tk|tests/correctness_regressions.tk|tests/module_main.tk|tests/structs_enums_match.tk|tests/everyday_tools.tk|tests/valid_functions.tk|tests/math_stdlib.tk|tests/geom_stdlib.tk|tests/compact_registry.tk|tests/logic_values.tk|stdlib/math.tk|stdlib/bitops.tk|stdlib/bytecell.tk|stdlib/u128.tk|stdlib/utf8_stream.tk|examples/canvas.tk|examples/http_server.tk|examples/tensor.tk|examples/tensor_f64.tk|examples/canvas_game.tk|examples/framebuffer.tk|examples/debug_trace.tk|examples/divmod.tk|examples/const_ops.tk|examples/json.tk|examples/collections.tk|examples/random.tk|examples/time.tk|examples/stdlib_math.tk|examples/text.tk|stdlib/text.tk|examples/csv.tk|stdlib/csv.tk|examples/path.tk|stdlib/path.tk|examples/console_game.tk|tests/empty_string.tk|tests/narrow_ints.tk|tests/stress_regressions.tk|tests/break_fix_regressions.tk|tests/bitwise.tk|examples/bitwise.tk|examples/heap.tk|stdlib/heap.tk|"
+    let run_list:str="examples/hello.tk|examples/math.tk|examples/compact_names.tk|examples/compact.tk|examples/arrays.tk|examples/script.tk|examples/script_import.tk|examples/map.tk|examples/float_native.tk|tests/valid_while.tk|tests/arrays.tk|tests/file_io.tk|tests/audit_regressions.tk|tests/for_loops.tk|tests/correctness_regressions.tk|tests/module_main.tk|tests/structs_enums_match.tk|tests/everyday_tools.tk|tests/valid_functions.tk|tests/math_stdlib.tk|tests/geom_stdlib.tk|tests/compact_registry.tk|tests/logic_values.tk|stdlib/math.tk|stdlib/bitops.tk|stdlib/bytecell.tk|stdlib/u128.tk|stdlib/utf8_stream.tk|examples/canvas.tk|examples/http_server.tk|examples/tensor.tk|examples/tensor_f64.tk|examples/canvas_game.tk|examples/framebuffer.tk|examples/debug_trace.tk|examples/divmod.tk|examples/const_ops.tk|examples/json.tk|examples/collections.tk|examples/random.tk|examples/time.tk|examples/stdlib_math.tk|examples/text.tk|stdlib/text.tk|examples/csv.tk|stdlib/csv.tk|examples/path.tk|stdlib/path.tk|examples/console_game.tk|tests/empty_string.tk|tests/narrow_ints.tk|tests/stress_regressions.tk|tests/break_fix_regressions.tk|tests/bitwise.tk|examples/bitwise.tk|examples/heap.tk|stdlib/heap.tk|tests/contextual_names.tk|examples/contextual_names.tk|tests/for_step.tk|"
     start=0
     for i in 0..len(run_list) {
       if run_list[i]==124 {

@@ -66,6 +66,15 @@ for i in 0..5
 out(total)'
 check step 'for i in 0..10 step 3
  out(i)'
+check step_negative 'for i in 10..0 step -3
+ out(i)'
+check step_variable 'step=2
+for i in 0..6 step step
+ out(i)'
+check step_large 'for i in 0..1000 step 200
+ out(i)'
+check step_zero 'for i in 0..10 step 0
+ out(i)'
 check string_var 'msg="first"
 out(msg)
 msg="second"

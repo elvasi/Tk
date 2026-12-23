@@ -88,8 +88,10 @@ typedef struct{const char*src;Tokens*t;size_t p;bool failed;} Parser;
 static Token*cur(Parser*p){return&p->t->v[p->p];}static Token*prev(Parser*p){return&p->t->v[p->p-1];}static bool is(Parser*p,TokenKind k){return cur(p)->kind==k;}static bool word(Parser*p,const char*w){Token*t=cur(p);return t->kind==TK_IDENT&&t->length==strlen(w)&&!memcmp(p->src+t->start,w,t->length);}static bool accept(Parser*p,TokenKind k){if(is(p,k)){p->p++;return true;}return false;}static bool accept_word(Parser*p,const char*w){if(word(p,w)){p->p++;return true;}for(size_t i=0;i<sizeof(tk_compact_aliases)/sizeof(tk_compact_aliases[0]);i++)if(!strcmp(w,tk_compact_aliases[i].long_form)&&word(p,tk_compact_aliases[i].short_form)){p->p++;return true;}return false;}
 
 /* Tk v0.7 canonical keyword registry. The registry is language metadata;
- * only entries marked active have parser/runtime semantics in this release.
- * Reserved entries cannot be used as identifiers, protecting future syntax. */
+ * only entries marked active have parser/runtime semantics in this release
+ * and cannot be used as identifiers. Reserved entries are contextual:
+ * usable as ordinary names (stack, target, test, ...) until future
+ * syntax claims them, matching the Tk-written scanner. */
 typedef struct { const char *word, *area, *meaning; bool active; } TkKeyword;
 #include "keywords.h"
 #define TK_KEYWORD_COUNT (sizeof(tk_keywords)/sizeof(tk_keywords[0]))
@@ -106,7 +108,7 @@ static bool tk_is_reserved_token(Parser *p,Token t){
  return false;
 }
 static int command_keywords(void){printf("Tk v0.7 keyword registry: %zu entries\n",(size_t)TK_KEYWORD_COUNT);for(size_t i=0;i<TK_KEYWORD_COUNT;i++)printf("%-10s %-16s %s [%s]\n",tk_keywords[i].word,tk_keywords[i].area,tk_keywords[i].meaning,tk_keywords[i].active?"active":"reserved");return 0;}
-static int command_keyword(const char *w){const TkKeyword*k=tk_find_keyword(w,strlen(w));if(!k){printf("'%s' is not a Tk reserved keyword.\n",w);return 1;}printf("%s\nCategory: %s\nStatus: %s\nMeaning: %s\n",k->word,k->area,k->active?"active in v0.7":"reserved for future language features",k->meaning);return 0;}
+static int command_keyword(const char *w){const TkKeyword*k=tk_find_keyword(w,strlen(w));if(!k){printf("'%s' is not a Tk reserved keyword.\n",w);return 1;}printf("%s\nCategory: %s\nStatus: %s\nMeaning: %s\n",k->word,k->area,k->active?"active in v0.7":"contextual: reserved for future syntax, usable as a name today",k->meaning);return 0;}
 
 static void parse_error(Parser*p,const char*m){Token*t=cur(p);fprintf(stderr,"TK-P001: %u:%u: %s (near '%.*s')\n",t->line,t->col,m,(int)t->length,p->src+t->start);p->failed=true;}
 static bool expect(Parser*p,TokenKind k,const char*m){if(k==TK_IDENT&&is(p,TK_IDENT)&&tk_is_reserved_token(p,*cur(p))){parse_error(p,"reserved keyword cannot be used as an identifier");return false;}if(accept(p,k))return true;parse_error(p,m);return false;}

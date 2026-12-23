@@ -42,4 +42,6 @@ check_trap_all i8_param 'fn f(v:i8)->i64 { ret v } fn main()->i32 { out(f(128));
 check_trap_all u8_return 'fn f()->u8 { ret 256 } fn main()->i32 { out(f()); ret 0 }'
 check_trap_all u32_negative 'fn main()->i32 { var x:u32=0; x=x-1; out(x); ret 0 }'
 check_trap_all i16_field 'stc Point { x:i16 } fn main()->i32 { var p:Point=Point{x:1}; p.x=32768; out(p.x); ret 0 }'
+check_trap_all step_zero 'fn main()->i32 { for i in 0..10 step 0 { out(i) } ret 0 }'
+check_trap_all step_zero_var 'fn main()->i32 { var s:i32=0; for i in 0..10 step s { out(i) } ret 0 }'
 exit $fail

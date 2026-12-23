@@ -1,0 +1,8 @@
+// Registry words without syntax yet are plain names, script mode too.
+stack=[10,20,30]
+target=stack[0]+stack[2]
+step=2
+total=0
+for i in 0..6 step step
+    total=total+i
+out(target,total)

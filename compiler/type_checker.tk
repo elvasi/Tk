@@ -585,7 +585,11 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
               if tc_token_text(p,t+2)==":" { decl_types=decl_types+vname+":"+tc_token_text(p,t+3)+"|" }
               if tc_token_text(p,t+2)=="=" && tc_blob_has(enums,tc_token_text(p,t+3)) && tc_token_text(p,t+4)=="." { decl_types=decl_types+vname+":"+tc_token_text(p,t+3)+"|" }
             }
-            if kw=="for" && scan_kind(p.tokens[t+1])==1 { var_names=var_names+tc_token_text(p,t+1)+"|" }
+            // Loop variables are immutable (docs/AI_GUIDE.md, C
+            // reference): assigning one used to pass check and
+            // could loop forever natively. A same-named outer
+            // `var` still counts as mutable via var_names.
+            if kw=="for" && scan_kind(p.tokens[t+1])==1 { let_names=let_names+tc_token_text(p,t+1)+"|" }
             if kw=="=>" && tc_token_text(p,t-1)==")" && scan_kind(p.tokens[t-2])==1 { var_names=var_names+tc_token_text(p,t-2)+"|" }
           }
           for t in body..body_end {

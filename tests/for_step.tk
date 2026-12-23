@@ -1,0 +1,24 @@
+// For-loop step is a runtime expression evaluated once:
+// variable, negative, expression and >127 steps must agree in
+// native, interpreter, C and ARM64. Zero step traps (trap-test).
+fn main()->i32 {
+  var total:i32=0
+  for i in 0..1000 step 200 { total=total+i }
+  out(total)
+  total=0
+  for i in 10..0 step -3 { total=total+i }
+  out(total)
+  var step:i32=2
+  total=0
+  for i in 0..6 step step { total=total+i }
+  out(total)
+  total=0
+  for i in 0..10 step 1+2 { total=total+i }
+  out(total)
+  var down:i32=0-2
+  total=0
+  for i in 10..=0 step down { total=total+i }
+  out(total)
+  out("for step PASS")
+  ret 0
+}

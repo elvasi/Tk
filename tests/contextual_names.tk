@@ -1,0 +1,34 @@
+// Contextual registry words are ordinary names today: only words
+// with syntax (fn, var, ret, some, break, ...) are keywords.
+// stack/target/test/lock/... must work as variables, parameters,
+// function names, struct fields and match bindings in native,
+// interpreter and C. `step` is contextual after a range.
+stc Job { stack:i32, target:i32 }
+enm State { Ready(i32), Done }
+fn test(target:i32, step:i32)->i32 {
+  var stack:i32=1
+  var total:i32=0
+  for i in 0..6 step step { total=total+i }
+  ret target+step+stack+total
+}
+fn main()->i32 {
+  var queue:i32=5
+  var error:i32=7
+  var data:i32=8
+  var safe:i32=9
+  var lock:i32=10
+  var channel:i32=11
+  var module:i32=12
+  var type:i32=13
+  var job:Job=Job{stack:3, target:4}
+  out(test(10,2))
+  out(job.stack+job.target)
+  out(queue+error+data+safe+lock+channel+module+type)
+  let state:State=State.Ready(20)
+  mtc state {
+    Ready(target) => { out(target) }
+    Done => { out(0) }
+  }
+  out("contextual names PASS")
+  ret 0
+}

@@ -981,6 +981,7 @@ fn e_stmt(var e:Eval)->Eval {
       step_val=s.v
     }
     let body_pos:i32=e.pos
+    if step_val==0 { e=e_error(e,"for loop step cannot be zero"); e.pos=body_pos; e=e_skip_block(e); ret e }
     var i:i64=lo.v
     var guard:i32=0
     whl e.err_count==0 && e.done==0 && guard<1000000 {
