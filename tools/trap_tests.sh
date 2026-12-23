@@ -12,24 +12,28 @@ check_trap() {
   ./build/tk_stage1 build build/trap_case.tk build/trap_case >/dev/null 2>&1 || { echo "BUILD FAIL $name"; fail=1; return; }
   timeout 5 ./build/trap_case >/dev/null 2>&1
   code=$?
-  if [ "$code" -eq 0 ]; then echo "NO TRAP $name"; fail=1; else echo "TRAP OK $name exit=$code"; fi
+  # Exit must be exactly 1: a segfault (139) is a crash, not a trap.
+  if [ "$code" -eq 1 ]; then echo "TRAP OK $name exit=$code"; else echo "NO TRAP $name exit=$code"; fail=1; fi
 }
 check_trap_all() {
   name="$1"; src="$2"
   printf '%s\n' "$src" > build/trap_case.tk
   ok=1
   ./build/tk_stage1 build build/trap_case.tk build/trap_case >/dev/null 2>&1 || ok=0
-  timeout 5 ./build/trap_case >/dev/null 2>&1; [ "$?" -eq 0 ] && ok=0
-  timeout 5 ./build/tk_stage1 interp build/trap_case.tk >/dev/null 2>&1; [ "$?" -eq 0 ] && ok=0
-  timeout 5 ./build/tk run build/trap_case.tk >/dev/null 2>&1; [ "$?" -eq 0 ] && ok=0
+  timeout 5 ./build/trap_case >/dev/null 2>&1; [ "$?" -ne 1 ] && ok=0
+  timeout 5 ./build/tk_stage1 interp build/trap_case.tk >/dev/null 2>&1; [ "$?" -ne 1 ] && ok=0
+  timeout 5 ./build/tk run build/trap_case.tk >/dev/null 2>&1; [ "$?" -ne 1 ] && ok=0
   ./build/tk build build/trap_case.tk -o build/trap_case_c.tke >/dev/null 2>&1 || ok=0
-  timeout 5 ./build/trap_case_c.tke >/dev/null 2>&1; [ "$?" -eq 0 ] && ok=0
+  timeout 5 ./build/trap_case_c.tke >/dev/null 2>&1; [ "$?" -ne 1 ] && ok=0
   if [ "$ok" -eq 1 ]; then echo "TRAP OK $name (native+interp+C+generated C)"; else echo "NO TRAP $name in some backend"; fail=1; fi
 }
 check_trap div_zero 'fn main()->i32 { let x:i64=1/0; out(x); ret 0 }'
 check_trap mod_zero 'fn main()->i32 { let x:i64=1%0; out(x); ret 0 }'
 check_trap overflow 'fn main()->i32 { let x:i64=9223372036854775807+1; out(x); ret 0 }'
 check_trap bounds 'fn main()->i32 { var xs:array=[1,2]; out(xs[5]); ret 0 }'
+check_trap str_far_index 'fn main()->i32 { var s:str="hi"; out(s[1000000]); ret 0 }'
+check_trap str_neg_index 'fn main()->i32 { var s:str="hi"; out(s[0-1]); ret 0 }'
+check_trap str_past_nul 'fn main()->i32 { var s:str="hi"; out(s[2]); ret 0 }'
 check_trap unwrap_none 'fn main()->i32 { out(unwrap(none)); ret 0 }'
 check_trap_all i32_assign 'fn main()->i32 { var x:i32=2147483647; x=x+1; out(x); ret 0 }'
 check_trap_all i32_decl 'fn main()->i32 { var x:i32=2147483648; out(x); ret 0 }'

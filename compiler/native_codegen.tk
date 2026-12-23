@@ -10,7 +10,7 @@ use "elf_writer.tk"
 use "file_scanner.tk"
 use "script_mode.tk"
 
-stc NGen { src:str, tokens:array, pos:i32, names:str, code:array, label_id:i32, err_id:i32, break_labels:array, cont_labels:array, label_pos:array, fix_pos:array, fix_label:array, fn_names:str, fn_str_names:str, fn_float_names:str, fn_arr_names:str, fn_ret_types:str, fn_labels:array, fn_argcs:array, cur_fn:str, data:array, data_fix_pos:array, data_fix_off:array, str_names:str, arr_names:str, expr_str:bol, expr_float:bol, expr_arr:bol, expr_arr_float:bol, expr_arr_str:bol, struct_names:str, struct_fields:str, struct_field_types:str, enum_names:str, enum_variants:str, var_types:str, const_names:str, const_pos:array, target_val:i32, cache_pos:i32, cache_text:str, cache_slot_name:str, cache_slot:i32, cache_slot_len:i32, cache_vt_name:str, cache_vt:str, cache_vt_len:i32, cache_fn_name:str, cache_fn:i32, cache_fn_len:i32 }
+stc NGen { src:str, tokens:array, pos:i32, names:str, code:array, label_id:i32, err_id:i32, break_labels:array, cont_labels:array, label_pos:array, fix_pos:array, fix_label:array, fn_names:str, fn_str_names:str, fn_float_names:str, fn_arr_names:str, fn_ret_types:str, fn_labels:array, fn_argcs:array, cur_fn:str, data:array, data_fix_pos:array, data_fix_off:array, str_names:str, arr_names:str, expr_str:bol, expr_float:bol, expr_arr:bol, expr_arr_float:bol, expr_arr_str:bol, struct_names:str, struct_fields:str, struct_field_types:str, enum_names:str, enum_variants:str, var_types:str, const_names:str, const_pos:array, target_val:i32, cache_pos:i32, cache_text:str, cache_slot_name:str, cache_slot:i32, cache_slot_len:i32, cache_vt_name:str, cache_vt:str, cache_vt_len:i32, cache_fn_name:str, cache_fn:i32, cache_fn_len:i32, slot_count:i32 }
 
 fn ng_text(var g:NGen)->str {
   if g.pos>=len(g.tokens) { ret "" }
@@ -95,7 +95,17 @@ fn ng_slot(var g:NGen,name:str)->i32 {
   ret idx
 }
 fn ng_declare(var g:NGen,name:str)->NGen {
-  if ng_slot(g,name)<0 { g.names=g.names+name+"|" }
+  if ng_slot(g,name)<0 {
+    // Frame is 8 KiB on Linux/Mac (16 KiB Windows): 1000 slots max.
+    // Past that, slots would write below the frame and corrupt the
+    // caller, so refuse instead of silently miscompiling.
+    g.slot_count=g.slot_count+1
+    if g.slot_count>=1000 {
+      out("TK native codegen error: too many variables in",g.cur_fn)
+      g.err_id=g.err_id+1
+    }
+    g.names=g.names+name+"|"
+  }
   ret g
 }
 fn ng_fn_index(var g:NGen,name:str)->i32 {
@@ -1199,7 +1209,7 @@ fn ng_print_routine()->array {
 
 fn native_codegen_target(src_in:str,target_val:i32)->array {
   let src:str=script_expand(src_in)
-  var g:NGen=NGen{src:src, tokens:scan_text(src), pos:0, names:"|", code:[], label_id:0, err_id:0, break_labels:[], cont_labels:[], label_pos:[0-1], fix_pos:[], fix_label:[], fn_names:"|", fn_str_names:"|", fn_float_names:"|", fn_arr_names:"|", fn_ret_types:"|", fn_labels:[], fn_argcs:[], cur_fn:"", data:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], data_fix_pos:[], data_fix_off:[], str_names:"|", arr_names:"|", expr_str:false, expr_float:false, expr_arr:false, expr_arr_float:false, expr_arr_str:false, struct_names:"|", struct_fields:";", struct_field_types:";", enum_names:"|", enum_variants:";", var_types:"|", const_names:"|", const_pos:[], target_val:target_val, cache_pos:0-1, cache_text:"", cache_slot_name:"", cache_slot:0-1, cache_slot_len:0-1, cache_vt_name:"", cache_vt:"", cache_vt_len:0-1, cache_fn_name:"", cache_fn:0-1, cache_fn_len:0-1}
+  var g:NGen=NGen{src:src, tokens:scan_text(src), pos:0, names:"|", code:[], label_id:0, err_id:0, break_labels:[], cont_labels:[], label_pos:[0-1], fix_pos:[], fix_label:[], fn_names:"|", fn_str_names:"|", fn_float_names:"|", fn_arr_names:"|", fn_ret_types:"|", fn_labels:[], fn_argcs:[], cur_fn:"", data:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], data_fix_pos:[], data_fix_off:[], str_names:"|", arr_names:"|", expr_str:false, expr_float:false, expr_arr:false, expr_arr_float:false, expr_arr_str:false, struct_names:"|", struct_fields:";", struct_field_types:";", enum_names:"|", enum_variants:";", var_types:"|", const_names:"|", const_pos:[], target_val:target_val, cache_pos:0-1, cache_text:"", cache_slot_name:"", cache_slot:0-1, cache_slot_len:0-1, cache_vt_name:"", cache_vt:"", cache_vt_len:0-1, cache_fn_name:"", cache_fn:0-1, cache_fn_len:0-1, slot_count:0}
   // collect const declarations
   var cat:i32=0
   whl cat+1<len(g.tokens) {
@@ -1350,7 +1360,7 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
       let fname:str=ng_text(g)
       g=ng_adv(g)
       g.cur_fn=fname
-      g.names="|"; g.str_names="|"; g.arr_names="|"; g.var_types="|"; g.cache_slot_len=0-1; g.cache_vt_len=0-1
+      g.names="|"; g.slot_count=0; g.str_names="|"; g.arr_names="|"; g.var_types="|"; g.cache_slot_len=0-1; g.cache_vt_len=0-1
       g.break_labels=[]
       g.cont_labels=[]
       // forward declaration? scan signature for ; before {
@@ -1373,7 +1383,11 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
           g=ng_bytes(g,[72,129,236,0,16,0,0,72,131,12,36,0])
         }
       } els {
-        g=ng_bytes(g,[85,72,137,229,72,129,236,0,0,1,0])
+        // 8 KiB frame (was 64 KiB): recursion depth was ~128 frames
+        // on an 8 MiB stack, so 40 nested parens crashed the compiler
+        // and recursion depth 200 crashed native programs. 1000
+        // variable slots are guarded in ng_declare.
+        g=ng_bytes(g,[85,72,137,229,72,129,236,0,32,0,0])
       }
       if ng_is(g,"<") { whl !ng_is(g,">") && g.pos<len(g.tokens) { g=ng_adv(g) } g=ng_accept(g,">") }
       g=ng_accept(g,"(")
@@ -1460,13 +1474,27 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
   let str_eq_pos:i32=len(g.code)
   g=ng_bytes(g,[85, 72, 137, 229, 72, 49, 210, 68, 138, 4, 16, 68, 56, 4, 17, 117, 20, 65, 128, 248, 0, 116, 5, 72, 255, 194, 235, 235, 72, 199, 192, 1, 0, 0, 0, 201, 195, 72, 49, 192, 201, 195])
   let str_index_pos:i32=len(g.code)
-  // rax=base rcx=index; fast path byte!=0, slow path verifies length.
-  // Exact far-out-of-bounds checking needs length-prefixed strings:
-  // a nonzero byte past the NUL is returned (known limitation).
-  g=ng_bytes(g,[72,131,249,0,124,27,72,15,182,4,8,132,192,117,17,80,81])
+  // rax=base rcx=index. Bounds-check against the real length, then
+  // load: the old fast path read [rax+rcx] before checking, so a far
+  // index segfaulted and a nonzero byte past the NUL was returned.
+  // Lengths are cached per base pointer in data[24..1048],
+  // 64 hashed (base,len) entries:
+  // measuring on every index made string-indexing loops quadratic.
+  // Small index: scan bytes 0..index stopping at the NUL (exact,
+  // no far read, cheap for short-lived slice strings). Large index:
+  // cached-length path below (compiler indexing its own source).
+  g=ng_bytes(g,[72,131,249,0])
+  g=ng_jump2(g,15,140,0-32)
+  // rdx/r8 are preserved: callers keep live values in them.
+  g=ng_bytes(g,[82,65,80,65,81,72,131,249,64,115,32,72,49,210,128,60,16,0])
+  g=ng_jump2(g,15,132,0-32)
+  g=ng_bytes(g,[72,255,194,72,57,202,118,238,65,89,65,88,90,72,15,182,4,8,195])
+  g=ng_b3(g,72,141,21); g.data_fix_pos=push(g.data_fix_pos,len(g.code)); g.data_fix_off=push(g.data_fix_off,0); g=ng_imm32(g,0)
+  g=ng_bytes(g,[73,137,192,73,193,232,4,73,137,193,73,193,233,10,77,49,200,73,131,224,63,73,193,224,4,74,59,68,2,24,116,19,80,81])
   g=ng_jump1(g,232,0-3)
-  g=ng_bytes(g,[72,137,194,89,88,72,57,209,115,1,195])
-  g=ng_jump1(g,233,0-32)
+  g=ng_bytes(g,[74,137,68,2,32,89,88,74,137,68,2,24,74,59,76,2,32])
+  g=ng_jump2(g,15,131,0-32)
+  g=ng_bytes(g,[65,89,65,88,90,72,15,182,4,8,195])
   let sys_exec_pos:i32=len(g.code)
   g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 236, 64, 83, 65, 84, 65, 85, 72, 137, 195, 73, 137, 204, 76, 139, 45])
   g.data_fix_pos=push(g.data_fix_pos,len(g.code)); g.data_fix_off=push(g.data_fix_off,0); g=ng_imm32(g,0)
@@ -1609,7 +1637,9 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
   // No-op when arena was never initialised (Windows/Mac alloc paths).
   // Invalidates every live arena allocation: caller must drop references.
   g=ng_b3(g,72,141,5); g.data_fix_pos=push(g.data_fix_pos,len(g.code)); g.data_fix_off=push(g.data_fix_off,0); g=ng_imm32(g,0)
-  g=ng_bytes(g,[72,139,72,16,72,133,201,116,11,72,129,233,0,0,0,16,72,137,72,8,72,199,192,1,0,0,0,195])
+  // also clear the string-index length cache (data+24): arena reuse
+  // can put a different string at the cached base address.
+  g=ng_bytes(g,[72,139,72,16,72,133,201,116,47,72,129,233,0,0,0,16,72,137,72,8,72,49,201,72,199,68,8,24,0,0,0,0,72,131,193,16,72,129,249,0,4,0,0,117,234,72,199,192,1,0,0,0,195])
   let linux_input_pos:i32=len(g.code)
   g=ng_bytes(g,[85,72,137,229,72,131,236,64,72,199,192,0,16,0,0]); g=ng_jump1(g,232,0-4); g=ng_bytes(g,[72,137,69,248,72,199,69,240,0,0,0,0,72,49,192,72,49,255,72,139,117,248,72,3,117,240,72,199,194,1,0,0,0,15,5,72,131,248,0,126,29,72,139,69,248,72,3,69,240,128,56,10,116,16,72,255,69,240,72,129,125,240,255,15,0,0,115,2,235,198,72,139,69,248,72,3,69,240,198,0,0,72,139,69,248,201,195])
   let win_input_pos:i32=len(g.code)

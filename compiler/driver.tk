@@ -98,9 +98,13 @@ fn main()->i32 {
     if terrors>0 { out("test failed: type errors"); ret 1 }
     let tcode:array=native_codegen_file(argv(2))
     if len(tcode)==0 { out("test failed: compile failed"); ret 1 }
-    fs.write_bytes("build/.tk_test_tmp",elf_executable(tcode)); fs.make_executable("build/.tk_test_tmp")
+    // Temp binary beside the input, not build/: tk run/test used to
+    // fail silently (exit 127) outside the repo with no build/ dir.
+    var ttmp:str=argv(2)+".tk_tmp"
+    if !str.contains(argv(2),"/") { ttmp="./"+ttmp }
+    fs.write_bytes(ttmp,elf_executable(tcode)); fs.make_executable(ttmp)
     out("test running "+argv(2))
-    ret exec_from("build/.tk_test_tmp",3)
+    ret exec_from(ttmp,3)
   }
   if argv(1)=="suite" {
     // Tk-native test harness: no C bootstrap, no shell, no Python.
@@ -126,7 +130,7 @@ fn main()->i32 {
         start=i+1
       }
     }
-    let run_list:str="examples/hello.tk|examples/math.tk|examples/compact_names.tk|examples/compact.tk|examples/arrays.tk|examples/script.tk|examples/script_import.tk|examples/map.tk|examples/float_native.tk|tests/valid_while.tk|tests/arrays.tk|tests/file_io.tk|tests/audit_regressions.tk|tests/for_loops.tk|tests/correctness_regressions.tk|tests/module_main.tk|tests/structs_enums_match.tk|tests/everyday_tools.tk|tests/valid_functions.tk|tests/math_stdlib.tk|tests/geom_stdlib.tk|tests/compact_registry.tk|tests/logic_values.tk|stdlib/math.tk|stdlib/bitops.tk|stdlib/bytecell.tk|stdlib/u128.tk|stdlib/utf8_stream.tk|examples/canvas.tk|examples/http_server.tk|examples/tensor.tk|examples/tensor_f64.tk|examples/canvas_game.tk|examples/framebuffer.tk|examples/debug_trace.tk|examples/divmod.tk|examples/const_ops.tk|examples/json.tk|examples/collections.tk|examples/random.tk|examples/time.tk|examples/stdlib_math.tk|examples/text.tk|stdlib/text.tk|examples/csv.tk|stdlib/csv.tk|examples/path.tk|stdlib/path.tk|examples/console_game.tk|tests/empty_string.tk|tests/narrow_ints.tk|"
+    let run_list:str="examples/hello.tk|examples/math.tk|examples/compact_names.tk|examples/compact.tk|examples/arrays.tk|examples/script.tk|examples/script_import.tk|examples/map.tk|examples/float_native.tk|tests/valid_while.tk|tests/arrays.tk|tests/file_io.tk|tests/audit_regressions.tk|tests/for_loops.tk|tests/correctness_regressions.tk|tests/module_main.tk|tests/structs_enums_match.tk|tests/everyday_tools.tk|tests/valid_functions.tk|tests/math_stdlib.tk|tests/geom_stdlib.tk|tests/compact_registry.tk|tests/logic_values.tk|stdlib/math.tk|stdlib/bitops.tk|stdlib/bytecell.tk|stdlib/u128.tk|stdlib/utf8_stream.tk|examples/canvas.tk|examples/http_server.tk|examples/tensor.tk|examples/tensor_f64.tk|examples/canvas_game.tk|examples/framebuffer.tk|examples/debug_trace.tk|examples/divmod.tk|examples/const_ops.tk|examples/json.tk|examples/collections.tk|examples/random.tk|examples/time.tk|examples/stdlib_math.tk|examples/text.tk|stdlib/text.tk|examples/csv.tk|stdlib/csv.tk|examples/path.tk|stdlib/path.tk|examples/console_game.tk|tests/empty_string.tk|tests/narrow_ints.tk|tests/stress_regressions.tk|"
     start=0
     for i in 0..len(run_list) {
       if run_list[i]==124 {
@@ -293,8 +297,10 @@ fn main()->i32 {
     if argc()<3 { out("usage: tk run input.tk [args...]"); ret 2 }
     let code:array=native_codegen_file(argv(2))
     if len(code)==0 { out("Tk driver: compile failed"); ret 1 }
-    fs.write_bytes("build/.tk_run_tmp",elf_executable(code)); fs.make_executable("build/.tk_run_tmp")
-    ret exec_from("build/.tk_run_tmp",3)
+    var rtmp:str=argv(2)+".tk_tmp"
+    if !str.contains(argv(2),"/") { rtmp="./"+rtmp }
+    fs.write_bytes(rtmp,elf_executable(code)); fs.make_executable(rtmp)
+    ret exec_from(rtmp,3)
   }
   if argv(1)=="debug" {
     if argc()<3 { out("usage: tk debug file.tk [break-word]"); ret 2 }

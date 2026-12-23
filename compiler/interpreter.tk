@@ -13,7 +13,7 @@
 use "file_scanner.tk"
 use "script_mode.tk"
 
-stc Eval { src:str, tokens:array, pos:i32, names:str, vals:array, floats:array, strs:array, arr_data:array, arr_strs:array, arr_floats:array, fld_off:array, fld_len:array, arr_off:array, arr_len:array, done:i32, done_val:i64, done_f:i64, done_off:i64, done_len:i64, ret_str:str, err_count:i32, broke:i32, cont:i32, trace:i32, break_word:str, fn_names:str, fn_at:array, var_types:str }
+stc Eval { src:str, tokens:array, pos:i32, names:str, vals:array, floats:array, strs:array, arr_data:array, arr_strs:array, arr_floats:array, fld_off:array, fld_len:array, arr_off:array, arr_len:array, done:i32, done_val:i64, done_f:i64, done_off:i64, done_len:i64, ret_str:str, err_count:i32, broke:i32, cont:i32, trace:i32, break_word:str, fn_names:str, fn_at:array, var_types:str, call_depth:i32 }
 stc Res { e:Eval, v:i64, s:str, a_off:i64, a_len:i64, f:i64 }
 
 fn e_text(var e:Eval)->str {
@@ -326,6 +326,13 @@ fn e_call(var e:Eval,name:str)->Res {
     e=e_error(e,"unknown function")
     ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0, f:0}
   }
+  // Interpreter recursion uses native stack per Tk call; without a
+  // guard depth ~200 segfaulted the driver instead of erroring.
+  if e.call_depth>=80 {
+    e=e_error(e,"call depth limit exceeded")
+    ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0, f:0}
+  }
+  e.call_depth=e.call_depth+1
   let saved_pos:i32=e.pos
   let saved_names:str=e.names
   let saved_var_types:str=e.var_types
@@ -384,6 +391,7 @@ fn e_call(var e:Eval,name:str)->Res {
   e.arr_off=saved_off
   e.arr_len=saved_len
   e.done=0
+  e.call_depth=e.call_depth-1
   ret Res{e:e, v:result, s:result_str, a_off:result_off, a_len:result_len, f:result_f}
 }
 
@@ -969,7 +977,7 @@ fn e_stmt(var e:Eval)->Eval {
 
 fn interpret_mode(src_in:str,trace_mode:i32,break_word:str)->i64 {
   let src:str=script_expand(src_in)
-  var e:Eval=Eval{src:src, tokens:scan_text(src), pos:0, names:"|", vals:[], floats:[], strs:[], arr_data:[], arr_strs:[], arr_floats:[], fld_off:[], fld_len:[], arr_off:[], arr_len:[], done:0, done_val:0, done_f:0, done_off:0-1, done_len:0, ret_str:"", err_count:0, broke:0, cont:0, trace:trace_mode, break_word:break_word, fn_names:"|", fn_at:[], var_types:"|"}
+  var e:Eval=Eval{src:src, tokens:scan_text(src), pos:0, names:"|", vals:[], floats:[], strs:[], arr_data:[], arr_strs:[], arr_floats:[], fld_off:[], fld_len:[], arr_off:[], arr_len:[], done:0, done_val:0, done_f:0, done_off:0-1, done_len:0, ret_str:"", err_count:0, broke:0, cont:0, trace:trace_mode, break_word:break_word, fn_names:"|", fn_at:[], var_types:"|", call_depth:0}
   // Cache function definition positions once: e_call used to scan
   // every token on every call, which dominated call-heavy scripts
   // with imported libraries.

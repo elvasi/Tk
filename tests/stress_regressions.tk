@@ -1,0 +1,16 @@
+// Stress regressions from the break-it pass: deep recursion and
+// nested expressions used to segfault (64 KiB frames, ~128 call
+// depth). Native verified to depth 1000, interpreter has a
+// clean call-depth limit of 80; both print the same lines here.
+fn deep(n:i32)->i32 {
+  if n==0 { ret 0 }
+  ret deep(n-1)+1
+}
+fn main()->i32 {
+  out(deep(50))
+  out((((((((((((((((((((1+2))))))))))))))))))))
+  var s:str="hi"
+  out(s[0])
+  out(s[1])
+  ret 0
+}
