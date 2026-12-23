@@ -19,6 +19,8 @@ fn main()->i32 {
   var total:i64=0
   for word in words { total=total+len(word) }
   if total!=2 { out("FAIL empty for-in"); ret 1 }
+  out("")
+  out(blank)
   out("empty string: PASS")
   ret 0
 }

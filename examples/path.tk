@@ -1,0 +1,10 @@
+// Path stdlib from script mode.
+// Run it:  tk run examples/path.tk
+use "../stdlib/path.tk"
+
+full=path_join("examples", "hello.tk")
+out(full)
+out(path_dir(full))
+out(path_base(full))
+out(path_stem(full))
+out(path_ext(full))

@@ -30,6 +30,9 @@ out(doc)
   fields with commas and doubled quotes, empty fields kept.
   Embedded newlines in quoted fields are a later stage.
   `examples/csv.tk`.
+- `path.tk`: path stage 1 — join/dir/base/ext/stem as pure string
+  helpers; both `/` and `\` separators parse, joining keeps the
+  left-hand separator style. `examples/path.tk`.
 - `random.tk`: random stage 1 — deterministic seeded generator
   (LCG, modulus 2^31), range values and shuffle. Same seed, same
   sequence everywhere. Not cryptographic. `examples/random.tk`.

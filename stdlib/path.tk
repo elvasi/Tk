@@ -1,0 +1,75 @@
+// Path stage 1: pure string path helpers for scripting.
+// Both "/" and "\" count as separators, so Windows and POSIX
+// paths parse the same. No filesystem access happens here;
+// joining keeps the separator style of the left-hand path.
+
+fn path_last_sep(value:str)->i32 {
+  var found:i32=0-1
+  for i in 0..len(value) {
+    if value[i]==47 || value[i]==92 { found=i }
+  }
+  ret found
+}
+
+fn path_base(value:str)->str {
+  let cut:i32=path_last_sep(value)
+  if cut<0 { ret value }
+  ret str.slice(value,cut+1,len(value))
+}
+
+fn path_dir(value:str)->str {
+  let cut:i32=path_last_sep(value)
+  if cut<0 { ret "" }
+  if cut==0 { ret str.slice(value,0,1) }
+  ret str.slice(value,0,cut)
+}
+
+fn path_ext(value:str)->str {
+  let name:str=path_base(value)
+  var dot:i32=0-1
+  for i in 0..len(name) {
+    if name[i]==46 { dot=i }
+  }
+  if dot<=0 { ret "" }
+  ret str.slice(name,dot,len(name))
+}
+
+fn path_stem(value:str)->str {
+  let name:str=path_base(value)
+  let ext:str=path_ext(value)
+  if len(ext)==0 { ret name }
+  ret str.slice(name,0,len(name)-len(ext))
+}
+
+fn path_join(left:str, right:str)->str {
+  if len(left)==0 { ret right }
+  if len(right)==0 { ret left }
+  if right[0]==47 || right[0]==92 { ret right }
+  let tail:i32=left[len(left)-1]
+  if tail==47 || tail==92 { ret left+right }
+  var sep:str="/"
+  if path_last_sep(left)>=0 && left[path_last_sep(left)]==92 { sep="\\" }
+  ret left+sep+right
+}
+
+fn main()->i32 {
+  if path_base("a/b/c.tk")!="c.tk" { out("FAIL path_base"); ret 1 }
+  if path_base("c.tk")!="c.tk" { out("FAIL path_base plain"); ret 1 }
+  if path_base("a\\b\\c.tk")!="c.tk" { out("FAIL path_base windows"); ret 1 }
+  if path_dir("a/b/c.tk")!="a/b" { out("FAIL path_dir"); ret 1 }
+  if path_dir("c.tk")!="" { out("FAIL path_dir plain"); ret 1 }
+  if path_dir("/c.tk")!="/" { out("FAIL path_dir root"); ret 1 }
+  if path_ext("a/b/c.tk")!=".tk" { out("FAIL path_ext"); ret 1 }
+  if path_ext("a/b/c")!="" { out("FAIL path_ext none"); ret 1 }
+  if path_ext(".gitignore")!="" { out("FAIL path_ext dotfile"); ret 1 }
+  if path_stem("a/b/c.tk")!="c" { out("FAIL path_stem"); ret 1 }
+  if path_stem("archive.tar.gz")!="archive.tar" { out("FAIL path_stem dots"); ret 1 }
+  if path_join("a/b","c.tk")!="a/b/c.tk" { out("FAIL path_join"); ret 1 }
+  if path_join("a/b/","c.tk")!="a/b/c.tk" { out("FAIL path_join slash"); ret 1 }
+  if path_join("a\\b","c.tk")!="a\\b\\c.tk" { out("FAIL path_join windows"); ret 1 }
+  if path_join("","c.tk")!="c.tk" { out("FAIL path_join empty left"); ret 1 }
+  if path_join("a/b","")!="a/b" { out("FAIL path_join empty right"); ret 1 }
+  if path_join("a/b","/c.tk")!="/c.tk" { out("FAIL path_join absolute"); ret 1 }
+  out("Tk path stdlib: PASS")
+  ret 0
+}
