@@ -35,7 +35,9 @@ recv, send, closesocket) next to kernel32, and native codegen emits
 Winsock routines with the same 127.0.0.1-only, one-read semantics.
 `tk build examples/http_socket_server.tk server.exe` produces a PE
 whose import table was verified with objdump. It has not been run
-on Windows yet: that needs the laptop test, like the clean build.
+on Windows yet: that still needs a laptop Winsock test. The
+Windows clean build itself was laptop-verified by elvasi on
+2026-12-24 (commit `7516010`); Winsock was not part of that test.
 
 ## Honest limits
 

@@ -30,9 +30,19 @@ SELF_HOSTING_PROGRESS, AI_GUIDE, PROGRESS, HISTORY, driver, tk.pkg.
 - Linux: stage1 and stage2 byte-identical, verified repeatedly,
   most recently 22 December 2026 after native f64 stage 1.
 - No-C build: `tools/build_no_c.sh` verified, byte-identical result.
-- Windows 11: Tk programs and driver commands verified on elvasi's
-  laptop; clean `tk.exe build test.tk test.exe` fix (16 KiB frame,
-  page-by-page probing) awaiting laptop verification. **Not yet proven.**
+- Windows: clean build laptop-verified by elvasi on 2026-12-24.
+  In `C:\Users\X\Desktop\Tk-main`, fresh `tk.exe --version`
+  printed `Tk driver 0.9.165 (written in Tk)`, tokens/ast passed,
+  `tk.exe build hello.tk hello.exe` printed
+  `Tk driver: wrote hello.exe`, and `hello.exe` printed
+  `Hello, Tk!`. The earlier access-violation crash was root-caused
+  in commit `7516010`: `fs.read` loaded the ReadFile byte count as
+  a qword while ReadFile writes only a DWORD, so stale stack bits
+  became a huge length; `fs.read`, `fs.read_bytes` and `input`
+  now use a dword load. This proves the Tk driver building a
+  Windows program on Windows; it does not by itself prove the
+  full compiler self-build on Windows, and Windows Winsock is
+  still unrun.
 - Final build without C compiler: proven on Linux given a shipped
   Tk binary; publishing release binaries is the remaining step.
 
@@ -47,7 +57,9 @@ SELF_HOSTING_PROGRESS, AI_GUIDE, PROGRESS, HISTORY, driver, tk.pkg.
    all 24 invalid test files rejected by `tk check`, and native
    build+run in Tk only, but full Makefile parity is not there
    yet: compiler self-tests are not in suite.
-3. Windows clean-build verification pending on real hardware.
+3. Windows Winsock stage 1 is compile/import-verified only and
+   still unrun on the Windows laptop; the clean build itself was
+   laptop-verified on 2026-12-24 (commit `7516010`).
 4. macOS Mach-O never run on a Mac.
 5. Tk interpreter is a subset; C reference semantics still cover more.
 

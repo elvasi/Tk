@@ -46,7 +46,8 @@ Current checkpoint: **v0.9.165**. Checkpoint history lives in
 - Published GitHub Release binaries (pack prepared locally by
   `tools/release.sh`; publishing is a manual step, see
   [RELEASING.md](RELEASING.md); `release/` in git has only notes and
-  checksums); Windows clean-build laptop proof;
+  checksums); Windows Winsock run on the laptop (clean build
+  laptop-verified 2026-12-24, commit `7516010`);
   macOS and ARM64 runs on real hardware.
 
 ## Known debt
