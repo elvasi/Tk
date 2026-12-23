@@ -488,3 +488,17 @@ boot-test:
 	sh tools/boot_test.sh
 
 .PHONY: boot-test
+
+# Windows PE emulation (needs the unicorn Python package): builds
+# tk.exe, runs `tk.exe build hello.tk hello.exe` in the emulator,
+# then runs the produced hello.exe. Regression test for the
+# clean-build crash (ReadFile DWORD byte count loaded as qword).
+win-test:
+	@test -x build/tk_stage1 || sh tools/bootstrap.sh
+	./build/tk_stage1 build compiler/driver.tk build/tk_win_test.exe
+	mkdir -p build/win_test
+	printf 'out("Hello, Tk!")\n' > build/win_test/hello.tk
+	cd build/win_test && python3 ../../tools/win_emulate.py ../tk_win_test.exe "tk.exe build hello.tk hello.exe" hello.tk
+	cd build/win_test && python3 ../../tools/win_emulate.py winemu-out/hello.exe "hello.exe"
+
+.PHONY: win-test

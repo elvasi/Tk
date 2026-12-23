@@ -56,9 +56,9 @@ Rust: production memory safety and performance; Tk is a 16k-line research langua
 
 Counted from the repository, excluding build output and the local docs archive:
 
-- **18,605 Tk lines** in 217 `.tk` files — **96.0%** of Tk+C lines
+- **18,610 Tk lines** in 217 `.tk` files — **96.0%** of Tk+C lines
 - **777 C lines** (`src/tk.c`) — bootstrap/reference only
-- Compiler: **11,362 Tk lines** in 30 files
+- Compiler: **11,367 Tk lines** in 30 files
 - Tests: 91 files · Examples: 49 · Docs: 32 current files plus 14 design notes and 100 archived per-version records (see [docs/INDEX.md](docs/INDEX.md)) · Stdlib: 19 modules
 - Suites: `make test` **76 PASS**, `make test-native` **78 PASS**, `tk suite` **123 PASS** (all 49 invalid test files rejected by `tk check`), `make trap-test` **26 cases** in native/interpreter/C/generated C, ARM64 emulator tests **48 PASS**, `make boot-test` boot stage 2/3 images executed in the real-mode emulator, Tk fuzz **70 PASS**, fuzz differential **60 programs** agree (native/interpreter/ARM64), Tk-interpreter differential **48 match / 0 diff**
 - Bootstrap: Tk driver recompiles itself **byte-identically**
@@ -95,7 +95,7 @@ Tutorials: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) · [docs/SCRIPTING
 
 🟨 Testing:
 
-- Windows clean `tk.exe build test.tk test.exe` crashed; a fix (16 KiB frame, page-by-page stack probing) is ready and awaiting laptop verification
+- Windows clean `tk.exe build hello.tk hello.exe` crashed with an access violation and no output; root cause found by running tk.exe in a PE emulator (`tools/win_emulate.py`, `make win-test`): `fs.read` loaded the ReadFile byte count as a qword, but ReadFile writes only a DWORD, so stale stack bits became a huge length. Fixed in `fs.read`, `fs.read_bytes` and `input` (dword load); emulator now builds hello.exe and hello.exe prints `Hello, Tk!`. Laptop retest with the fresh tk.exe is the remaining proof
 
 🟠 Skeleton / 🟧 stage:
 
