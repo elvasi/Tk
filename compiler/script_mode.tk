@@ -91,7 +91,8 @@ fn sm_stmt_start(src:str,toks:array,at:i32)->bol {
   ret w=="let" || w=="var" || w=="if" || w=="whl" || w=="while" || w=="for" || w=="ret" || w=="return" || w=="brk" || w=="cnt" || w=="mtc" || w=="match"
 }
 // Left-hand side text for compound assignment ending just before
-// token i: plain name, xs[index], or p.field. "" if unsupported.
+// token i: plain name, xs[index], p.field, p.items[index] or
+// ps[index].field. "" if unsupported.
 fn sm_lhs(src:str,toks:array,i:i32)->str {
   if i<=0 { ret "" }
   let prev:str=sm_text(src,toks,i-1)
@@ -105,8 +106,11 @@ fn sm_lhs(src:str,toks:array,i:i32)->str {
         depth=depth-1
         if depth==0 {
           if j==0 || scan_kind(toks[j-1])!=1 { ret "" }
+          var start:i32=j-1
+          // Field index target p.items[i]: keep the owner.
+          if j>=3 && sm_text(src,toks,j-2)=="." && scan_kind(toks[j-3])==1 { start=j-3 }
           var lhs:str=""
-          for k in j-1..i { lhs=lhs+sm_text(src,toks,k)+" " }
+          for k in start..i { lhs=lhs+sm_text(src,toks,k)+" " }
           ret lhs
         }
       }
@@ -117,6 +121,26 @@ fn sm_lhs(src:str,toks:array,i:i32)->str {
   if scan_kind(toks[i-1])==1 {
     if i>=3 && sm_text(src,toks,i-2)=="." && scan_kind(toks[i-3])==1 {
       ret sm_text(src,toks,i-3)+" . "+prev+" "
+    }
+    if i>=3 && sm_text(src,toks,i-2)=="." && sm_text(src,toks,i-3)=="]" {
+      // Index field target ps[index].field: keep the whole lhs.
+      var depth:i32=0
+      var j:i32=i-3
+      whl j>=0 {
+        let w:str=sm_text(src,toks,j)
+        if w=="]" { depth=depth+1 }
+        if w=="[" {
+          depth=depth-1
+          if depth==0 {
+            if j==0 || scan_kind(toks[j-1])!=1 { ret "" }
+            var lhs:str=""
+            for k in j-1..i { lhs=lhs+sm_text(src,toks,k)+" " }
+            ret lhs
+          }
+        }
+        j=j-1
+      }
+      ret ""
     }
     ret prev+" "
   }
@@ -225,6 +249,9 @@ fn sm_needs_preprocess(src:str,toks:array)->bol {
   var fn_names:str="|"
   var top_declared:str="|"
   var brace_depth:i32=0
+  var scope_marks:array=[]
+  var pending_mark:i32=0-1
+  var in_typed_fn:bol=false
   var i:i32=0
   whl i<n {
     let w:str=sm_text(src,toks,i)
@@ -255,21 +282,39 @@ fn sm_needs_preprocess(src:str,toks:array)->bol {
       if seg_first==false && !seg_has_colon { ret true }
       if sm_text(src,toks,j+1)!="->" { ret true }
       if sm_text(src,toks,j+3)!="{" { ret true }
+      in_typed_fn=true
       i=j+1
     } els if (w=="let" || w=="var" || w=="for" || w=="const") && scan_kind(toks[i+1])==1 {
       let dname:str=sm_text(src,toks,i+1)
+      if w=="for" { pending_mark=len(declared) }
       if !sm_declared(declared,dname) { declared=declared+dname+"|" }
       if brace_depth==0 && !sm_declared(top_declared,dname) { top_declared=top_declared+dname+"|" }
       i=i+1
-    } els if scan_kind(toks[i])==1 && sm_text(src,toks,i+1)=="=" && (!sm_declared(declared,w) || (brace_depth==0 && !sm_declared(top_declared,w) && !sm_declared(fn_names,w))) && sm_bare_start(src,toks,i) && w!="true" && w!="false" {
+    } els if !in_typed_fn && scan_kind(toks[i])==1 && sm_text(src,toks,i+1)=="=" && (!sm_declared(declared,w) || (brace_depth==0 && !sm_declared(top_declared,w) && !sm_declared(fn_names,w))) && sm_bare_start(src,toks,i) && w!="true" && w!="false" {
       ret true
     } els {
-      if w=="{" { brace_depth=brace_depth+1 }
+      if w=="(" && scan_kind(toks[i+1])==1 && sm_text(src,toks,i+2)==")" && sm_text(src,toks,i+3)=="=>" {
+        pending_mark=len(declared)
+        if !sm_declared(declared,sm_text(src,toks,i+1)) { declared=declared+sm_text(src,toks,i+1)+"|" }
+      }
+      if w=="{" {
+        if pending_mark>=0 { scope_marks=push(scope_marks,pending_mark); pending_mark=0-1 } els { scope_marks=push(scope_marks,len(declared)) }
+        brace_depth=brace_depth+1
+      }
       if w=="}" {
         brace_depth=brace_depth-1
+        // Block scope: names first declared inside the block
+        // stop counting as declared after it, so a later bare
+        // assignment declares a fresh outer variable.
+        if len(scope_marks)>0 {
+          declared=str.slice(declared,0,scope_marks[len(scope_marks)-1])
+          var kept_marks:array=[]
+          for mi in 0..len(scope_marks)-1 { kept_marks=push(kept_marks,scope_marks[mi]) }
+          scope_marks=kept_marks
+        }
         // Leaving a function: its parameters/locals stop counting
         // as declared, so a script variable may reuse the name.
-        if brace_depth==0 { declared=fn_names+top_declared }
+        if brace_depth==0 { declared=fn_names+top_declared; in_typed_fn=false }
       }
       i=i+1
     }
@@ -288,6 +333,12 @@ fn sm_preprocess(src:str)->str {
   var changed:bol=false
   var ind_stack:array=[]
   var kind_stack:array=[]
+  var ind_marks:array=[]
+  var scope_marks:array=[]
+  var pending_mark:i32=0-1
+  var paren_depth:i32=0
+  var bracket_depth:i32=0
+  var in_typed_fn:bol=false
   var sp:i32=0
   var i:i32=0
   whl i<n {
@@ -302,7 +353,10 @@ fn sm_preprocess(src:str)->str {
         } els {
           out_text=out_text+"} "
           sp=sp-1
-          if kind_stack[sp]==3 { declared=fn_names+top_declared }
+          // Indentation block scope: names first declared in
+          // the block stop counting as declared after it.
+          if sp<len(ind_marks) && ind_marks[sp]<=len(declared) { declared=str.slice(declared,0,ind_marks[sp]) }
+          if kind_stack[sp]==3 { declared=fn_names+top_declared; in_typed_fn=false }
         }
       }
     }
@@ -310,7 +364,9 @@ fn sm_preprocess(src:str)->str {
       if (w=="elif" || w=="els") && sp>0 && kind_stack[sp-1]==1 && ind_stack[sp-1]==ind {
         out_text=out_text+"} "
         sp=sp-1
+        if sp<len(ind_marks) && ind_marks[sp]<=len(declared) { declared=str.slice(declared,0,ind_marks[sp]) }
       }
+      let block_mark:i32=len(declared)
       if w=="elif" { out_text=out_text+"els if " }
       els if w=="els" { out_text=out_text+"els " }
       els { out_text=out_text+w+" " }
@@ -327,9 +383,11 @@ fn sm_preprocess(src:str)->str {
       if sp<len(ind_stack) {
         ind_stack[sp]=ind
         if w=="if" || w=="elif" || w=="els" { kind_stack[sp]=1 } els { kind_stack[sp]=2 }
+        ind_marks[sp]=block_mark
       } els {
         ind_stack=push(ind_stack,ind)
         if w=="if" || w=="elif" || w=="els" { kind_stack=push(kind_stack,1) } els { kind_stack=push(kind_stack,2) }
+        ind_marks=push(ind_marks,block_mark)
       }
       sp=sp+1
       changed=true
@@ -345,6 +403,7 @@ fn sm_preprocess(src:str)->str {
       var j:i32=i+3
       var seg_has_colon:bol=false
       var seg_first:bol=true
+      var any_colon:bol=false
       whl j<n && sm_text(src,toks,j)!=")" {
         let pw:str=sm_text(src,toks,j)
         if pw=="," {
@@ -353,15 +412,30 @@ fn sm_preprocess(src:str)->str {
           seg_first=true
           out_text=out_text+", "
         } els {
-          if pw==":" { seg_has_colon=true }
+          if pw==":" { seg_has_colon=true; any_colon=true }
           if seg_first && scan_kind(toks[j])==1 && pw!="var" {
             if !sm_declared(declared,pw) { declared=declared+pw+"|" }
             seg_first=false
+            // Script parameters are mutable: an untyped
+            // parameter becomes var so assignment to it stays
+            // legal under the checker's parameter mutability.
+            var seg_colon:bol=false
+            var sj:i32=j+1
+            whl sj<n && sm_text(src,toks,sj)!="," && sm_text(src,toks,sj)!=")" {
+              if sm_text(src,toks,sj)==":" { seg_colon=true }
+              sj=sj+1
+            }
+            if !seg_colon { out_text=out_text+"var "; changed=true }
           }
           out_text=out_text+pw+" "
         }
         j=j+1
       }
+      // Bare assignment declares only in script contexts: an
+      // explicit typed function (or fn main) requires var/let,
+      // matching C, even when compound assignment elsewhere
+      // forced preprocessing.
+      in_typed_fn=fname=="main" || any_colon || sm_text(src,toks,j+1)=="->"
       if seg_first==false && !seg_has_colon && j>i+3 {
         out_text=out_text+": i64 "
         changed=true
@@ -403,9 +477,11 @@ fn sm_preprocess(src:str)->str {
         if sp<len(ind_stack) {
           ind_stack[sp]=ind
           kind_stack[sp]=3
+          ind_marks[sp]=len(declared)
         } els {
           ind_stack=push(ind_stack,ind)
           kind_stack=push(kind_stack,3)
+          ind_marks=push(ind_marks,len(declared))
         }
         sp=sp+1
         changed=true
@@ -415,21 +491,42 @@ fn sm_preprocess(src:str)->str {
       // constant must stay an assignment (checker rejects it), not
       // become a shadowing var declaration.
       let dname:str=sm_text(src,toks,i+1)
+      if w=="for" { pending_mark=len(declared) }
       if !sm_declared(declared,dname) { declared=declared+dname+"|" }
       if brace_depth==0 && sp==0 && !sm_declared(top_declared,dname) { top_declared=top_declared+dname+"|" }
       out_text=out_text+w+" "
       i=i+1
-    } els if scan_kind(toks[i])==1 && sm_text(src,toks,i+1)=="=" && (!sm_declared(declared,w) || (brace_depth==0 && sp==0 && !sm_declared(top_declared,w) && !sm_declared(fn_names,w))) && sm_bare_start(src,toks,i) && w!="true" && w!="false" {
+    } els if !in_typed_fn && scan_kind(toks[i])==1 && sm_text(src,toks,i+1)=="=" && (!sm_declared(declared,w) || (brace_depth==0 && sp==0 && !sm_declared(top_declared,w) && !sm_declared(fn_names,w))) && sm_bare_start(src,toks,i) && w!="true" && w!="false" {
       out_text=out_text+"var "+w+" "
       if !sm_declared(declared,w) { declared=declared+w+"|" }
       if brace_depth==0 && sp==0 && !sm_declared(top_declared,w) { top_declared=top_declared+w+"|" }
       changed=true
       i=i+1
     } els {
-      if w=="{" { brace_depth=brace_depth+1 }
+      if w=="(" && scan_kind(toks[i+1])==1 && sm_text(src,toks,i+2)==")" && sm_text(src,toks,i+3)=="=>" {
+        pending_mark=len(declared)
+        if !sm_declared(declared,sm_text(src,toks,i+1)) { declared=declared+sm_text(src,toks,i+1)+"|" }
+      }
+      if w=="(" { paren_depth=paren_depth+1 }
+      if w==")" { paren_depth=paren_depth-1 }
+      if w=="[" { bracket_depth=bracket_depth+1 }
+      if w=="]" { bracket_depth=bracket_depth-1 }
+      if w=="{" {
+        if pending_mark>=0 && paren_depth==0 && bracket_depth==0 { scope_marks=push(scope_marks,pending_mark); pending_mark=0-1 } els { scope_marks=push(scope_marks,len(declared)) }
+        brace_depth=brace_depth+1
+      }
       if w=="}" {
         brace_depth=brace_depth-1
-        if brace_depth==0 { declared=fn_names+top_declared }
+        if len(scope_marks)>0 {
+          declared=str.slice(declared,0,scope_marks[len(scope_marks)-1])
+          var kept_marks:array=[]
+          for mi in 0..len(scope_marks)-1 { kept_marks=push(kept_marks,scope_marks[mi]) }
+          scope_marks=kept_marks
+        }
+        // Only a real function-body brace resets declared;
+        // a struct literal brace inside an indentation block
+        // also returns brace_depth to zero.
+        if brace_depth==0 && sp==0 { declared=fn_names+top_declared; in_typed_fn=false }
       }
       out_text=out_text+w+" "
       i=i+1

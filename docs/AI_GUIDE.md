@@ -29,9 +29,15 @@ fn main()->i32 {
   out-of-range declaration, assignment, parameter, return and
   struct-field stores in every backend. Use `i64` for counters and
   packed values that can exceed the narrow range.
-- `let` immutable, `var` mutable; typed functions. Block scope is
-  function scope today: a `var` declared inside an `if` block is
-  the same variable after the block. Do not shadow in inner blocks.
+- `let` immutable, `var` mutable; typed functions. Lexical block
+  scope: an inner `var`/`let` shadows the outer variable without
+  overwriting it, and the outer binding returns at `}`. A
+  declaration is visible only after its initializer, so inner
+  `var x=x+1` reads the outer `x`. Use or assignment before
+  declaration or after the block ends is a type error. `for` and
+  match bindings live only in their body/arm and are immutable.
+  Compound assignment (`+=` etc.) works inside explicit `fn` for
+  plain, index, field, index-field and field-index targets.
 - Integer arrays: literals, indexing, `len`, index assignment, `push`.
 - Text file I/O: `fs.read`, `fs.write`, `fs.exists`; `len(text)`, `text[i]`.
 - `for i in start..end`, `for i in start..=end step n`, `for x in array`.

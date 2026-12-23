@@ -31,6 +31,9 @@
 //   string field index assignment, for-in over a non-array call and
 //   non-integer range bounds/step are rejected
 // - imported module bodies are type-checked too, not only the entry
+// - lexical block scope: inner declarations shadow outer ones,
+//   use or assignment before declaration or after the block ends
+//   is rejected, and mutability follows the innermost binding
 
 use "parser.tk"
 
@@ -620,6 +623,239 @@ fn tc_if_returns(var p:Parser,start:i32,brace:i32)->bol {
   if tc_token_text(p,bend+2)=="{" { ret tc_range_returns(p,bend+2) }
   ret false
 }
+// Innermost binding wins: scope entries are "name:0|" immutable
+// or "name:1|" mutable, appended in declaration order and
+// truncated back to a saved length when a block ends.
+// Returns -1 unknown, 0 immutable, 1 mutable.
+fn tc_scope_lookup(scope:str,name:str)->i32 {
+  var result:i32=0-1
+  let blob_len:i32=len(scope)
+  let name_len:i32=len(name)
+  var i:i32=0
+  whl i+name_len+2<blob_len {
+    if scope[i]==124 && scope[i+name_len+1]==58 {
+      var same:bol=true
+      for k in 0..name_len {
+        if scope[i+1+k]!=name[k] { same=false }
+      }
+      if same { result=scope[i+name_len+2]-48 }
+    }
+    i=i+1
+  }
+  ret result
+}
+fn tc_stmt_start_word(w:str)->bol {
+  ret w=="let" || w=="var" || w=="if" || w=="whl" || w=="while" || w=="for" || w=="ret" || w=="return" || w=="brk" || w=="cnt" || w=="break" || w=="continue" || w=="mtc" || w=="match" || w=="els" || w=="else"
+}
+// Lexical block-scope scan, one function at a time. A declaration
+// becomes visible only after its initializer, so an inner
+// var x=x+1 reads the outer x and var x=x with no outer x is
+// rejected. for and match bindings live only in their body/arm
+// and are immutable. Assignment targets are precomputed so the
+// use check does not double-report them.
+fn tc_scope_checks(var p:Parser,structs:str,enums:str,sigs:str,consts:str,imported:str)->i32 {
+  var errors:i32=0
+  let ntok:i32=len(p.tokens)
+  var ident_toks:str="|"
+  for d in 0..len(p.ast) {
+    if tc_kind(p,d)==13 { ident_toks=ident_toks+scan_num_text(p.ast[d]/32-1)+"|" }
+  }
+  for d in 0..len(p.ast) {
+    if tc_kind(p,d)==1 {
+      let name_at:i32=p.ast[d]/32
+      var body:i32=name_at+1
+      whl body<ntok && tc_token_text(p,body)!="{" && tc_token_text(p,body)!=";" { body=body+1 }
+      if tc_token_text(p,body)=="{" {
+        let body_end:i32=tc_matching(p,body,"{","}")
+        if body_end>0 {
+          // Assignment target base tokens in this body.
+          var target_toks:str="|"
+          for t in body..body_end {
+            let aw:str=tc_token_text(p,t)
+            if aw=="=" || aw=="+=" || aw=="-=" || aw=="*=" || aw=="/=" || aw=="%=" {
+              var base_at:i32=0-1
+              if scan_kind(p.tokens[t-1])==1 && tc_token_text(p,t-2)!="." && tc_token_text(p,t-2)!="let" && tc_token_text(p,t-2)!="var" && tc_token_text(p,t-2)!="const" && tc_token_text(p,t-2)!=":" { base_at=t-1 }
+              if scan_kind(p.tokens[t-1])==1 && tc_token_text(p,t-2)=="." && scan_kind(p.tokens[t-3])==1 { base_at=t-3 }
+              if tc_token_text(p,t-1)=="]" {
+                let open:i32=tc_matching_back(p,t-1,"[","]")
+                if open>0 && scan_kind(p.tokens[open-1])==1 {
+                  base_at=open-1
+                  if tc_token_text(p,open-2)=="." && scan_kind(p.tokens[open-3])==1 { base_at=open-3 }
+                }
+                if open>0 && tc_token_text(p,open-1)=="]" {
+                  let open2:i32=tc_matching_back(p,open-1,"[","]")
+                  if open2>0 && scan_kind(p.tokens[open2-1])==1 { base_at=open2-1 }
+                }
+              }
+              if tc_token_text(p,t-1)=="]" && tc_token_text(p,t-2)=="." { base_at=0-1 }
+              if scan_kind(p.tokens[t-1])==1 && tc_token_text(p,t-2)=="." && tc_token_text(p,t-3)=="]" {
+                let open3:i32=tc_matching_back(p,t-3,"[","]")
+                if open3>0 && scan_kind(p.tokens[open3-1])==1 { base_at=open3-1 }
+              }
+              if base_at>=body { target_toks=target_toks+scan_num_text(base_at)+"|" }
+            }
+          }
+          var scope:str="|"
+          var scan:i32=name_at+1
+          whl scan<body && tc_token_text(p,scan)!="(" { scan=scan+1 }
+          if tc_token_text(p,scan)=="(" {
+            let close:i32=tc_matching(p,scan,"(",")")
+            if close>0 {
+              var seg_start:i32=scan+1
+              var seg_depth:i32=0
+              var t:i32=scan+1
+              whl t<=close {
+                let w:str=tc_token_text(p,t)
+                if t<close && (w=="(" || w=="[" || w=="{") { seg_depth=seg_depth+1 }
+                if t<close && (w==")" || w=="]" || w=="}") { seg_depth=seg_depth-1 }
+                if t==close || (w=="," && seg_depth==0) {
+                  var pname:str=""
+                  var pmut:i32=0
+                  for k in seg_start..t {
+                    let kw:str=tc_token_text(p,k)
+                    if pname=="" && kw=="var" { pmut=1 }
+                    if pname=="" && kw!="var" && (scan_kind(p.tokens[k])==1 || scan_kind(p.tokens[k])==7) { pname=kw }
+                  }
+                  if pname!="" { scope=scope+pname+":"+scan_num_text(pmut)+"|" }
+                  seg_start=t+1
+                }
+                t=t+1
+              }
+            }
+          }
+          var marks:array=[]
+          var pend_names:str="|"
+          var pend_muts:array=[]
+          var pend_paren:array=[]
+          var pend_bracket:array=[]
+          var pend_brace:array=[]
+          var pend_count:i32=0
+          var paren:i32=0
+          var bracket:i32=0
+          var brace:i32=0
+          var pending_for:str=""
+          var pending_for_paren:i32=0
+          var pending_for_bracket:i32=0
+          var pending_match:str=""
+          var t:i32=body
+          whl t<=body_end {
+            let w:str=tc_token_text(p,t)
+            let prev_w:str=tc_token_text(p,t-1)
+            // Activate a pending declaration at its statement
+            // boundary: ; or } at the declaration depth, or the
+            // next statement starting after a finished operand.
+            if pend_count>0 && paren==pend_paren[pend_count-1] && bracket==pend_bracket[pend_count-1] && brace==pend_brace[pend_count-1] {
+              var boundary:bol=false
+              if w==";" || w=="}" { boundary=true }
+              if (tc_stmt_start_word(w) || scan_kind(p.tokens[t])==1 || w=="{") && prev_w!="=" && prev_w!=":" {
+                let pk:i32=scan_kind(p.tokens[t-1])
+                if pk==1 || pk==2 || pk==5 || prev_w==")" || prev_w=="]" || prev_w=="}" || prev_w=="true" || prev_w=="false" { boundary=true }
+              }
+              if boundary {
+                var name_start:i32=1
+                var seen:i32=0
+                var want_name:str=""
+                for i in 1..len(pend_names) {
+                  if pend_names[i]==124 {
+                    if seen==pend_count-1 { want_name=str.slice(pend_names,name_start,i) }
+                    seen=seen+1
+                    name_start=i+1
+                  }
+                }
+                scope=scope+want_name+":"+scan_num_text(pend_muts[pend_count-1])+"|"
+                pend_count=pend_count-1
+                var kept:str="|"
+                var kept_start:i32=1
+                var kept_seen:i32=0
+                for i in 1..len(pend_names) {
+                  if pend_names[i]==124 {
+                    if kept_seen<pend_count { kept=kept+str.slice(pend_names,kept_start,i)+"|" }
+                    kept_seen=kept_seen+1
+                    kept_start=i+1
+                  }
+                }
+                pend_names=kept
+              }
+            }
+            if w=="{" {
+              marks=push(marks,len(scope))
+              brace=brace+1
+              if pending_for!="" && paren==pending_for_paren && bracket==pending_for_bracket {
+                scope=scope+pending_for+":0|"
+                pending_for=""
+              }
+              if pending_match!="" {
+                scope=scope+pending_match+":0|"
+                pending_match=""
+              }
+            }
+            if w=="}" {
+              brace=brace-1
+              if len(marks)>0 {
+                scope=str.slice(scope,0,marks[len(marks)-1])
+                var kept_marks:array=[]
+                for i in 0..len(marks)-1 { kept_marks=push(kept_marks,marks[i]) }
+                marks=kept_marks
+              }
+            }
+            if w=="(" { paren=paren+1 }
+            if w==")" { paren=paren-1 }
+            if w=="[" { bracket=bracket+1 }
+            if w=="]" { bracket=bracket-1 }
+            if (w=="let" || w=="var") && prev_w!="." && scan_kind(p.tokens[t+1])==1 {
+              pend_names=pend_names+tc_token_text(p,t+1)+"|"
+              if pend_count<len(pend_muts) {
+                if w=="var" { pend_muts[pend_count]=1 } els { pend_muts[pend_count]=0 }
+                pend_paren[pend_count]=paren
+                pend_bracket[pend_count]=bracket
+                pend_brace[pend_count]=brace
+              } els {
+                if w=="var" { pend_muts=push(pend_muts,1) } els { pend_muts=push(pend_muts,0) }
+                pend_paren=push(pend_paren,paren)
+                pend_bracket=push(pend_bracket,bracket)
+                pend_brace=push(pend_brace,brace)
+              }
+              pend_count=pend_count+1
+            }
+            if w=="for" && prev_w!="." && scan_kind(p.tokens[t+1])==1 && tc_token_text(p,t+2)=="in" {
+              pending_for=tc_token_text(p,t+1)
+              pending_for_paren=paren
+              pending_for_bracket=bracket
+            }
+            if w=="=>" && prev_w==")" && scan_kind(p.tokens[t-2])==1 && tc_token_text(p,t-3)=="(" {
+              if tc_token_text(p,t-2)!="_" { pending_match=tc_token_text(p,t-2) }
+            }
+            // Assignment: existence and mutability of the
+            // innermost visible binding.
+            if str.contains(target_toks,"|"+scan_num_text(t)+"|") {
+              let look:i32=tc_scope_lookup(scope,w)
+              if look<0 {
+                if str.contains(consts,"|"+w+"|") {
+                  out("TK type error: assignment to constant",w)
+                } els {
+                  out("TK type error: assignment to undeclared variable",w)
+                }
+                errors=errors+1
+              } els if look==0 {
+                out("TK type error: assignment to immutable",w)
+                errors=errors+1
+              }
+            } els if str.contains(ident_toks,"|"+scan_num_text(t)+"|") {
+              let nxt:str=tc_token_text(p,t+1)
+              if tc_scope_lookup(scope,w)<0 && nxt!="(" && !str.contains(consts,"|"+w+"|") && !tc_blob_has(structs,w) && !tc_blob_has(enums,w) && !tc_is_builtin(w) {
+                out("TK type error: unknown variable",w)
+                errors=errors+1
+              }
+            }
+            t=t+1
+          }
+        }
+      }
+    }
+  }
+  ret errors
+}
+
 fn tc_extra_checks(var p:Parser,imported:str)->i32 {
   var errors:i32=tc_literal_checks(p)
   let ntok:i32=len(p.tokens)
@@ -925,8 +1161,6 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
       if tc_token_text(p,body)=="{" {
         let body_end:i32=tc_matching(p,body,"{","}")
         if body_end>0 {
-          var let_names:str="|"
-          var var_names:str="|"
           var decl_types:str="|"
           var scan:i32=name_at+1
           whl scan<body && tc_token_text(p,scan)!="(" { scan=scan+1 }
@@ -936,7 +1170,6 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
               for t in scan+1..close {
                 let kw:str=tc_token_text(p,t)
                 if (scan_kind(p.tokens[t])==1 || scan_kind(p.tokens[t])==7) && kw!="var" && (tc_token_text(p,t-1)=="(" || tc_token_text(p,t-1)=="," || tc_token_text(p,t-1)=="var") {
-                  var_names=var_names+kw+"|"
                   if tc_token_text(p,t+1)==":" { decl_types=decl_types+kw+":"+tc_token_text(p,t+2)+"|" }
                 }
               }
@@ -946,7 +1179,6 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
             let kw:str=tc_token_text(p,t)
             if (kw=="let" || kw=="var") && scan_kind(p.tokens[t+1])==1 {
               let vname:str=tc_token_text(p,t+1)
-              if kw=="let" { let_names=let_names+vname+"|" } els { var_names=var_names+vname+"|" }
               if tc_token_text(p,t+2)==":" { decl_types=decl_types+vname+":"+tc_token_text(p,t+3)+"|" }
               if tc_token_text(p,t+2)=="=" && tc_blob_has(enums,tc_token_text(p,t+3)) && tc_token_text(p,t+4)=="." { decl_types=decl_types+vname+":"+tc_token_text(p,t+3)+"|" }
               if tc_token_text(p,t+2)=="=" && tc_blob_has(structs,tc_token_text(p,t+3)) && tc_token_text(p,t+4)=="{" { decl_types=decl_types+vname+":"+tc_token_text(p,t+3)+"|" }
@@ -955,12 +1187,9 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
                 if tc_blob_has(structs,rtype2) || tc_blob_has(enums,rtype2) { decl_types=decl_types+vname+":"+rtype2+"|" }
               }
             }
-            // Loop variables are immutable (docs/AI_GUIDE.md, C
-            // reference): assigning one used to pass check and
-            // could loop forever natively. A same-named outer
-            // `var` still counts as mutable via var_names.
-            if kw=="for" && scan_kind(p.tokens[t+1])==1 { let_names=let_names+tc_token_text(p,t+1)+"|" }
-            if kw=="=>" && tc_token_text(p,t-1)==")" && scan_kind(p.tokens[t-2])==1 { var_names=var_names+tc_token_text(p,t-2)+"|" }
+            // Loop and match bindings are immutable; that is
+            // enforced per binding in tc_scope_checks, where an
+            // inner mutable shadow no longer hides an outer let.
           }
           let fname2:str=tc_token_text(p,name_at)
           let ret_fam:str=tc_var_family(returns,fname2)
@@ -1078,37 +1307,13 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
               }
             }
             if kw=="=" || kw=="+=" || kw=="-=" || kw=="*=" || kw=="/=" || kw=="%=" {
-              let prev_w:str=tc_token_text(p,t-1)
-              if scan_kind(p.tokens[t-1])==1 && tc_token_text(p,t-2)=="." && scan_kind(p.tokens[t-3])==1 {
-                let base:str=tc_token_text(p,t-3)
-                if str.contains(let_names,"|"+base+"|") && !str.contains(var_names,"|"+base+"|") {
-                  out("TK type error: assignment to immutable",base)
-                  errors=errors+1
-                }
-              } els if (scan_kind(p.tokens[t-1])==1 || scan_kind(p.tokens[t-1])==7) && tc_token_text(p,t-2)!="let" && tc_token_text(p,t-2)!="var" && tc_token_text(p,t-2)!="const" && tc_token_text(p,t-2)!=":"  && tc_token_text(p,t-2)!="." {
-                if str.contains(let_names,"|"+prev_w+"|") && !str.contains(var_names,"|"+prev_w+"|") {
-                  out("TK type error: assignment to immutable",prev_w)
-                  errors=errors+1
-                }
-                if str.contains(consts,"|"+prev_w+"|") && !str.contains(var_names,"|"+prev_w+"|") && !str.contains(let_names,"|"+prev_w+"|") {
-                  out("TK type error: assignment to constant",prev_w)
-                  errors=errors+1
-                }
-                if !str.contains(var_names,"|"+prev_w+"|") && !str.contains(let_names,"|"+prev_w+"|") && !str.contains(consts,"|"+prev_w+"|") {
-                  out("TK type error: assignment to undeclared variable",prev_w)
-                  errors=errors+1
-                }
-              } els if tc_token_text(p,t-2)=="." {
-                // Field assignment through an index or call:
-                // ps[0].y=9 assigns a field, not a variable y.
-              } els if prev_w=="]" {
+              // Existence and mutability are checked with real
+              // block scope in tc_scope_checks; only the string
+              // index rules stay here.
+              if tc_token_text(p,t-1)=="]" {
                 let open:i32=tc_matching_back(p,t-1,"[","]")
                 if open>0 && scan_kind(p.tokens[open-1])==1 {
                   let base:str=tc_token_text(p,open-1)
-                  if str.contains(let_names,"|"+base+"|") && !str.contains(var_names,"|"+base+"|") {
-                    out("TK type error: assignment to immutable",base)
-                    errors=errors+1
-                  }
                   if tc_var_family(decl_types,base)=="str" {
                     out("TK type error: strings are immutable; cannot assign to a string index")
                     errors=errors+1
@@ -1205,6 +1410,7 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
       }
     }
   }
+  errors=errors+tc_scope_checks(p,structs,enums,sigs,consts,imported)
   ret errors
 }
 

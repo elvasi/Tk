@@ -181,6 +181,15 @@ test: $(TK)
 	! ./$(TK) check tests/invalid_module_body.tk
 	./$(TK) run stdlib/base64.tk
 	./$(TK) run stdlib/hex.tk
+	./$(TK) run tests/block_scope.tk
+	./$(TK) run tests/compound_assign.tk
+	./$(TK) run examples/block_scope.tk
+	! ./$(TK) check tests/invalid_assign_before_decl.tk
+	! ./$(TK) check tests/invalid_use_before_decl.tk
+	! ./$(TK) check tests/invalid_use_after_block.tk
+	! ./$(TK) check tests/invalid_compound_undeclared.tk
+	! ./$(TK) check tests/invalid_shadow_immutable.tk
+	! ./$(TK) check tests/invalid_match_bind_assign.tk
 	./$(TK) run compiler/type_semantics.tk
 	./$(TK) run tests/type_semantics.tk
 
@@ -188,6 +197,8 @@ bootstrap: $(TK)
 	sh tools/bootstrap.sh
 
 test-native: $(TK)
+	./$(TK) build tests/block_scope.tk -o build/block_scope.tke
+	./build/block_scope.tke
 	./$(TK) build examples/math.tk -o build/math.tke
 	./build/math.tke
 	./$(TK) build tests/math_stdlib.tk -o build/math_stdlib.tke

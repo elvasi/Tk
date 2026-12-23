@@ -292,6 +292,14 @@ whl i<10
   brk
 out(total)'
 
+check block_scope 'fn main()->i32 { var x:i32=1 if true { var x:i32=2 out(x) } out(x) if true { var x:i32=x+10 out(x) } out(x) { var x:i32=3 out(x) } out(x) ret 0 }'
+check block_scope_types 'fn main()->i32 { var s:str="outer" if true { var s:i32=3 out(s) } out(s) var a:array=[4,5] if true { var a:i32=7 out(a) } out(a[1]) for a in a { out(a) } out(a[0]) ret 0 }'
+check block_scope_fn 'fn f(x:i32)->i32 { if true { var x:i32=9 out(x) } out(x) ret x }
+fn main()->i32 { out(f(5)) var n:i32=7 for n in 0..2 { out(n) } out(n) ret 0 }'
+check block_scope_match 'enm Shape { Circle(i32), Square }
+fn main()->i32 { var n:i32=7 mtc Shape.Circle(3) { Circle(n) => { out(n) } Square => { out(0) } } out(n) ret 0 }'
+check compound_in_fn 'fn main()->i32 { var x:i32=2 x+=3 x*=2 out(x) var xs:array=[1,2] xs[1]+=20 out(xs[1]) ret 0 }'
+
 if [ "$fail" = 0 ]; then
   echo "ARM64 TESTS: PASS"
 else

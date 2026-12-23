@@ -6,7 +6,9 @@
 // link with as/ld for now; writing ELF bytes directly is a later stage,
 // as are user functions, strings, arrays and structs.
 // Subset: integer/boolean values, variables, assignment, if/els, whl,
-// for ranges, brk/cnt, ret, out(integer).
+// for ranges, brk/cnt, ret, out(integer). Lexical block scope:
+// inner declarations shadow outer ones in distinct slots and the
+// outer binding returns at the closing brace.
 
 use "file_scanner.tk"
 
@@ -25,10 +27,18 @@ fn cg_accept(var g:Gen,word:str)->Gen {
 }
 fn cg_emit(var g:Gen,line:str)->Gen { g.code=g.code+line+"\n"; ret g }
 fn cg_slot(var g:Gen,name:str)->i32 {
-  ret scan_blob_index(g.names,name)
+  // Last declaration wins, so an inner shadow is a distinct slot.
+  ret scan_blob_last_index(g.names,name)
 }
 fn cg_declare(var g:Gen,name:str)->Gen {
-  if cg_slot(g,name)<0 { g.names=g.names+name+"|" }
+  var count:i32=0
+  for i in 0..len(g.names) { if g.names[i]==124 { count=count+1 } }
+  if count>64 {
+    out("TK codegen error: too many variables in assembly subset (limit 64)")
+    g.err_count=g.err_count+1
+    ret g
+  }
+  g.names=g.names+name+"|"
   ret g
 }
 
@@ -204,12 +214,15 @@ fn cg_expr(var g:Gen)->Gen {
 }
 
 fn cg_block(var g:Gen)->Gen {
+  let saved_names:str=g.names
   g=cg_accept(g,"{")
   whl !cg_is(g,"}") && g.pos<len(g.tokens) && g.err_count==0 {
     g=cg_stmt(g)
     g=cg_accept(g,";")
   }
-  ret cg_accept(g,"}")
+  g=cg_accept(g,"}")
+  g.names=saved_names
+  ret g
 }
 
 fn cg_stmt(var g:Gen)->Gen {
@@ -220,8 +233,10 @@ fn cg_stmt(var g:Gen)->Gen {
     g=cg_adv(g)
     if cg_is(g,":") { g=cg_adv(g); g=cg_adv(g) }
     g=cg_accept(g,"=")
-    g=cg_declare(g,name)
+    // Initializer first: it reads an outer variable of the
+    // same name before the shadow exists.
     g=cg_expr(g)
+    g=cg_declare(g,name)
     let slot:i32=cg_slot(g,name)
     ret cg_emit(g,"  mov %rax, -"+scan_num_text((slot+1)*8)+"(%rbp)")
   }
@@ -301,10 +316,14 @@ fn cg_stmt(var g:Gen)->Gen {
     let name:str=cg_text(g)
     g=cg_adv(g)
     g=cg_accept(g,"in")
-    g=cg_declare(g,name)
-    let slot:i32=cg_slot(g,name)
+    // Header first, binding after: bounds may read an outer
+    // variable of the same name, and the binding shadows it
+    // only for the loop.
+    let saved_names:str=g.names
+    g=cg_declare(g,"__lo"+scan_num_text(g.label_id))
+    let lo_slot:i32=cg_slot(g,"__lo"+scan_num_text(g.label_id))
     g=cg_expr(g)
-    g=cg_emit(g,"  mov %rax, -"+scan_num_text((slot+1)*8)+"(%rbp)")
+    g=cg_emit(g,"  mov %rax, -"+scan_num_text((lo_slot+1)*8)+"(%rbp)")
     var inclusive:bol=false
     if cg_is(g,"..=") { inclusive=true }
     g=cg_adv(g)
@@ -327,6 +346,10 @@ fn cg_stmt(var g:Gen)->Gen {
     g=cg_emit(g,"  mov %rax, -"+scan_num_text((step_slot+1)*8)+"(%rbp)")
     g=cg_emit(g,"  cmp $0, %rax")
     g=cg_emit(g,"  je tk_step_trap")
+    g=cg_declare(g,name)
+    let slot:i32=cg_slot(g,name)
+    g=cg_emit(g,"  mov -"+scan_num_text((lo_slot+1)*8)+"(%rbp), %rax")
+    g=cg_emit(g,"  mov %rax, -"+scan_num_text((slot+1)*8)+"(%rbp)")
     let start_label_id:i32=g.label_id
     g.label_id=g.label_id+1
     let cont_label_id:i32=g.label_id
@@ -359,8 +382,11 @@ fn cg_stmt(var g:Gen)->Gen {
     g=cg_emit(g,"  add -"+scan_num_text((step_slot+1)*8)+"(%rbp), %rax")
     g=cg_emit(g,"  mov %rax, -"+scan_num_text((slot+1)*8)+"(%rbp)")
     g=cg_emit(g,"  jmp .L"+scan_num_text(start_label_id))
-    ret cg_emit(g,".L"+scan_num_text(end_label_id)+":")
+    g=cg_emit(g,".L"+scan_num_text(end_label_id)+":")
+    g.names=saved_names
+    ret g
   }
+  if text=="{" { ret cg_block(g) }
   // assignment or expression statement
   let name:str=text
   g=cg_adv(g)
@@ -368,6 +394,11 @@ fn cg_stmt(var g:Gen)->Gen {
     g=cg_adv(g)
     g=cg_expr(g)
     let slot:i32=cg_slot(g,name)
+    if slot<0 {
+      out("TK codegen error: assignment to undeclared variable",name)
+      g.err_count=g.err_count+1
+      ret g
+    }
     ret cg_emit(g,"  mov %rax, -"+scan_num_text((slot+1)*8)+"(%rbp)")
   }
   g.pos=g.pos-1

@@ -1,0 +1,45 @@
+// Compound assignment inside an explicit fn: plain, index,
+// field, index-field and field-index targets, all five
+// operators. Tk expands it in script mode; the C reference and
+// generated C parse it directly. Both must agree.
+stc Point { x:i32, y:i32 }
+stc Bag { items:array }
+fn main()->i32 {
+  var x:i32=2
+  x+=3
+  x*=4
+  x-=5
+  x/=3
+  x%=4
+  out(x)
+  var xs:array=[10,20]
+  xs[0]+=1
+  xs[1]-=2
+  xs[0]*=3
+  xs[1]/=2
+  xs[0]%=7
+  out(xs[0], xs[1])
+  var p:Point=Point{x:1, y:2}
+  p.x+=10
+  p.y*=3
+  p.x-=1
+  p.y/=2
+  p.x%=4
+  out(p.x, p.y)
+  var ps:array=[Point{x:1, y:2}, Point{x:3, y:4}]
+  ps[1].y+=10
+  ps[0].x*=5
+  ps[1].y-=4
+  ps[0].x/=5
+  ps[1].y%=3
+  out(ps[0].x, ps[1].y)
+  var bag:Bag=Bag{items:[5,6]}
+  bag.items[0]+=1
+  bag.items[1]*=2
+  bag.items[0]-=2
+  bag.items[1]/=3
+  bag.items[0]%=3
+  out(bag.items[0], bag.items[1])
+  out("compound assign PASS")
+  ret 0
+}

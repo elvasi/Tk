@@ -83,25 +83,39 @@ fn ng_imm32(var g:NGen,var v:i64)->NGen {
 }
 fn ng_slot(var g:NGen,name:str)->i32 {
   if g.cache_slot_name==name && g.cache_slot_len==len(g.names) { ret g.cache_slot }
-  let idx:i32=scan_blob_index(g.names,name)
+  // Last declaration wins: an inner block may shadow an outer
+  // name with a distinct slot; ng_block restores the outer table.
+  let idx:i32=scan_blob_last_index(g.names,name)
   g.cache_slot_name=name
   g.cache_slot=idx
   g.cache_slot_len=len(g.names)
   ret idx
 }
 fn ng_declare(var g:NGen,name:str)->NGen {
-  if ng_slot(g,name)<0 {
-    // Frame is 8 KiB on Linux/Mac (16 KiB Windows): 1000 slots max.
-    // Past that, slots would write below the frame and corrupt the
-    // caller, so refuse instead of silently miscompiling.
-    g.slot_count=g.slot_count+1
-    if g.slot_count>=1000 {
-      out("TK native codegen error: too many variables in",g.cur_fn)
-      g.err_id=g.err_id+1
-    }
-    g.names=g.names+name+"|"
+  // Every declaration gets its own slot, even when it shadows an
+  // outer name. Scope exit truncates the name table, so sibling
+  // blocks reuse the slot index instead of growing the frame.
+  // Frame is 8 KiB on Linux/Mac (16 KiB Windows): 1000 slots max.
+  // Past that, slots would write below the frame and corrupt the
+  // caller, so refuse instead of silently miscompiling.
+  g.slot_count=g.slot_count+1
+  if g.slot_count>=1000 {
+    out("TK native codegen error: too many variables in",g.cur_fn)
+    g.err_id=g.err_id+1
   }
+  g.names=g.names+name+"|"
+  g.cache_slot_len=0-1
   ret g
+}
+fn ng_is_str_var(var g:NGen,name:str)->bol {
+  let vtype:str=ng_var_type(g,name)
+  if len(vtype)>0 { ret vtype=="str" }
+  ret scan_blob_has(g.str_names,name,0,len(name))
+}
+fn ng_is_arr_var(var g:NGen,name:str)->bol {
+  let vtype:str=ng_var_type(g,name)
+  if len(vtype)>0 { ret str.starts(vtype,"array") }
+  ret scan_blob_has(g.arr_names,name,0,len(name))
 }
 fn ng_fn_index(var g:NGen,name:str)->i32 {
   if g.cache_fn_name==name && g.cache_fn_len==len(g.fn_names) { ret g.cache_fn }
@@ -339,8 +353,8 @@ fn ng_primary(var g:NGen)->NGen {
   let text:str=ng_text(g)
   let text_type:str=ng_var_type(g,text)
   if text_type=="f64" || text_type=="f32" || text_type=="float" { g.expr_float=true }
-  if scan_blob_has(g.str_names,text,0,len(text)) { g.expr_str=true }
-  if scan_blob_has(g.arr_names,text,0,len(text)) { g.expr_arr=true }
+  if ng_is_str_var(g,text) { g.expr_str=true }
+  if ng_is_arr_var(g,text) { g.expr_arr=true }
   if str.starts(text_type,"array") { g.expr_arr=true }
   if text_type=="array_str" { g.expr_arr_str=true }
   if text_type=="array_f64" { g.expr_arr=true; g.expr_arr_float=true }
@@ -521,7 +535,7 @@ fn ng_primary(var g:NGen)->NGen {
   if ng_is(g,"(") {
     g=ng_adv(g)
     var arg_is_arr:bol=false
-    if scan_blob_has(g.arr_names,ng_text(g),0,len(ng_text(g))) { arg_is_arr=true }
+    if ng_is_arr_var(g,ng_text(g)) { arg_is_arr=true }
     if ng_is(g,"[") { arg_is_arr=true }
     if g.pos+2<len(g.tokens) {
       let dtok:i64=g.tokens[g.pos+1]
@@ -721,7 +735,7 @@ fn ng_postfix(var g:NGen)->NGen {
   var is_arr:bol=false
   var float_elem:bol=false
   var str_elem:bol=false
-  if scan_blob_has(g.arr_names,ng_text(g),0,len(ng_text(g))) { is_arr=true }
+  if ng_is_arr_var(g,ng_text(g)) { is_arr=true }
   if ng_var_type(g,ng_text(g))=="array_f64" { float_elem=true }
   if ng_var_type(g,ng_text(g))=="array_str" { str_elem=true }
   var nest:i32=0
@@ -992,12 +1006,47 @@ fn ng_expr(var g:NGen)->NGen {
   }
   ret g
 }
+// Restore the variable tables saved at scope entry. Type
+// refinements of an outer variable (xs=push(xs,1.5) inside a
+// block) survive; entries for names declared in the scope do not.
+fn ng_scope_exit(var g:NGen,saved_names:str,saved_str:str,saved_arr:str,saved_types:str,saved_slots:i32)->NGen {
+  let declared_here:str="|"+str.slice(g.names,len(saved_names),len(g.names))
+  var kept:str=""
+  var at:i32=len(saved_types)
+  whl at<len(g.var_types) {
+    var end:i32=at
+    whl end<len(g.var_types) && g.var_types[end]!=124 { end=end+1 }
+    let entry:str=str.slice(g.var_types,at,end)
+    let colon:i32=str.find(entry,":")
+    if colon>0 {
+      let ename:str=str.slice(entry,0,colon)
+      if scan_blob_has(saved_names,ename,0,len(ename)) && !scan_blob_has(declared_here,ename,0,len(ename)) {
+        kept=kept+entry+"|"
+      }
+    }
+    at=end+1
+  }
+  g.names=saved_names
+  g.str_names=saved_str
+  g.arr_names=saved_arr
+  g.var_types=saved_types+kept
+  g.slot_count=saved_slots
+  g.cache_slot_len=0-1
+  g.cache_vt_len=0-1
+  ret g
+}
 fn ng_block(var g:NGen)->NGen {
+  let saved_names:str=g.names
+  let saved_str:str=g.str_names
+  let saved_arr:str=g.arr_names
+  let saved_types:str=g.var_types
+  let saved_slots:i32=g.slot_count
   g=ng_accept(g,"{")
   whl !ng_is(g,"}") && g.pos<len(g.tokens) && g.err_id==0 {
     g=ng_stmt(g); g=ng_accept(g,";")
   }
-  ret ng_accept(g,"}")
+  g=ng_accept(g,"}")
+  ret ng_scope_exit(g,saved_names,saved_str,saved_arr,saved_types,saved_slots)
 }
 fn ng_iat_call(var g:NGen,slot:i32)->NGen {
   // kernel32 IAT call. Slots 0..9 use labels -20..-29; slots
@@ -1035,6 +1084,7 @@ fn ng_exit(var g:NGen)->NGen {
 }
 fn ng_stmt(var g:NGen)->NGen {
   let text:str=ng_text(g)
+  if text=="{" { ret ng_block(g) }
   if (text=="fs" || text=="str" || text=="net") && g.pos+1<len(g.tokens) {
     let ntok:i64=g.tokens[g.pos+1]
     if scan_token_text(g.src,ntok)=="." {
@@ -1069,13 +1119,15 @@ fn ng_stmt(var g:NGen)->NGen {
       let ftok2:i64=g.tokens[g.pos+2]
       if str.contains(scan_token_text(g.src,ftok2),".") { rhs_float_elem=true }
     }
+    // The initializer runs before the new binding exists, so an
+    // inner var x=x+1 reads the outer x it shadows.
+    g=ng_expr(g)
+    g=ng_declare(g,name)
     if typed {
       if declared=="str" { g.str_names=g.str_names+name+"|" }
       if str.starts(declared,"array") { g.arr_names=g.arr_names+name+"|"; if declared=="array" && rhs_str_elem { declared="array_str" } if declared=="array" && rhs_float_elem { declared="array_f64" } if declared=="array" && len(rhs_elem_type)>0 { declared="array_"+rhs_elem_type } }
       g.var_types=g.var_types+name+":"+declared+"|"
     }
-    g=ng_declare(g,name)
-    g=ng_expr(g)
     if typed && declared=="array" && g.expr_arr_str { g.var_types=g.var_types+name+":array_str|" }
     if typed && declared=="array" && g.expr_arr_float { g.var_types=g.var_types+name+":array_f64|" }
     if typed && declared=="array" && g.expr_arr_arr && g.expr_arr_str { g.var_types=g.var_types+name+":array_array_str|" }
@@ -1091,7 +1143,7 @@ fn ng_stmt(var g:NGen)->NGen {
       } els if g.expr_str {
         g.str_names=g.str_names+name+"|"
         g.var_types=g.var_types+name+":str|"
-      } els if simple_rhs && scan_blob_has(g.arr_names,rhs,0,len(rhs)) {
+      } els if simple_rhs && ng_is_arr_var(g,rhs) {
         g.arr_names=g.arr_names+name+"|"
         g.var_types=g.var_types+name+":"+ng_var_type(g,rhs)+"|"
       } els if rhs=="push" {
@@ -1161,12 +1213,19 @@ fn ng_stmt(var g:NGen)->NGen {
         g=ng_bytes(g,[72,139,4,36,72,139,0,72,131,248]); g=ng_byte(g,tag)
         g=ng_jump2(g,15,133,mnext)
       }
+      let arm_names:str=g.names
+      let arm_str:str=g.str_names
+      let arm_arr:str=g.arr_names
+      let arm_types:str=g.var_types
+      let arm_slots:i32=g.slot_count
       if len(bind)>0 {
         g=ng_declare(g,bind)
+        g.var_types=g.var_types+bind+":i64|"
         g=ng_b8(g,72,139,4,36,72,139,64,8)
         g=ng_store(g,ng_slot(g,bind))
       }
       g=ng_block(g)
+      g=ng_scope_exit(g,arm_names,arm_str,arm_arr,arm_types,arm_slots)
       g=ng_jump1(g,233,mend)
       g=ng_mark(g,mnext)
     }
@@ -1184,7 +1243,7 @@ fn ng_stmt(var g:NGen)->NGen {
       if g.pos+1<len(g.tokens) { let atok:i64=g.tokens[g.pos+1]; after=scan_token_text(g.src,atok) }
       var cmp_after:bol=after=="==" || after=="!=" || after=="<" || after==">" || after=="<=" || after==">=" || after=="&&" || after=="||"
       if g.pos<len(g.tokens) && scan_kind(g.tokens[g.pos])==5 && !cmp_after && after!="[" { is_str=true }
-      if scan_blob_has(g.str_names,ng_text(g),0,len(ng_text(g))) {
+      if ng_is_str_var(g,ng_text(g)) {
         if after!="[" && after!="(" && !cmp_after { is_str=true }
       }
       g=ng_expr(g)
@@ -1238,10 +1297,13 @@ fn ng_stmt(var g:NGen)->NGen {
     ret ng_mark(g,end_label)
   }
   if text=="for" {
+    let for_names:str=g.names
+    let for_str:str=g.str_names
+    let for_arr:str=g.arr_names
+    let for_types:str=g.var_types
+    let for_slots:i32=g.slot_count
     g=ng_adv(g)
     let name:str=ng_text(g); g=ng_adv(g); g=ng_accept(g,"in")
-    g=ng_declare(g,name)
-    let slot:i32=ng_slot(g,name)
     // No range operator in the header means for-in over an array
     // expression: variable, literal, call, field or index. It is
     // evaluated once into a hidden slot. (A call iterable used to
@@ -1262,8 +1324,11 @@ fn ng_stmt(var g:NGen)->NGen {
       var arr_name:str="__arr"+scan_num_text(g.label_id)
       g=ng_declare(g,arr_name)
       g=ng_expr(g); g=ng_store(g,ng_slot(g,arr_name))
+      g=ng_declare(g,name)
+      let slot:i32=ng_slot(g,name)
       if g.expr_arr_str || g.expr_type=="array_str" { g.str_names=g.str_names+name+"|"; g.var_types=g.var_types+name+":str|" }
-      if g.expr_arr_float || g.expr_type=="array_f64" { g.var_types=g.var_types+name+":f64|" }
+      els if g.expr_arr_float || g.expr_type=="array_f64" { g.var_types=g.var_types+name+":f64|" }
+      els { g.var_types=g.var_types+name+":i64|" }
       g=ng_new_label(g); let astart:i32=g.label_id
       g=ng_declare(g,"__idx"+scan_num_text(astart))
       let idx_slot:i32=ng_slot(g,"__idx"+scan_num_text(astart))
@@ -1289,13 +1354,16 @@ fn ng_stmt(var g:NGen)->NGen {
       g=ng_mark(g,acont)
       g=ng_load(g,idx_slot); g=ng_b4(g,72,131,192,1); g=ng_store(g,idx_slot)
       g=ng_jump1(g,233,astart)
-      ret ng_mark(g,aend)
+      g=ng_mark(g,aend)
+      ret ng_scope_exit(g,for_names,for_str,for_arr,for_types,for_slots)
     }
-    g=ng_expr(g); g=ng_range_check(g,ng_var_type(g,name)); g=ng_store(g,slot)
+    g=ng_new_label(g); let start_label:i32=g.label_id
+    g=ng_declare(g,"__lo"+scan_num_text(start_label))
+    let lo_slot:i32=ng_slot(g,"__lo"+scan_num_text(start_label))
+    g=ng_expr(g); g=ng_store(g,lo_slot)
     var inclusive:bol=false
     if ng_is(g,"..=") { inclusive=true }
     g=ng_adv(g)
-    g=ng_new_label(g); let start_label:i32=g.label_id
     g=ng_declare(g,"__limit"+scan_num_text(start_label))
     let limit_slot:i32=ng_slot(g,"__limit"+scan_num_text(start_label))
     g=ng_expr(g); g=ng_store(g,limit_slot)
@@ -1314,6 +1382,12 @@ fn ng_stmt(var g:NGen)->NGen {
     g=ng_load(g,step_slot)
     g=ng_b4(g,72,131,248,0)
     g=ng_jump2(g,15,132,0-57)
+    // Header expressions read an outer variable of the same name;
+    // the loop binding starts only after they are evaluated.
+    g=ng_declare(g,name)
+    g.var_types=g.var_types+name+":i64|"
+    let slot:i32=ng_slot(g,name)
+    g=ng_load(g,lo_slot); g=ng_store(g,slot)
     g=ng_new_label(g); let cont_label:i32=g.label_id
     g=ng_new_label(g); let end_label:i32=g.label_id
     g=ng_new_label(g); let neg_label:i32=g.label_id
@@ -1343,7 +1417,8 @@ fn ng_stmt(var g:NGen)->NGen {
     g=ng_range_check(g,ng_var_type(g,name))
     g=ng_store(g,slot)
     g=ng_jump1(g,233,start_label)
-    ret ng_mark(g,end_label)
+    g=ng_mark(g,end_label)
+    ret ng_scope_exit(g,for_names,for_str,for_arr,for_types,for_slots)
   }
   let name:str=text
   g=ng_adv(g)
@@ -1467,6 +1542,11 @@ fn ng_stmt(var g:NGen)->NGen {
       g.expr_float=true
     }
     g=ng_range_check(g,atype)
+    if ng_slot(g,name)<0 {
+      out("TK native codegen error: assignment to unknown variable",name)
+      g.err_id=g.err_id+1
+      ret g
+    }
     ret ng_store(g,ng_slot(g,name))
   }
   g.pos=g.pos-1

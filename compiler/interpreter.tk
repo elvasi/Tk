@@ -73,7 +73,55 @@ fn e_field_type(var e:Eval,type_name:str,field:str)->str {
 }
 
 fn e_var_index(var e:Eval,name:str)->i32 {
-  ret scan_blob_index(e.names,name)
+  // Last declaration wins: inner blocks shadow outer names with a
+  // distinct entry; e_block truncates back to the outer entries.
+  ret scan_blob_last_index(e.names,name)
+}
+fn e_var_declare(var e:Eval,name:str)->Eval {
+  e.names=e.names+name+"|"
+  e.vals=push(e.vals,0)
+  e.floats=push(e.floats,0)
+  e.strs=push(e.strs,"")
+  e.arr_off=push(e.arr_off,0-1)
+  e.arr_len=push(e.arr_len,0)
+  ret e
+}
+fn e_truncate(items:array,count:i32)->array {
+  if len(items)<=count { ret items }
+  var kept:array=[]
+  for i in 0..count { kept=push(kept,items[i]) }
+  ret kept
+}
+// Restore variable tables saved at scope entry. Outer variables
+// assigned inside the block keep their new values (the first
+// count entries are copied as they now stand); names declared in
+// the block disappear. Type refinements of outer variables
+// survive, like native codegen.
+fn e_scope_exit(var e:Eval,saved_names:str,saved_types:str,saved_count:i32)->Eval {
+  let declared_here:str="|"+str.slice(e.names,len(saved_names),len(e.names))
+  var kept:str=""
+  var at:i32=len(saved_types)
+  whl at<len(e.var_types) {
+    var end:i32=at
+    whl end<len(e.var_types) && e.var_types[end]!=124 { end=end+1 }
+    let entry:str=str.slice(e.var_types,at,end)
+    let colon:i32=str.find(entry,":")
+    if colon>0 {
+      let ename:str=str.slice(entry,0,colon)
+      if scan_blob_has(saved_names,ename,0,len(ename)) && !scan_blob_has(declared_here,ename,0,len(ename)) {
+        kept=kept+entry+"|"
+      }
+    }
+    at=end+1
+  }
+  e.names=saved_names
+  e.var_types=saved_types+kept
+  e.vals=e_truncate(e.vals,saved_count)
+  e.floats=e_truncate(e.floats,saved_count)
+  e.strs=e_truncate(e.strs,saved_count)
+  e.arr_off=e_truncate(e.arr_off,saved_count)
+  e.arr_len=e_truncate(e.arr_len,saved_count)
+  ret e
 }
 fn e_var_get(var e:Eval,name:str)->i64 {
   let idx:i32=e_var_index(e,name)
@@ -884,6 +932,11 @@ fn e_expr(var e:Eval)->Res {
 
 fn e_block(var e:Eval)->Eval {
   if !e_is(e,"{") { ret e_error(e,"expected {") }
+  // Block scope: names declared inside shadow outer ones and
+  // disappear at }; outer values stay untouched underneath.
+  let saved_names:str=e.names
+  let saved_types:str=e.var_types
+  let saved_count:i32=len(e.vals)
   e=e_adv(e)
   whl !e_is(e,"}") && e.pos<len(e.tokens) && e.err_count==0 && e.done==0 && e.broke==0 && e.cont==0 {
     e=e_stmt(e)
@@ -897,9 +950,10 @@ fn e_block(var e:Eval)->Eval {
       if e_is(e,"}") { depth=depth-1 }
       e=e_adv(e)
     }
-    ret e
+    ret e_scope_exit(e,saved_names,saved_types,saved_count)
   }
-  ret e_adv(e)
+  e=e_adv(e)
+  ret e_scope_exit(e,saved_names,saved_types,saved_count)
 }
 
 fn e_stmt(var e:Eval)->Eval {
@@ -930,29 +984,39 @@ fn e_stmt(var e:Eval)->Eval {
     var declared_type:str=""
     if e_is(e,":") { e=e_adv(e); declared_type=e_text(e); e=e_adv(e) }
     e=e_accept(e,"=")
+    // Initializer first: it reads an outer variable of the same
+    // name; the new binding appears only afterwards, as a
+    // distinct entry shadowing the outer one.
     let r:Res=e_expr(e)
     e=r.e
-    if len(declared_type)>0 { e.var_types=e.var_types+name+":"+declared_type+"|" }
+    var inferred:str=declared_type
+    if len(inferred)==0 {
+      if r.a_off>=0 { inferred="array" }
+      elif r.f==2 { inferred="str" }
+      elif r.f==1 { inferred="f64" }
+      els { inferred="i64" }
+    }
+    e.var_types=e.var_types+name+":"+inferred+"|"
     if r.a_off<0 && len(r.s)==0 { e=e_range_check(e,declared_type,r.v) }
+    e=e_var_declare(e,name)
+    let vidx:i32=len(e.vals)-1
     if r.a_off>=0 {
-      var e2:Eval=e_var_set_arr(e,name,r.a_off,r.a_len)
-      let vidx:i32=e_var_index(e2,name)
-      if len(r.s)>0 { e2.strs[vidx]=r.s } els { e2.strs[vidx]=declared_type }
-      ret e2
+      e.arr_off[vidx]=r.a_off
+      e.arr_len[vidx]=r.a_len
+      if len(r.s)>0 { e.strs[vidx]=r.s } els { e.strs[vidx]=declared_type }
+      ret e
     }
     if r.f==2 || len(r.s)>0 || declared_type=="str" {
-      var e4:Eval=e_var_set_str(e,name,r.s)
-      let sidx:i32=e_var_index(e4,name)
-      if sidx>=0 { e4.floats[sidx]=2 }
-      ret e4
+      e.strs[vidx]=r.s
+      e.floats[vidx]=2
+      ret e
     }
     var dval:i64=r.v
     var dkind:i64=r.f
     if (declared_type=="f64" || declared_type=="f32" || declared_type=="float") && r.f==0 { dval=r.v*1000; dkind=1 }
-    var e3:Eval=e_var_set(e,name,dval)
-    let fidx:i32=e_var_index(e3,name)
-    if fidx>=0 { e3.floats[fidx]=dkind }
-    ret e3
+    e.vals[vidx]=dval
+    e.floats[vidx]=dkind
+    ret e
   }
   if text=="ret" || text=="return" {
     e=e_adv(e)
@@ -991,8 +1055,20 @@ fn e_stmt(var e:Eval)->Eval {
       e=e_accept(e,"=>")
       if !matched && (arm==variant || arm=="_") {
         matched=true
-        if len(bind_name)>0 && bind_name!="_" { e=e_var_set(e,bind_name,payload) }
-        e=e_block(e)
+        if len(bind_name)>0 && bind_name!="_" {
+          // Payload binding shadows an outer name for the arm
+          // only; the outer value returns after the arm.
+          let msaved_names:str=e.names
+          let msaved_types:str=e.var_types
+          let msaved_count:i32=len(e.vals)
+          e.var_types=e.var_types+bind_name+":i64|"
+          e=e_var_declare(e,bind_name)
+          e.vals[len(e.vals)-1]=payload
+          e=e_block(e)
+          e=e_scope_exit(e,msaved_names,msaved_types,msaved_count)
+        } els {
+          e=e_block(e)
+        }
       } els {
         e=e_skip_block(e)
       }
@@ -1054,23 +1130,32 @@ fn e_stmt(var e:Eval)->Eval {
     e=lo.e
     if lo.a_off>=0 && e_is(e,"{") {
       let abody:i32=e.pos
+      // Loop binding shadows an outer name for the loop only.
+      let asaved_names:str=e.names
+      let asaved_types:str=e.var_types
+      let asaved_count:i32=len(e.vals)
+      var elem_type:str="i64"
+      if lo.a_len>0 && e.arr_floats[lo.a_off]==2 { elem_type="str" }
+      if lo.a_len>0 && e.arr_floats[lo.a_off]==1 { elem_type="f64" }
+      e.var_types=e.var_types+name+":"+elem_type+"|"
+      e=e_var_declare(e,name)
       var ai:i64=0
       whl ai<lo.a_len && e.err_count==0 && e.done==0 {
-        e=e_var_set(e,name,e.arr_data[lo.a_off+ai])
-        let fidx2:i32=e_var_index(e,name)
-        if fidx2>=0 { e.floats[fidx2]=e.arr_floats[lo.a_off+ai] }
-        let elem_s:str=e.arr_strs[lo.a_off+ai]
-        let sidx:i32=e_var_index(e,name)
-        if sidx>=0 { e.strs[sidx]=elem_s }
+        let lidx:i32=e_var_index(e,name)
+        e.vals[lidx]=e.arr_data[lo.a_off+ai]
+        e.floats[lidx]=e.arr_floats[lo.a_off+ai]
+        e.strs[lidx]=e.arr_strs[lo.a_off+ai]
+        e.arr_off[lidx]=0-1
+        e.arr_len[lidx]=0
         e.pos=abody
         e=e_block(e)
-        if e.broke==1 { e.broke=0; e.pos=abody; e=e_skip_block(e); ret e }
+        if e.broke==1 { e.broke=0; e.pos=abody; e=e_skip_block(e); ret e_scope_exit(e,asaved_names,asaved_types,asaved_count) }
         e.cont=0
         ai=ai+1
       }
       e.pos=abody
       e=e_skip_block(e)
-      ret e
+      ret e_scope_exit(e,asaved_names,asaved_types,asaved_count)
     }
     var inclusive:bol=false
     if e_is(e,"..=") { inclusive=true }
@@ -1086,6 +1171,13 @@ fn e_stmt(var e:Eval)->Eval {
     }
     let body_pos:i32=e.pos
     if step_val==0 { e=e_error(e,"for loop step cannot be zero"); e.pos=body_pos; e=e_skip_block(e); ret e }
+    // Loop binding shadows an outer name for the loop only and
+    // is gone afterwards, matching C and native codegen.
+    let fsaved_names:str=e.names
+    let fsaved_types:str=e.var_types
+    let fsaved_count:i32=len(e.vals)
+    e.var_types=e.var_types+name+":i64|"
+    e=e_var_declare(e,name)
     var i:i64=lo.v
     var guard:i32=0
     whl e.err_count==0 && e.done==0 && guard<1000000 {
@@ -1093,21 +1185,20 @@ fn e_stmt(var e:Eval)->Eval {
       if step_val>0 && (i<hi.v || (inclusive && i<=hi.v)) { go=true }
       if step_val<0 && (i>hi.v || (inclusive && i>=hi.v)) { go=true }
       if !go {
-        // Loop variable keeps its final value, like native:
-        // for i in 0..3 leaves i==3, not the last body value 2.
-        e=e_var_set(e,name,i)
-        e.pos=body_pos; e=e_skip_block(e); ret e
+        e.pos=body_pos; e=e_skip_block(e)
+        ret e_scope_exit(e,fsaved_names,fsaved_types,fsaved_count)
       }
-      e=e_var_set(e,name,i)
+      e.vals[e_var_index(e,name)]=i
       e.pos=body_pos
       e=e_block(e)
-      if e.broke==1 { e.broke=0; e.pos=body_pos; e=e_skip_block(e); ret e }
+      if e.broke==1 { e.broke=0; e.pos=body_pos; e=e_skip_block(e); ret e_scope_exit(e,fsaved_names,fsaved_types,fsaved_count) }
       e.cont=0
       i=i+step_val
       guard=guard+1
     }
-    ret e
+    ret e_scope_exit(e,fsaved_names,fsaved_types,fsaved_count)
   }
+  if text=="{" { ret e_block(e) }
   // assignment or expression statement
   let name:str=text
   e=e_adv(e)
@@ -1221,6 +1312,10 @@ fn e_stmt(var e:Eval)->Eval {
     ret e_error(e,"unknown struct field assignment")
   }
   if e_is(e,"=") {
+    // Assignment never creates a variable: declaration must
+    // come first (script mode rewrites first bare assignment
+    // to var before the interpreter sees it).
+    if e_var_index(e,name)<0 { ret e_error(e,"assignment to undeclared variable "+name) }
     e=e_adv(e)
     let r:Res=e_expr(e)
     e=r.e

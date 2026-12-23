@@ -6,7 +6,7 @@ mkdir -p build
 match=0
 diff=0
 fail=0
-for f in examples/*.tk tests/correctness_regressions.tk; do
+for f in examples/*.tk tests/correctness_regressions.tk tests/block_scope.tk tests/compound_assign.tk; do
   # socket server blocks waiting for a client; tools/socket_test.sh covers it
   if [ "$f" = "examples/http_socket_server.tk" ]; then echo "SKIP $f (socket test)"; continue; fi
   timeout 5 ./build/tk run "$f" < /dev/null > build/diff_interp.txt 2>&1

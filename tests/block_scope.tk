@@ -1,0 +1,59 @@
+// Lexical block scope: an inner var/let shadows the outer
+// variable without overwriting it, the outer binding (value and
+// type) returns at the closing brace, and for/match bindings
+// live only in their body/arm. Must agree in native, the Tk
+// interpreter, the C reference, generated C and ARM64.
+stc Point { x:i32, y:i32 }
+enm Shape { Circle(i32), Square }
+fn shadow_param(x:i32)->i32 {
+  if true { var x:i32=9 out(x) }
+  out(x)
+  ret x
+}
+fn main()->i32 {
+  var x:i32=1
+  if true { var x:i32=2 out(x) }
+  out(x)
+  if true { var x:i32=x+10 out(x) }
+  out(x)
+  { var x:i32=3 out(x) }
+  out(x)
+  var i:i32=0
+  whl i<2 { var x:i32=10+i out(x) i=i+1 }
+  out(x)
+  if true { var x:str="hi" out(x) }
+  out(x)
+  var s:str="outer"
+  if true { var s:i32=3 out(s) }
+  out(s)
+  var a:array=[4,5]
+  if true { var a:i32=7 out(a) }
+  out(a[1])
+  for a in a { out(a) }
+  out(a[0])
+  var n:i32=7
+  for n in 0..2 { out(n) }
+  out(n)
+  mtc Shape.Circle(3) {
+    Circle(n) => { out(n) }
+    Square => { out(0) }
+  }
+  out(n)
+  out(shadow_param(5))
+  var p:Point=Point{x:1, y:2}
+  p.x+=10
+  p.y*=3
+  out(p.x, p.y)
+  var xs:array=[1,2,3]
+  xs[1]+=20
+  xs[2]*=2
+  out(xs[1], xs[2])
+  x+=4
+  x*=2
+  x-=1
+  x/=3
+  x%=4
+  out(x)
+  out("block scope PASS")
+  ret 0
+}

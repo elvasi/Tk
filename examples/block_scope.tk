@@ -1,0 +1,14 @@
+// Block scope in Tk: inner declarations shadow outer ones.
+// The inner x is a different variable; the outer x is untouched.
+fn main()->i32 {
+  var x:i32=1
+  if true {
+    var x:i32=2
+    out(x)
+  }
+  out(x)
+  for x in 10..12 { out(x) }
+  out(x)
+  out("Tk block scope: PASS")
+  ret 0
+}

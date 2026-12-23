@@ -1,0 +1,2 @@
+enm Shape { Circle(i32), Square }
+fn main()->i32 { mtc Shape.Circle(3) { Circle(r) => { r=4 out(r) } Square => { out(0) } } ret 0 }

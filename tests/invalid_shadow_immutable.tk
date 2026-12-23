@@ -1,0 +1,1 @@
+fn main()->i32 { let x:i32=1 if true { var x:i32=2 x=3 out(x) } x=4 out(x) ret 0 }

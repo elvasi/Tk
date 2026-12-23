@@ -27,7 +27,8 @@ typedef enum {
     TK_DOT, TK_QUESTION, TK_PLUS, TK_MINUS, TK_STAR, TK_SLASH,
     TK_PERCENT, TK_ASSIGN, TK_EQ, TK_NE, TK_LT, TK_GT, TK_LE,
     TK_GE, TK_AND, TK_OR, TK_NOT, TK_BIT_AND, TK_BIT_OR,
-    TK_BIT_XOR, TK_SHL, TK_SHR, TK_ARROW, TK_FATARROW, TK_ERROR, TK_DOTDOT, TK_DOTDOTEQ, TK_BIT_NOT
+    TK_BIT_XOR, TK_SHL, TK_SHR, TK_ARROW, TK_FATARROW, TK_ERROR, TK_DOTDOT, TK_DOTDOTEQ, TK_BIT_NOT,
+    TK_PLUS_ASSIGN, TK_MINUS_ASSIGN, TK_STAR_ASSIGN, TK_SLASH_ASSIGN, TK_PERCENT_ASSIGN
 } TokenKind;
 typedef struct { TokenKind kind; size_t start, length; unsigned line, col; } Token;
 typedef struct { const char *src; size_t len, pos; unsigned line, col; bool failed; } Lexer;
@@ -35,7 +36,8 @@ static const char *names[] = {
     "EOF","IDENT","INT","FLOAT","STRING","HASH","LPAREN","RPAREN","LBRACE","RBRACE",
     "LBRACKET","RBRACKET","COMMA","COLON","SEMI","DOT","QUESTION","PLUS","MINUS","STAR",
     "SLASH","PERCENT","ASSIGN","EQ","NE","LT","GT","LE","GE","AND","OR","NOT","BIT_AND",
-    "BIT_OR","BIT_XOR","SHL","SHR","ARROW","FATARROW","ERROR","DOTDOT","DOTDOTEQ","BIT_NOT"
+    "BIT_OR","BIT_XOR","SHL","SHR","ARROW","FATARROW","ERROR","DOTDOT","DOTDOTEQ","BIT_NOT",
+    "PLUS_ASSIGN","MINUS_ASSIGN","STAR_ASSIGN","SLASH_ASSIGN","PERCENT_ASSIGN"
 };
 static char peek(Lexer *l){return l->pos<l->len?l->src[l->pos]:'\0';}
 static char peek2(Lexer *l){return l->pos+1<l->len?l->src[l->pos+1]:'\0';}
@@ -75,14 +77,17 @@ static Token next_token(Lexer*l){skip_space(l);size_t s=l->pos;unsigned ln=l->li
  }
  if(c=='"'){while(peek(l)&&peek(l)!='"'){if(peek(l)=='\n'){lex_error(l,ln,col,"newline in string literal");return make_token(l,TK_ERROR,s,ln,col);}if(advance(l)=='\\'&&peek(l))advance(l);}if(!match(l,'"')){lex_error(l,ln,col,"unterminated string literal");return make_token(l,TK_ERROR,s,ln,col);}return make_token(l,TK_STRING,s,ln,col);}
 #define ONE(ch,k) case ch:return make_token(l,k,s,ln,col)
- switch(c){ONE('#',TK_HASH);ONE('(',TK_LPAREN);ONE(')',TK_RPAREN);ONE('{',TK_LBRACE);ONE('}',TK_RBRACE);ONE('[',TK_LBRACKET);ONE(']',TK_RBRACKET);ONE(',',TK_COMMA);ONE(':',TK_COLON);ONE(';',TK_SEMI);ONE('?',TK_QUESTION);ONE('+',TK_PLUS);ONE('*',TK_STAR);ONE('%',TK_PERCENT);
+ switch(c){ONE('#',TK_HASH);ONE('(',TK_LPAREN);ONE(')',TK_RPAREN);ONE('{',TK_LBRACE);ONE('}',TK_RBRACE);ONE('[',TK_LBRACKET);ONE(']',TK_RBRACKET);ONE(',',TK_COMMA);ONE(':',TK_COLON);ONE(';',TK_SEMI);ONE('?',TK_QUESTION);
  case '.':if(match(l,'.'))return make_token(l,match(l,'=')?TK_DOTDOTEQ:TK_DOTDOT,s,ln,col);return make_token(l,TK_DOT,s,ln,col);
- case '-':return make_token(l,match(l,'>')?TK_ARROW:TK_MINUS,s,ln,col);
+ case '+':return make_token(l,match(l,'=')?TK_PLUS_ASSIGN:TK_PLUS,s,ln,col);
+ case '-':return make_token(l,match(l,'>')?TK_ARROW:match(l,'=')?TK_MINUS_ASSIGN:TK_MINUS,s,ln,col);
+ case '*':return make_token(l,match(l,'=')?TK_STAR_ASSIGN:TK_STAR,s,ln,col);
+ case '%':return make_token(l,match(l,'=')?TK_PERCENT_ASSIGN:TK_PERCENT,s,ln,col);
  case '=':if(match(l,'='))return make_token(l,TK_EQ,s,ln,col);if(match(l,'>'))return make_token(l,TK_FATARROW,s,ln,col);return make_token(l,TK_ASSIGN,s,ln,col);
  case '!':return make_token(l,match(l,'=')?TK_NE:TK_NOT,s,ln,col);
  case '<':if(match(l,'='))return make_token(l,TK_LE,s,ln,col);if(match(l,'<'))return make_token(l,TK_SHL,s,ln,col);return make_token(l,TK_LT,s,ln,col);
  case '>':if(match(l,'='))return make_token(l,TK_GE,s,ln,col);if(match(l,'>'))return make_token(l,TK_SHR,s,ln,col);return make_token(l,TK_GT,s,ln,col);
- case '&':return make_token(l,match(l,'&')?TK_AND:TK_BIT_AND,s,ln,col);case '|':return make_token(l,match(l,'|')?TK_OR:TK_BIT_OR,s,ln,col);case '^':return make_token(l,TK_BIT_XOR,s,ln,col);case '~':return make_token(l,TK_BIT_NOT,s,ln,col);case '/':return make_token(l,TK_SLASH,s,ln,col);
+ case '&':return make_token(l,match(l,'&')?TK_AND:TK_BIT_AND,s,ln,col);case '|':return make_token(l,match(l,'|')?TK_OR:TK_BIT_OR,s,ln,col);case '^':return make_token(l,TK_BIT_XOR,s,ln,col);case '~':return make_token(l,TK_BIT_NOT,s,ln,col);case '/':return make_token(l,match(l,'=')?TK_SLASH_ASSIGN:TK_SLASH,s,ln,col);
  default:lex_error(l,ln,col,"unexpected character");return make_token(l,TK_ERROR,s,ln,col);}
 #undef ONE
 }
@@ -141,6 +146,20 @@ static Expr*new_expr(ExprKind k,Token t){Expr*e=calloc(1,sizeof(*e));if(!e)exit(
 static Stmt*new_stmt(StmtKind k,Token t){Stmt*s=calloc(1,sizeof(*s));if(!s)exit(2);s->kind=k;s->tok=t;return s;}
 static int precedence(TokenKind k){switch(k){case TK_OR:return 1;case TK_AND:return 2;case TK_BIT_OR:return 3;case TK_BIT_XOR:return 4;case TK_BIT_AND:return 5;case TK_EQ:case TK_NE:return 6;case TK_LT:case TK_LE:case TK_GT:case TK_GE:return 7;case TK_SHL:case TK_SHR:return 8;case TK_PLUS:case TK_MINUS:return 9;case TK_STAR:case TK_SLASH:case TK_PERCENT:return 10;default:return 0;}}
 static Expr*parse_expr(Parser*p,int minp);
+static bool is_compound_assign(TokenKind k){return k==TK_PLUS_ASSIGN||k==TK_MINUS_ASSIGN||k==TK_STAR_ASSIGN||k==TK_SLASH_ASSIGN||k==TK_PERCENT_ASSIGN;}
+static Expr*var_expr(Parser*p,Token t){Expr*e=new_expr(EX_VAR,t);e->s=tok_text(p,t);return e;}
+static Expr*index_expr(Expr*base,Token t,Expr*index){Expr*e=new_expr(EX_INDEX,t);e->a=base;e->b=index;return e;}
+static Expr*field_expr(Parser*p,Expr*base,Token field){Expr*e=new_expr(EX_FIELD,field);e->a=base;e->s=tok_text(p,field);return e;}
+/* Parse the right-hand side of `lhs op= rhs` (cur(p) is the compound
+ * operator) and return the desugared value expression `lhs op rhs`.
+ * For index targets the index node is shared between the statement
+ * target and this synthesized read, exactly as in `a[i] = a[i] op rhs`. */
+static Expr*compound_rhs(Parser*p,Token op,Expr*lhs){
+ TokenKind binary=op.kind==TK_PLUS_ASSIGN?TK_PLUS:op.kind==TK_MINUS_ASSIGN?TK_MINUS:op.kind==TK_STAR_ASSIGN?TK_STAR:op.kind==TK_SLASH_ASSIGN?TK_SLASH:TK_PERCENT;
+ p->p++;
+ Expr*e=new_expr(EX_BINARY,op);e->tok.kind=binary;strncpy(e->op,names[binary],3);
+ e->a=lhs;e->b=parse_expr(p,1);return e;
+}
 
 /* Integer literal value and range state, mirroring the Tk scanner:
  * 0 invalid, 1 fits i64, 2 magnitude exactly 2^63 (valid only
@@ -228,10 +247,45 @@ static Stmt*parse_statement(Parser*p){Token t=*cur(p);if(is(p,TK_LBRACE))return 
  if(accept_word(p,"for")){Stmt*s=new_stmt(ST_FOR,t);if(!expect(p,TK_IDENT,"expected loop variable name"))return s;s->name=tok_text(p,*prev(p));if(!accept_word(p,"in")){parse_error(p,"expected 'in' after loop variable");return s;}s->condition=parse_expr(p,1);if(is(p,TK_DOTDOT)||is(p,TK_DOTDOTEQ)){s->inclusive=is(p,TK_DOTDOTEQ);p->p++;s->type="range";s->expr=parse_expr(p,1);if(accept_word(p,"step"))s->step=parse_expr(p,1);}else s->type="array";s->then_branch=parse_block(p);return s;}
  if(accept_word(p,"break")||accept_word(p,"brk")){accept(p,TK_SEMI);return new_stmt(ST_BREAK,t);}if(accept_word(p,"continue")||accept_word(p,"cnt")){accept(p,TK_SEMI);return new_stmt(ST_CONTINUE,t);}if(accept_word(p,"return")){Stmt*s=new_stmt(ST_RETURN,t);if(!is(p,TK_RBRACE)&&!is(p,TK_EOF)&&!is(p,TK_SEMI))s->expr=parse_expr(p,1);accept(p,TK_SEMI);return s;}
  if(accept_word(p,"match")||accept_word(p,"mtc")){Stmt*s=new_stmt(ST_MATCH,t);s->condition=parse_expr(p,1);expect(p,TK_LBRACE,"expected '{' after match value");while(!is(p,TK_RBRACE)&&!is(p,TK_EOF)&&!p->failed){if(accept(p,TK_SEMI)||accept(p,TK_COMMA))continue;Stmt*arm=new_stmt(ST_BLOCK,*cur(p));if(word(p,"_")){p->p++;arm->name=malloc(2);strcpy(arm->name,"_");}else{if(!expect(p,TK_IDENT,"expected match variant or _"))break;arm->name=tok_text(p,*prev(p));}if(accept(p,TK_LPAREN)){if(!expect(p,TK_IDENT,"expected payload binding name"))break;arm->type=tok_text(p,*prev(p));expect(p,TK_RPAREN,"expected ')' after payload binding");}expect(p,TK_FATARROW,"expected '=>' after match pattern");arm->then_branch=parse_block(p);s->items=realloc(s->items,(s->count+1)*sizeof(Stmt*));s->items[s->count++]=arm;}expect(p,TK_RBRACE,"expected '}' after match");return s;}
- if(is(p,TK_IDENT)&&p->p+4<p->t->n&&p->t->v[p->p+1].kind==TK_DOT&&p->t->v[p->p+2].kind==TK_IDENT&&p->t->v[p->p+3].kind==TK_LBRACKET){Stmt*s=new_stmt(ST_INDEX_ASSIGN,t);s->name=tok_text(p,t);s->type=tok_text(p,p->t->v[p->p+2]);p->p+=4;s->condition=parse_expr(p,1);expect(p,TK_RBRACKET,"expected ']' after index");expect(p,TK_ASSIGN,"expected '=' in index assignment");s->expr=parse_expr(p,1);accept(p,TK_SEMI);return s;}
- if(is(p,TK_IDENT)&&p->p+3<p->t->n&&p->t->v[p->p+1].kind==TK_DOT&&p->t->v[p->p+2].kind==TK_IDENT&&p->t->v[p->p+3].kind==TK_ASSIGN){Stmt*s=new_stmt(ST_FIELD_ASSIGN,t);s->name=tok_text(p,t);s->type=tok_text(p,p->t->v[p->p+2]);p->p+=4;s->expr=parse_expr(p,1);accept(p,TK_SEMI);return s;}
- if(is(p,TK_IDENT)&&p->p+1<p->t->n&&p->t->v[p->p+1].kind==TK_LBRACKET){size_t scan=p->p+1;int bd=0;while(scan<p->t->n){if(p->t->v[scan].kind==TK_LBRACKET)bd++;if(p->t->v[scan].kind==TK_RBRACKET){bd--;if(!bd)break;}scan++;}if(scan+3<p->t->n&&p->t->v[scan+1].kind==TK_DOT&&p->t->v[scan+2].kind==TK_IDENT&&p->t->v[scan+3].kind==TK_ASSIGN){Stmt*s=new_stmt(ST_INDEX_FIELD_ASSIGN,t);s->name=tok_text(p,t);s->type=tok_text(p,p->t->v[scan+2]);p->p+=2;s->condition=parse_expr(p,1);expect(p,TK_RBRACKET,"expected ']' after index");p->p+=2;expect(p,TK_ASSIGN,"expected '=' in index field assignment");s->expr=parse_expr(p,1);accept(p,TK_SEMI);return s;}}
- if(is(p,TK_IDENT)&&p->p+1<p->t->n&&p->t->v[p->p+1].kind==TK_LBRACKET){Stmt*s=new_stmt(ST_INDEX_ASSIGN,t);s->name=tok_text(p,t);p->p+=2;s->condition=parse_expr(p,1);expect(p,TK_RBRACKET,"expected ']' after index");expect(p,TK_ASSIGN,"expected '=' in index assignment");s->expr=parse_expr(p,1);accept(p,TK_SEMI);return s;}if(is(p,TK_IDENT)&&p->p+1<p->t->n&&p->t->v[p->p+1].kind==TK_ASSIGN){Stmt*s=new_stmt(ST_ASSIGN,t);s->name=tok_text(p,t);p->p+=2;s->expr=parse_expr(p,1);accept(p,TK_SEMI);return s;}
+ if(is(p,TK_IDENT)&&p->p+4<p->t->n&&p->t->v[p->p+1].kind==TK_DOT&&p->t->v[p->p+2].kind==TK_IDENT&&p->t->v[p->p+3].kind==TK_LBRACKET){
+  Stmt*s=new_stmt(ST_INDEX_ASSIGN,t);s->name=tok_text(p,t);s->type=tok_text(p,p->t->v[p->p+2]);
+  Token field_tok=p->t->v[p->p+2],bracket_tok=p->t->v[p->p+3];
+  p->p+=4;s->condition=parse_expr(p,1);expect(p,TK_RBRACKET,"expected ']' after index");
+  if(is_compound_assign(cur(p)->kind)){Token op=*cur(p);s->expr=compound_rhs(p,op,index_expr(field_expr(p,var_expr(p,t),field_tok),bracket_tok,s->condition));}
+  else{expect(p,TK_ASSIGN,"expected '=' in index assignment");s->expr=parse_expr(p,1);}
+  accept(p,TK_SEMI);return s;
+ }
+ if(is(p,TK_IDENT)&&p->p+3<p->t->n&&p->t->v[p->p+1].kind==TK_DOT&&p->t->v[p->p+2].kind==TK_IDENT&&(p->t->v[p->p+3].kind==TK_ASSIGN||is_compound_assign(p->t->v[p->p+3].kind))){
+  Stmt*s=new_stmt(ST_FIELD_ASSIGN,t);s->name=tok_text(p,t);s->type=tok_text(p,p->t->v[p->p+2]);
+  Token field_tok=p->t->v[p->p+2],op=p->t->v[p->p+3];
+  if(op.kind==TK_ASSIGN){p->p+=4;s->expr=parse_expr(p,1);}
+  else{p->p+=3;s->expr=compound_rhs(p,op,field_expr(p,var_expr(p,t),field_tok));}
+  accept(p,TK_SEMI);return s;
+ }
+ if(is(p,TK_IDENT)&&p->p+1<p->t->n&&p->t->v[p->p+1].kind==TK_LBRACKET){
+  size_t scan=p->p+1;int bd=0;while(scan<p->t->n){if(p->t->v[scan].kind==TK_LBRACKET)bd++;if(p->t->v[scan].kind==TK_RBRACKET){bd--;if(!bd)break;}scan++;}
+  if(scan+3<p->t->n&&p->t->v[scan+1].kind==TK_DOT&&p->t->v[scan+2].kind==TK_IDENT&&(p->t->v[scan+3].kind==TK_ASSIGN||is_compound_assign(p->t->v[scan+3].kind))){
+   Stmt*s=new_stmt(ST_INDEX_FIELD_ASSIGN,t);s->name=tok_text(p,t);s->type=tok_text(p,p->t->v[scan+2]);
+   Token bracket_tok=p->t->v[p->p+1],field_tok=p->t->v[scan+2],op=p->t->v[scan+3];
+   p->p+=2;s->condition=parse_expr(p,1);expect(p,TK_RBRACKET,"expected ']' after index");p->p+=2;
+   if(op.kind==TK_ASSIGN){expect(p,TK_ASSIGN,"expected '=' in index field assignment");s->expr=parse_expr(p,1);}
+   else s->expr=compound_rhs(p,op,field_expr(p,index_expr(var_expr(p,t),bracket_tok,s->condition),field_tok));
+   accept(p,TK_SEMI);return s;
+  }
+ }
+ if(is(p,TK_IDENT)&&p->p+1<p->t->n&&p->t->v[p->p+1].kind==TK_LBRACKET){
+  Stmt*s=new_stmt(ST_INDEX_ASSIGN,t);s->name=tok_text(p,t);Token bracket_tok=p->t->v[p->p+1];
+  p->p+=2;s->condition=parse_expr(p,1);expect(p,TK_RBRACKET,"expected ']' after index");
+  if(is_compound_assign(cur(p)->kind)){Token op=*cur(p);s->expr=compound_rhs(p,op,index_expr(var_expr(p,t),bracket_tok,s->condition));}
+  else{expect(p,TK_ASSIGN,"expected '=' in index assignment");s->expr=parse_expr(p,1);}
+  accept(p,TK_SEMI);return s;
+ }
+ if(is(p,TK_IDENT)&&p->p+1<p->t->n&&(p->t->v[p->p+1].kind==TK_ASSIGN||is_compound_assign(p->t->v[p->p+1].kind))){
+  Stmt*s=new_stmt(ST_ASSIGN,t);s->name=tok_text(p,t);Token op=p->t->v[p->p+1];
+  if(op.kind==TK_ASSIGN){p->p+=2;s->expr=parse_expr(p,1);}
+  else{p->p+=1;s->expr=compound_rhs(p,op,var_expr(p,t));}
+  accept(p,TK_SEMI);return s;
+ }
  Stmt*s=new_stmt(ST_EXPR,t);s->expr=parse_expr(p,1);accept(p,TK_SEMI);return s;}
 typedef struct Import{char*path;Token tok;struct Import*next;}Import;
 static Import*current_imports=NULL;
