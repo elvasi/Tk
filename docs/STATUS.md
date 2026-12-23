@@ -31,11 +31,14 @@ Current checkpoint: **v0.9.165**. Checkpoint history lives in
   identifiers/keywords/types, and scans its own source with zero error tokens.
 - Tk-generated compiler tables: compact aliases and the 100-keyword registry
   (`make gen`).
-- `make test` (74 PASS), `make test-native` (78 PASS), `tk suite`
-  (113 PASS), `make trap-test` (26 cases), ARM64 emulator tests
-  (48 PASS), fuzz differential (60 programs) and Tk-interpreter
-  differential (47 match / 0 diff) pass. 18,320 Tk lines in 206
-  files, 95.9% of Tk+C; 18 stdlib modules including base64.
+- `make test` (79 PASS), `make test-native` (79 PASS), `tk suite`
+  (134 PASS), `make trap-test` (26 cases), ARM64 emulator tests
+  (53 PASS), fuzz differential (60 programs) and Tk-interpreter
+  differential (50 match / 0 diff) pass. 19,485 Tk lines in 228
+  files, 95.9% of Tk+C; 19 stdlib modules including base64 and hex.
+  Lexical block scope works in every backend; Windows clean
+  build/run/test are laptop-verified (2026-12-24), Winsock stage 1
+  is still unrun on Windows.
 
 ## Not implemented yet
 

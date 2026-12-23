@@ -201,11 +201,12 @@ a terminal canvas (`examples/canvas.tk`), an HTTP request handler
 (`examples/http_server.tk`), a real Linux socket HTTP server
 (`examples/http_socket_server.tk`; `make socket-test` curls it) and
 integer plus f64 tensor matrix multiplication (`examples/tensor.tk`,
-`examples/tensor_f64.tk`), backed by 18 library modules in `stdlib/` (math, json, csv, path,
+`examples/tensor_f64.tk`), backed by 19 library modules in `stdlib/` (math, json, csv, path,
 collections, random, time, text, canvas, framebuffer, http, tensor,
-bitops, bytecell, u128, utf8_stream, heap, base64). Honest limits: no
-window/colour graphics, sockets are Linux-native only with no TLS
-yet, and no GPU tensors yet; those are future stages.
+bitops, bytecell, u128, utf8_stream, heap, base64, hex). Honest limits: no
+window/colour graphics, sockets are Linux-verified with Windows Winsock
+stage 1 still unrun and no TLS yet, and no GPU tensors yet; those are
+future stages.
 
 ## License
 
