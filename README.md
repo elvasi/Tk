@@ -63,6 +63,7 @@ Counted from the repository, excluding build output and the local docs archive:
 - Suites: `make test` **76 PASS**, `make test-native` **78 PASS**, `tk suite` **125 PASS** (all 49 invalid test files rejected by `tk check`), `make trap-test` **26 cases** in native/interpreter/C/generated C, ARM64 emulator tests **48 PASS**, `make boot-test` boot stage 2/3 images executed in the real-mode emulator, Tk fuzz **70 PASS**, fuzz differential **60 programs** agree (native/interpreter/ARM64), Tk-interpreter differential **49 match / 0 diff**, `make win-test` Windows PE emulation (build/run/test/args/sys_run)
 - Bootstrap: Tk driver recompiles itself **byte-identically**
 - Benchmark (loop 0..100M): Tk native 0.184s, Python 12.218s, about **66x**; fib(32): Tk 0.040s, C -O2 0.009s, Python 0.504s
+- 🟢 Windows laptop benchmark (2026-12-24, elvasi, PowerShell `Measure-Command`, outputs verified): fib(30) = 832040 in **65 ms**, sum 0..100M loop correct (4999999950000000) in **118 ms**, compile fib.tk in **50 ms**; sizes hello.exe **8,192 B**, fib.exe **9,216 B**, tk.exe **879,616 B** (see [docs/BENCHMARKS.md](docs/BENCHMARKS.md))
 
 ## Status — honest version
 

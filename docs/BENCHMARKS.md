@@ -126,3 +126,25 @@ variable names; those are the next profile targets.
 ## Collections sort (22 December 2026)
 
 Reverse-sorted 1,000 integers, same VM: interpreter `list_sort` selection sort 12.558s -> bottom-up merge sort 2.706s (about 4.6x); native output identical (1, 1000, sum 500500). Interpreter allocation is still the main cost; no per-object free yet.
+
+## Windows laptop (2026-12-24, measured by elvasi)
+
+🟢 Laptop-verified on elvasi's Windows machine in
+`C:\Users\X\Desktop\Tk-main`, timed with PowerShell
+`Measure-Command` (single runs, process start included). Outputs
+were verified separately in the same session, so these are correct
+results, not just fast ones:
+
+| Workload | Result | Time |
+|---|---|---|
+| `fib.exe` recursive fib(30) | 832040 | 65 ms |
+| `loop.exe` sum 0..100M | 4999999950000000 | 118 ms |
+| `tk.exe build fib.tk fib.exe` compile | `Tk driver: wrote fib.exe` | 50 ms |
+
+Binary sizes from the same folder: `hello.exe` 8,192 bytes,
+`fib.exe` 9,216 bytes, `tk.exe` (the whole Tk-written compiler)
+879,616 bytes.
+
+Honest limits: single runs on one laptop, no comparison language
+measured on that machine yet, and PowerShell timing includes
+process start. Winsock on Windows is still 🟨 unrun.
