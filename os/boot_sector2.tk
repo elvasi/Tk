@@ -1,7 +1,8 @@
 // Tk OS stage 2: boot sector loads sector 2 (kernel stub) via
 // BIOS int 0x13 to 0x7e00 and jumps to it. Image is 1024 bytes:
 // sector 1 loader (55 aa signature) + sector 2 kernel stub.
-// Verified by disassembly (objdump -m i8086); not emulator-booted.
+// Verified by executing the image in tools/boot_emulate.py
+// (make boot-test) and objdump disassembly; not qemu/hardware booted.
 fn main()->i32 {
   var img:array=[]
   // cli; xor ax,ax; mov ds/es/ss,ax; mov sp,0x7c00; mov si,msg;

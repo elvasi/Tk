@@ -1,0 +1,35 @@
+// Tk OS stage 3: stage 2 loader plus a kernel stub with keyboard
+// echo. Sector 1 loads sector 2 via BIOS int 0x13 to 0x7e00; the
+// kernel prints a prompt, echoes keys via int 0x16/int 0x10 until
+// Enter, prints a done line and hangs. Image is 1024 bytes.
+// Verified by executing the image in tools/boot_emulate.py with
+// scripted keys and by objdump disassembly; not booted in qemu or
+// on real hardware yet (neither is available here).
+fn main()->i32 {
+  var img:array=[]
+  // cli; xor ax,ax; mov ds/es/ss,ax; mov sp,0x7c00; mov si,msg;
+  // print loop int 0x10; int 0x13 read 1 sector CHS 0,0,2 to
+  // es:bx=0:0x7e00 (dl=boot drive from BIOS); jc hang; jmp 0x7e00
+  let boot:array=[250,49,192,142,216,142,192,142,208,188,0,124,190,48,124,172,132,192,116,6,180,14,205,16,235,245,180,2,176,1,181,0,177,2,182,0,187,0,126,205,19,114,3,233,210,1,235,254]
+  for b in boot { img=push(img,b) }
+  let msg:str="Tk OS stage 3 loading"
+  for i in 0..len(msg) { img=push(img,msg[i]) }
+  img=push(img,13); img=push(img,10); img=push(img,0)
+  whl len(img)<510 { img=push(img,0) }
+  img=push(img,85); img=push(img,170)
+  // kernel at 0x7e00: print prompt; loop { int 0x16 wait key;
+  // cmp al,13; je done; int 0x10 echo }; done: print line; hang
+  let kern:array=[190,44,126,172,132,192,116,6,180,14,205,16,235,245,180,0,205,22,60,13,116,6,180,14,205,16,235,242,190,80,126,172,132,192,116,6,180,14,205,16,235,245,235,254]
+  for b in kern { img=push(img,b) }
+  let prompt:str="Tk OS stage 3: type, Enter ends"
+  for i in 0..len(prompt) { img=push(img,prompt[i]) }
+  img=push(img,13); img=push(img,10); img=push(img,62); img=push(img,32); img=push(img,0)
+  img=push(img,13); img=push(img,10)
+  let done:str="Tk OS stage 3 done"
+  for i in 0..len(done) { img=push(img,done[i]) }
+  img=push(img,13); img=push(img,10); img=push(img,0)
+  whl len(img)<1024 { img=push(img,0) }
+  out(fs.write_bytes("build/tk_boot3.img",img))
+  out(len(img))
+  ret 0
+}

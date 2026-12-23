@@ -458,3 +458,9 @@ count-tokens:
 socket-test:
 	@test -x build/tk_stage1 || sh tools/bootstrap.sh
 	sh tools/socket_test.sh
+
+boot-test:
+	@test -x build/tk_stage1 || sh tools/bootstrap.sh
+	sh tools/boot_test.sh
+
+.PHONY: boot-test

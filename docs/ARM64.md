@@ -44,19 +44,24 @@ works when the imported code is inside the subset. Anything else
 struct/enum shapes) is rejected with a compile failure instead of
 being silently dropped.
 
-Android PIE stage: `tk build hello.tk hello.apie` writes a
+Android PIE stage 3: `tk build hello.tk hello.apie` writes a
 position-independent `ET_DYN` ARM64 ELF (load base 0, PT_LOAD +
-PT_DYNAMIC, no relocations needed because all emitted code is
-PC-relative). See [ANDROID.md](ANDROID.md) for what is still
-missing before this is an Android app.
+PT_INTERP naming `/system/bin/linker64` + PT_DYNAMIC with
+DT_NEEDED `libc.so`, no relocations needed because all emitted
+code is PC-relative; still no libc PLT calls, raw syscalls only).
+`file` reports it dynamically linked with that interpreter. See
+[ANDROID.md](ANDROID.md) for what is still missing before this is
+an Android app.
 
-ARM64 Mach-O stage 1: `tk build hello.tk hello.amach` writes a
-Mach-O 64 ARM64 executable (MH_MAGIC_64, CPU_TYPE_ARM64, one
-__TEXT segment, LC_MAIN) using macOS ARM64 syscalls (`x16` number,
-`svc #0x80`: write 4, exit 1). `file` reports "Mach-O 64-bit
-arm64 executable". Honest limit: no code signature and no
-dyld/libSystem load commands yet, so modern macOS/iOS will refuse
-to run it unsigned; iOS also needs an app bundle and signing.
+ARM64 Mach-O stage 2 shape: `tk build hello.tk hello.amach`
+writes a Mach-O 64 ARM64 executable (MH_MAGIC_64, CPU_TYPE_ARM64,
+one __TEXT segment, LC_LOAD_DYLINKER `/usr/lib/dyld`,
+LC_LOAD_DYLIB `/usr/lib/libSystem.B.dylib`, LC_MAIN) using macOS
+ARM64 syscalls (`x16` number, `svc #0x80`: write 4, exit 1) and
+calling no libSystem functions yet. `file` reports "Mach-O 64-bit
+arm64 executable". Honest limit: no code signature, so modern
+macOS/iOS will still refuse to run it unsigned; iOS also needs an
+app bundle and signing.
 Verified by header parse and the instruction emulator, not on
 Apple hardware. Consoles: see [CONSOLES.md](CONSOLES.md).
 

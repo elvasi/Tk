@@ -1675,14 +1675,24 @@ fn arm64_elf(code:array)->array {
   ret b
 }
 
-// Position-independent variant for Android stage 2: ET_DYN ELF,
-// load base 0, entry at header end, PT_LOAD + PT_DYNAMIC (DT_NULL
-// only). All emitted code is PC-relative (adr/branches), so no
-// relocations are needed. This is not yet an Android app: no
-// PT_INTERP/bionic, no libc PLT, no APK packaging, not device
-// tested. It is the loadable shape those steps build on.
+// Position-independent variant for Android stage 3: ET_DYN ELF,
+// load base 0, entry at header end, PT_LOAD + PT_INTERP naming
+// /system/bin/linker64 + PT_DYNAMIC with DT_NEEDED libc.so and its
+// string table. All emitted code is PC-relative (adr/branches), so
+// no relocations are needed and there are still no libc PLT calls:
+// the code uses raw syscalls, which bionic may restrict for app
+// processes. This is the bionic-shaped PIE an adb-shell test needs,
+// not yet an Android app: no APK packaging, not device tested.
 fn arm64_pie_elf(code:array)->array {
-  let header_size:i64=64+56+56+16
+  // 64 ELF header + 3 program headers, interp string, dynstr,
+  // padding to 8, 4 dynamic entries, then code.
+  let interp_off:i64=64+56*3
+  let interp:str="/system/bin/linker64"
+  let dynstr_off:i64=interp_off+len(interp)+1
+  let dynstr:str="libc.so"
+  var dyn_off:i64=dynstr_off+len(dynstr)+1
+  whl dyn_off%8!=0 { dyn_off=dyn_off+1 }
+  let header_size:i64=dyn_off+16*4
   let total:i64=header_size+len(code)
   var b:array=[127,69,76,70,2,1,1,0,0,0,0,0,0,0,0,0]
   b=a64_put(b,3,2)
@@ -1694,7 +1704,7 @@ fn arm64_pie_elf(code:array)->array {
   b=a64_put(b,0,4)
   b=a64_put(b,64,2)
   b=a64_put(b,56,2)
-  b=a64_put(b,2,2)
+  b=a64_put(b,3,2)
   b=a64_put(b,0,2)
   b=a64_put(b,0,2)
   b=a64_put(b,0,2)
@@ -1707,16 +1717,36 @@ fn arm64_pie_elf(code:array)->array {
   b=a64_put(b,total,8)
   b=a64_put(b,total,8)
   b=a64_put(b,4096,8)
-  // PT_DYNAMIC R, 16 bytes at offset 176
+  // PT_INTERP R, bionic linker path
+  b=a64_put(b,3,4)
+  b=a64_put(b,4,4)
+  b=a64_put(b,interp_off,8)
+  b=a64_put(b,interp_off,8)
+  b=a64_put(b,interp_off,8)
+  b=a64_put(b,len(interp)+1,8)
+  b=a64_put(b,len(interp)+1,8)
+  b=a64_put(b,1,8)
+  // PT_DYNAMIC R, 4 entries
   b=a64_put(b,2,4)
   b=a64_put(b,4,4)
-  b=a64_put(b,176,8)
-  b=a64_put(b,176,8)
-  b=a64_put(b,176,8)
-  b=a64_put(b,16,8)
-  b=a64_put(b,16,8)
+  b=a64_put(b,dyn_off,8)
+  b=a64_put(b,dyn_off,8)
+  b=a64_put(b,dyn_off,8)
+  b=a64_put(b,64,8)
+  b=a64_put(b,64,8)
   b=a64_put(b,8,8)
-  // DT_NULL
+  for i in 0..len(interp) { b=push(b,interp[i]) }
+  b=push(b,0)
+  for i in 0..len(dynstr) { b=push(b,dynstr[i]) }
+  b=push(b,0)
+  whl len(b)<dyn_off { b=push(b,0) }
+  // DT_NEEDED libc.so (dynstr offset 0), DT_STRTAB, DT_STRSZ, DT_NULL
+  b=a64_put(b,1,8)
+  b=a64_put(b,0,8)
+  b=a64_put(b,5,8)
+  b=a64_put(b,dynstr_off,8)
+  b=a64_put(b,10,8)
+  b=a64_put(b,len(dynstr)+1,8)
   b=a64_put(b,0,8)
   b=a64_put(b,0,8)
   for i in 0..len(code) { b=push(b,code[i]) }
@@ -1789,15 +1819,18 @@ fn arm64_codegen_file_mac(path:str)->array {
   ret arm64_codegen_mac(a64_load_module(path,"|",true))
 }
 
-// ARM64 Mach-O 64 executable, stage 1 (.amach): MH_MAGIC_64,
-// CPU_TYPE_ARM64, one __TEXT segment (R/W/X, file = segment) and
+// ARM64 Mach-O 64 executable, stage 2 shape (.amach): MH_MAGIC_64,
+// CPU_TYPE_ARM64, one __TEXT segment (R/W/X, file = segment),
+// LC_LOAD_DYLINKER /usr/lib/dyld, LC_LOAD_DYLIB libSystem and
 // LC_MAIN entry. Code uses macOS ARM64 syscalls (x16 number,
-// svc #0x80: write 4, exit 1). No code signature, no dyld/libSystem
-// load commands yet, so modern macOS/iOS will refuse to run it
-// unsigned; this is the loadable shape and codegen proof, verified
-// by header parse and the instruction emulator, not on Apple hardware.
+// svc #0x80: write 4, exit 1) and calls no libSystem functions yet.
+// No code signature, so modern macOS/iOS will still refuse to run
+// it unsigned; this is the dyld-shaped loadable form and codegen
+// proof, verified by header parse and the instruction emulator,
+// not on Apple hardware.
 fn arm64_macho(code:array)->array {
-  let header_size:i64=128
+  // 32 header + 72 segment + 32 dylinker + 56 dylib + 24 main
+  let header_size:i64=216
   let total:i64=header_size+len(code)
   var vmsize:i64=total
   whl vmsize%4096!=0 { vmsize=vmsize+1 }
@@ -1806,8 +1839,8 @@ fn arm64_macho(code:array)->array {
   b=a64_put(b,16777228,4)
   b=a64_put(b,0,4)
   b=a64_put(b,2,4)
-  b=a64_put(b,2,4)
-  b=a64_put(b,96,4)
+  b=a64_put(b,4,4)
+  b=a64_put(b,184,4)
   b=a64_put(b,2097285,4)
   b=a64_put(b,0,4)
   // LC_SEGMENT_64 __TEXT
@@ -1825,6 +1858,25 @@ fn arm64_macho(code:array)->array {
   b=a64_put(b,5,4)
   b=a64_put(b,0,4)
   b=a64_put(b,0,4)
+  // LC_LOAD_DYLINKER /usr/lib/dyld (cmdsize 32, name at offset 12)
+  b=a64_put(b,15,4)
+  b=a64_put(b,32,4)
+  b=a64_put(b,12,4)
+  let dyld:str="/usr/lib/dyld"
+  for i in 0..20 {
+    if i<len(dyld) { b=push(b,dyld[i]) } els { b=push(b,0) }
+  }
+  // LC_LOAD_DYLIB /usr/lib/libSystem.B.dylib (cmdsize 56)
+  b=a64_put(b,12,4)
+  b=a64_put(b,56,4)
+  b=a64_put(b,24,4)
+  b=a64_put(b,2,4)
+  b=a64_put(b,0,4)
+  b=a64_put(b,0,4)
+  let libsys:str="/usr/lib/libSystem.B.dylib"
+  for i in 0..32 {
+    if i<len(libsys) { b=push(b,libsys[i]) } els { b=push(b,0) }
+  }
   // LC_MAIN
   b=a64_put(b,2147483688,4)
   b=a64_put(b,24,4)

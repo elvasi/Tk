@@ -105,7 +105,8 @@ fn main()->i32 {
   ret 0
 }'
 
-# Android PIE stage: ET_DYN output must emulate identically.
+# Android PIE stage 3: ET_DYN + PT_INTERP linker64 + DT_NEEDED libc.so,
+# code still emulates identically. Bionic shape, not a device run.
 printf '%s\n' 'fn fib(n)
  if n<2
   ret n
@@ -113,8 +114,22 @@ printf '%s\n' 'fn fib(n)
 out(fib(10))' > "$TMP/prog.tk"
 if "$TK" build "$TMP/prog.tk" "$TMP/prog.apie" >/dev/null 2>&1; then
   pie_out="$(python3 tools/arm64_emulate.py "$TMP/prog.apie" 2>&1)"; pie_code=$?
-  pie_type="$(python3 -c "import struct,sys; d=open(sys.argv[1],'rb').read(); print(struct.unpack_from('<H',d,16)[0], struct.unpack_from('<H',d,18)[0])" "$TMP/prog.apie")"
-  if [ "$pie_out" = "55" ] && [ "$pie_code" = 0 ] && [ "$pie_type" = "3 183" ]; then
+  pie_type="$(python3 -c "
+import struct,sys
+d=open(sys.argv[1],'rb').read()
+phoff=struct.unpack_from('<Q',d,32)[0]; phnum=struct.unpack_from('<H',d,56)[0]
+interp=b''; needed=False; strtab=0
+for i in range(phnum):
+    t,flags,off,va,pa,fsz,msz,al=struct.unpack_from('<IIQQQQQQ',d,phoff+i*56)
+    if t==3: interp=d[off:off+fsz]
+    if t==2:
+        for j in range(fsz//16):
+            tag,val=struct.unpack_from('<qQ',d,off+j*16)
+            if tag==5: strtab=val
+            if tag==1: needed=True
+print(struct.unpack_from('<H',d,16)[0], struct.unpack_from('<H',d,18)[0], interp.decode().strip(chr(0)), needed, d[strtab:strtab+8].decode().strip(chr(0)))
+" "$TMP/prog.apie")"
+  if [ "$pie_out" = "55" ] && [ "$pie_code" = 0 ] && [ "$pie_type" = "3 183 /system/bin/linker64 True libc.so" ]; then
     echo "PASS android_pie"
   else
     echo "FAIL android_pie out=[$pie_out]($pie_code) type=[$pie_type]"; fail=1
@@ -123,15 +138,26 @@ else
   echo "FAIL android_pie build"; fail=1
 fi
 
-# ARM64 Mach-O stage 1: header + emulator (macOS syscalls).
+# ARM64 Mach-O stage 2 shape: dyld + libSystem load commands + LC_MAIN,
+# header parse + emulator. Still unsigned, not run on Apple hardware.
 printf '%s\n' 'xs=[40,2]
 out(xs[0]+xs[1])
 out("Hello, Tk!")' > "$TMP/prog.tk"
 if "$TK" build "$TMP/prog.tk" "$TMP/prog.amach" >/dev/null 2>&1; then
   amach_out="$(python3 tools/arm64_emulate.py "$TMP/prog.amach" 2>&1)"; amach_code=$?
-  amach_type="$(python3 -c "import struct,sys; d=open(sys.argv[1],'rb').read(); print(hex(struct.unpack_from('<I',d,0)[0]), hex(struct.unpack_from('<I',d,4)[0]))" "$TMP/prog.amach")"
+  amach_type="$(python3 -c "
+import struct,sys
+m=open(sys.argv[1],'rb').read()
+ncmds=struct.unpack_from('<I',m,16)[0]; off=32; names=[]
+for i in range(ncmds):
+    cmd,size=struct.unpack_from('<II',m,off)
+    if cmd==15: names.append(m[off+12:off+size].split(bytes([0]))[0].decode())
+    if cmd==12: names.append(m[off+24:off+size].split(bytes([0]))[0].decode())
+    off+=size
+print(hex(struct.unpack_from('<I',m,0)[0]), hex(struct.unpack_from('<I',m,4)[0]), ncmds, ' '.join(names), off)
+" "$TMP/prog.amach")"
   if [ "$amach_out" = "42
-Hello, Tk!" ] && [ "$amach_code" = 0 ] && [ "$amach_type" = "0xfeedfacf 0x100000c" ]; then
+Hello, Tk!" ] && [ "$amach_code" = 0 ] && [ "$amach_type" = "0xfeedfacf 0x100000c 4 /usr/lib/dyld /usr/lib/libSystem.B.dylib 216" ]; then
     echo "PASS arm64_macho"
   else
     echo "FAIL arm64_macho out=[$amach_out]($amach_code) type=[$amach_type]"; fail=1

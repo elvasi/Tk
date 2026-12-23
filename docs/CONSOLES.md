@@ -1,8 +1,9 @@
-# Consoles — stage 1 design (Xbox, PlayStation, Nintendo)
+# Consoles — stage 2 engine-route prototype (Xbox, PlayStation, Nintendo)
 
 Tk's vision includes Xbox, PlayStation and Nintendo. This document
 is the honest route, not a claim: **no console target exists yet**,
-and none can be verified on this machine.
+and none can be verified on this machine. Stage 2 below prototypes
+the engine route on PC only.
 
 ## Why consoles are different
 
@@ -28,7 +29,7 @@ Python have no official native console route today.
 
 - Native codegen with no linker/assembler dependence: x86-64
   (Linux ELF, Windows PE, macOS Mach-O) and ARM64 (Linux ELF,
-  Android PIE, macOS Mach-O stage 1). Xbox Series and PlayStation 5
+  Android PIE stage 3, ARM64 Mach-O stage 2 shape). Xbox Series and PlayStation 5
   are x86-64; Nintendo Switch is ARM64 — the two instruction sets
   Tk already emits.
 - A tiny runtime with no garbage collector, predictable memory
@@ -37,11 +38,18 @@ Python have no official native console route today.
 
 ## Staged route
 
-1. **Stage 1 (this document):** design only. No code, no claim.
-2. **Stage 2 — engine route:** Tk as a scripting layer inside a
-   Unity/Unreal title, or Tk outputting C that the platform SDK
-   compiles. This is how most non-C++ languages reach consoles.
-   It needs no dev kit to prototype on PC.
+1. **Stage 1:** design only (this document's route).
+2. **Stage 2 — engine route prototype, done on PC:**
+   `examples/console_game.tk` is game logic with no platform
+   calls: a pad bitmask per frame in, an RGB framebuffer out
+   (`stdlib/framebuffer.tk`), scripted pad sequence standing in
+   for a controller. Verified three ways with identical output
+   (player 6,6, score 20, same framebuffer checksum): Tk native
+   build, Tk interpreter, and generated C compiled by `cc` — the
+   generated-C path is what a platform SDK would compile. It is
+   in `tk suite`. This proves the game-logic shape, not a console
+   run: no SDK, graphics/input/audio bindings, packaging or
+   signing exist.
 3. **Stage 3 — approved developer:** apply to ID@Xbox, PlayStation
    Partners and Nintendo's developer programme with a working game
    or engine demo. Approval is the platform holder's decision.
@@ -53,10 +61,12 @@ Python have no official native console route today.
 
 - No dev kit, SDK, console hardware or platform approval exists
   for Tk today.
-- Graphics/input/audio modules do not exist in Tk yet on any
-  platform; a console target without them can only print text,
-  which consoles do not offer to games.
+- Graphics is a software framebuffer only; real input/audio
+  modules do not exist in Tk yet on any platform. The stage 2
+  prototype takes a pad bitmask and returns pixels precisely so
+  a platform layer can supply both later.
 - Timelines depend on platform holders, not only on Tk work.
 
-Until stage 3, the correct colour for consoles is red: direction
-recorded, lots of work, external gates.
+Until stage 3, the correct colour for consoles stays red:
+direction recorded, PC prototype only, lots of work, external
+gates.

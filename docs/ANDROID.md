@@ -1,7 +1,7 @@
-# Android target — stage 2 (PIE output)
+# Android target — stage 3 (bionic-shaped PIE)
 
-Status: PIE output implemented and emulator-verified; still not an
-Android app. No Android SDK, emulator or device is available on the
+Status: bionic-shaped PIE output implemented, structure- and
+emulator-verified; still not an Android app and not device-run. No Android SDK, emulator or device is available on the
 development machine, so nothing here is verified on Android yet.
 This document records the route and the honest blockers.
 
@@ -16,9 +16,13 @@ This document records the route and the honest blockers.
   disassembly and `tools/arm64_emulate.py` differential tests
   against the native build. Not run on ARM hardware or qemu.
 - `tk build hello.tk hello.apie` writes a position-independent
-  `ET_DYN` ARM64 ELF (load base 0, PT_LOAD + PT_DYNAMIC with
-  DT_NULL, no relocations: all emitted code is PC-relative).
-  Emulator differential PASS in `tools/arm64_tests.sh`.
+  `ET_DYN` ARM64 ELF (load base 0, PT_LOAD + PT_INTERP naming
+  `/system/bin/linker64` + PT_DYNAMIC with DT_NEEDED `libc.so`
+  and its string table, no relocations: all emitted code is
+  PC-relative). `file` reports "dynamically linked, interpreter
+  /system/bin/linker64"; emulator differential and header parse
+  PASS in `tools/arm64_tests.sh`. No libc PLT calls yet: the code
+  still uses raw syscalls.
 
 ## Why the .arm file does not just run on Android
 
@@ -41,12 +45,12 @@ This document records the route and the honest blockers.
 
 1. **ARM64 codegen subset** — done (stage 5 above).
 2. **PIE output** — done as `.apie` above: `ET_DYN`, PC-relative
-   code, minimal PT_DYNAMIC. Still missing for bionic: PT_INTERP
-   naming `/system/bin/linker64` and any DT_NEEDED entries; those
-   arrive with the libc step below. Not run under qemu or Android.
-3. **libc surface** — call `write`/`exit` through the PLT against
-   `libc.so` instead of raw syscalls, so the binary is a normal
-   Android native executable for `adb shell` testing.
+   code, PT_INTERP `/system/bin/linker64`, DT_NEEDED `libc.so`.
+   Not run under qemu or Android.
+3. **libc surface** — next: call `write`/`exit` through the PLT
+   against `libc.so` instead of raw syscalls (needs GOT/PLT stubs
+   and symbol tables), so the binary is a normal Android native
+   executable for `adb shell` testing.
 4. **APK packaging** — manifest + NativeActivity glue in Tk,
    packaged and signed with SDK tools (`aapt2`, `apksigner`) once
    an Android SDK is installed. No SDK is present today.

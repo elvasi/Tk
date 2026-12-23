@@ -1,0 +1,53 @@
+// Console route stage 2 prototype: game logic with no platform
+// calls. A platform layer (console SDK, engine, or PC) supplies a
+// pad bitmask per frame and presents the framebuffer; the game
+// itself is plain Tk. The same file runs native, in the Tk
+// interpreter, and through generated C (the engine route consoles
+// would use). No console target exists yet; see docs/CONSOLES.md.
+// Pad bits: 1 left, 2 right, 4 up, 8 down, 16 action.
+use "../stdlib/framebuffer.tk"
+
+fn pad_dx(pad:i32)->i32 {
+  var dx:i32=0
+  if pad%2==1 { dx=dx-1 }
+  if (pad/2)%2==1 { dx=dx+1 }
+  ret dx
+}
+fn pad_dy(pad:i32)->i32 {
+  var dy:i32=0
+  if (pad/4)%2==1 { dy=dy-1 }
+  if (pad/8)%2==1 { dy=dy+1 }
+  ret dy
+}
+fn clamp(v:i32,lo:i32,hi:i32)->i32 {
+  if v<lo { ret lo }
+  if v>hi { ret hi }
+  ret v
+}
+
+fn main()->i32 {
+  // Scripted pad sequence stands in for a real controller.
+  let pads:array=[2,2,8,2,1,4,2,8,8,16,2,8,8,16]
+  var px:i32=2
+  var py:i32=2
+  var score:i32=0
+  var frame_no:i32=0
+  whl frame_no<len(pads) {
+    let pad:i32=pads[frame_no]
+    px=clamp(px+pad_dx(pad),1,14)
+    py=clamp(py+pad_dy(pad),1,10)
+    if pad>=16 && px==5 && py==4 { score=score+10 }
+    if pad>=16 && px==6 && py==6 { score=score+10 }
+    frame_no=frame_no+1
+  }
+  var fb:Framebuffer=fb_new(16,12)
+  fb=fb_clear(fb,fb_rgb(8,8,32))
+  fb=fb_rect(fb,0,0,16,1,fb_rgb(64,64,128))
+  fb=fb_set(fb,5,4,fb_rgb(255,215,0))
+  fb=fb_set(fb,6,6,fb_rgb(255,215,0))
+  fb=fb_rect(fb,px,py,2,2,fb_rgb(64,255,64))
+  out("player",px,py)
+  out("score",score)
+  out("checksum",fb_checksum(fb))
+  ret 0
+}
