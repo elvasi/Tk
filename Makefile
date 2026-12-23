@@ -184,6 +184,8 @@ test: $(TK)
 	./$(TK) run tests/block_scope.tk
 	./$(TK) run tests/compound_assign.tk
 	./$(TK) run examples/block_scope.tk
+	./$(TK) run tests/array_homogeneity.tk
+	./$(TK) run tests/struct_no_comma.tk
 	! ./$(TK) check tests/invalid_assign_before_decl.tk
 	! ./$(TK) check tests/invalid_use_before_decl.tk
 	! ./$(TK) check tests/invalid_use_after_block.tk

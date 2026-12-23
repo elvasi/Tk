@@ -34,6 +34,10 @@
 // - lexical block scope: inner declarations shadow outer ones,
 //   use or assignment before declaration or after the block ends
 //   is rejected, and mutability follows the innermost binding
+// - array element families: mixed-type literals, push and index
+//   assignment of a different element family, and equality on
+//   inferred array variables are rejected instead of printing
+//   raw pointers or segfaulting in native code
 
 use "parser.tk"
 
@@ -109,6 +113,19 @@ fn tc_fn_return_family(var p:Parser,node:i32)->str {
   ret "v0d"
 }
 
+// Raw declared return type, so array_str keeps its element
+// family instead of collapsing to plain array.
+fn tc_fn_return_type(var p:Parser,node:i32)->str {
+  var at:i32=p.ast[node]/32
+  whl at<len(p.tokens) {
+    let text:str=tc_token_text(p,at)
+    if text=="->" { ret tc_token_text(p,at+1) }
+    if text=="{" || text==";" { ret "v0d" }
+    at=at+1
+  }
+  ret "v0d"
+}
+
 fn tc_var_family(var_types:str,name:str)->str {
   // Flat table: same name may be declared with different types in
   // different functions (m:Map vs m:StrMap). Ambiguous means unknown,
@@ -170,16 +187,16 @@ fn tc_segment_family(var p:Parser,start:i32,end:i32,decl_types:str,returns:str,f
     if lit!="" { ret lit }
     if scan_kind(p.tokens[start])==1 {
       let dtype:str=tc_var_family(decl_types,tc_token_text(p,start))
-      if dtype!="" { ret tc_family(dtype) }
+      if dtype!="" && dtype!="?" { ret tc_family(dtype) }
     }
     ret ""
   }
   if end-start==2 && tc_token_text(p,start)=="-" { ret tc_literal_family(p,start+1) }
   if end-start==3 && tc_token_text(p,start+1)=="." && scan_kind(p.tokens[start])==1 {
     let base_type:str=tc_var_family(decl_types,tc_token_text(p,start))
-    if base_type!="" {
+    if base_type!="" && base_type!="?" {
       let ftype:str=tc_var_family(field_types,base_type+"."+tc_token_text(p,start+2))
-      if ftype!="" { ret tc_family(ftype) }
+      if ftype!="" && ftype!="?" { ret tc_family(ftype) }
     }
     ret ""
   }
@@ -190,7 +207,9 @@ fn tc_segment_family(var p:Parser,start:i32,end:i32,decl_types:str,returns:str,f
       if cname=="len" || cname=="argc" { ret "int" }
       if cname=="input" || cname=="env" || cname=="argv" { ret "str" }
       if cname=="push" { ret "array" }
-      ret tc_var_family(returns,cname)
+      let raw_ret:str=tc_var_family(returns,cname)
+      if raw_ret!="" && raw_ret!="?" { ret tc_family(raw_ret) }
+      ret ""
     }
   }
   ret ""
@@ -248,6 +267,253 @@ fn tc_blob_has(blob:str,name:str)->bol {
 fn tc_capital(name:str)->bol {
   if len(name)==0 { ret false }
   ret name[0]>=65 && name[0]<=90
+}
+
+// Array element families. A family is int, float, str, bol,
+// array, opt, res, or a struct/enum name. Unknown ("") is never
+// judged: a variable or call whose element type cannot be seen
+// stays valid, matching the flat-table philosophy elsewhere.
+// Generic parameters are unknown too, since T can be anything.
+fn tc_known_family(fam:str,generics:str)->str {
+  if fam=="" || fam=="?" { ret "" }
+  if tc_blob_has(generics,fam) { ret "" }
+  ret fam
+}
+
+fn tc_elem_of_type(type_name:str,generics:str)->str {
+  if !str.starts(type_name,"array_") { ret "" }
+  let suffix:str=str.slice(type_name,6,len(type_name))
+  ret tc_known_family(tc_family(suffix),generics)
+}
+
+// End of an assignment right-hand side starting at start: the
+// first top-level ; or }, or the next statement starting after a
+// finished operand (statements need no semicolons).
+fn tc_rhs_end(var p:Parser,start:i32,limit:i32)->i32 {
+  var depth:i32=0
+  var t:i32=start
+  whl t<limit {
+    let w:str=tc_token_text(p,t)
+    if depth==0 && t>start {
+      if w==";" { ret t }
+      let prev_w:str=tc_token_text(p,t-1)
+      let prev_kind:i32=scan_kind(p.tokens[t-1])
+      var operand_end:bol=false
+      if prev_kind==1 || prev_kind==2 || prev_kind==5 || prev_w==")" || prev_w=="]" || prev_w=="}" || prev_w=="true" || prev_w=="false" { operand_end=true }
+      var starter:bol=false
+      if scan_kind(p.tokens[t])==1 { starter=true }
+      if w=="let" || w=="var" || w=="if" || w=="whl" || w=="while" || w=="for" || w=="ret" || w=="return" || w=="brk" || w=="cnt" || w=="break" || w=="continue" || w=="mtc" || w=="match" || w=="els" || w=="else" { starter=true }
+      if operand_end && starter { ret t }
+    }
+    if w=="(" || w=="[" || w=="{" { depth=depth+1 }
+    if w==")" || w=="]" || w=="}" {
+      if depth==0 { ret t }
+      depth=depth-1
+    }
+    t=t+1
+  }
+  ret limit
+}
+
+// Start (want_end false) or end (want_end true) of call argument
+// index inside the parentheses at open, or -1 when absent.
+fn tc_call_arg_bound(var p:Parser,open:i32,index:i32,want_end:bol)->i32 {
+  let close:i32=tc_matching(p,open,"(",")")
+  if close<0 { ret 0-1 }
+  var arg:i32=0
+  var seg_start:i32=open+1
+  var depth:i32=0
+  var t:i32=open+1
+  whl t<=close {
+    let w:str=tc_token_text(p,t)
+    if t<close && (w=="(" || w=="[" || w=="{") { depth=depth+1 }
+    if t<close && (w==")" || w=="]" || w=="}") { depth=depth-1 }
+    if t==close || (w=="," && depth==0) {
+      if arg==index {
+        if want_end { ret t }
+        ret seg_start
+      }
+      arg=arg+1
+      seg_start=t+1
+    }
+    t=t+1
+  }
+  ret 0-1
+}
+
+fn tc_segment_type(var p:Parser,start:i32,end:i32,decl_types:str,returns:str,field_types:str,elem_types:str,structs:str,enums:str,generics:str)->str;
+fn tc_elem_segment_family(var p:Parser,start:i32,end:i32,decl_types:str,returns:str,field_types:str,elem_types:str,structs:str,enums:str,generics:str)->str;
+fn tc_array_elem_families(var p:Parser,open:i32,close:i32,decl_types:str,returns:str,field_types:str,elem_types:str,structs:str,enums:str,generics:str)->str;
+fn tc_array_elem_candidate(var p:Parser,start:i32,end:i32,decl_types:str,returns:str,field_types:str,elem_types:str,structs:str,enums:str,generics:str)->str;
+
+// Known element families of an array literal, as a blob such as
+// |int|str|. Unknown elements are skipped, not judged.
+fn tc_array_elem_families(var p:Parser,open:i32,close:i32,decl_types:str,returns:str,field_types:str,elem_types:str,structs:str,enums:str,generics:str)->str {
+  var fams:str="|"
+  var seg_start:i32=open+1
+  var depth:i32=0
+  var t:i32=open+1
+  whl t<=close {
+    let w:str=tc_token_text(p,t)
+    if t<close && (w=="(" || w=="[" || w=="{") { depth=depth+1 }
+    if t<close && (w==")" || w=="]" || w=="}") { depth=depth-1 }
+    if t==close || (w=="," && depth==0) {
+      if seg_start<t {
+        let fam:str=tc_elem_segment_family(p,seg_start,t,decl_types,returns,field_types,elem_types,structs,enums,generics)
+        if fam!="" { fams=fams+fam+"|" }
+      }
+      seg_start=t+1
+    }
+    t=t+1
+  }
+  ret fams
+}
+
+fn tc_first_family(fams:str)->str {
+  var i:i32=1
+  whl i<len(fams) && fams[i]!=124 { i=i+1 }
+  if i>=len(fams) || i==1 { ret "" }
+  ret str.slice(fams,1,i)
+}
+
+// First family in the blob that differs from the first family,
+// or "" when every known element agrees.
+fn tc_mismatch_family(fams:str)->str {
+  let first:str=tc_first_family(fams)
+  if first=="" { ret "" }
+  var seg_start:i32=1
+  for i in 1..len(fams) {
+    if fams[i]==124 {
+      let fam:str=str.slice(fams,seg_start,i)
+      if fam!="" && fam!=first { ret fam }
+      seg_start=i+1
+    }
+  }
+  ret ""
+}
+
+fn tc_elem_segment_family(var p:Parser,start:i32,end:i32,decl_types:str,returns:str,field_types:str,elem_types:str,structs:str,enums:str,generics:str)->str {
+  let seg_type:str=tc_segment_type(p,start,end,decl_types,returns,field_types,elem_types,structs,enums,generics)
+  if seg_type=="" { ret "" }
+  ret tc_known_family(tc_family(seg_type),generics)
+}
+
+// Element family of a segment that holds an array: a literal,
+// a variable, a field, a push result, a call returning
+// array_T, or an indexed nested array. "" when not known.
+fn tc_array_elem_candidate(var p:Parser,start:i32,end:i32,decl_types:str,returns:str,field_types:str,elem_types:str,structs:str,enums:str,generics:str)->str {
+  let seg_type:str=tc_segment_type(p,start,end,decl_types,returns,field_types,elem_types,structs,enums,generics)
+  ret tc_elem_of_type(seg_type,generics)
+}
+
+// Type name of a whole token segment when it is one literal,
+// variable, array literal, struct/enum literal, field, index,
+// or call. Anything more complex is unknown ("") and never
+// judged. Inferred arrays report array_<element family> so the
+// element survives through copies, push, and nesting.
+fn tc_segment_type(var p:Parser,start:i32,end:i32,decl_types:str,returns:str,field_types:str,elem_types:str,structs:str,enums:str,generics:str)->str {
+  if start>=end { ret "" }
+  if end-start==1 {
+    let lit:str=tc_literal_family(p,start)
+    if lit!="" { ret lit }
+    if scan_kind(p.tokens[start])==1 {
+      let vname:str=tc_token_text(p,start)
+      let dtype:str=tc_var_family(decl_types,vname)
+      if dtype!="" && dtype!="?" {
+        if dtype=="array" {
+          let efam:str=tc_known_family(tc_var_family(elem_types,vname),generics)
+          if efam!="" { ret "array_"+efam }
+        }
+        ret dtype
+      }
+      let efam2:str=tc_known_family(tc_var_family(elem_types,vname),generics)
+      if efam2!="" { ret "array_"+efam2 }
+    }
+    ret ""
+  }
+  let first_w:str=tc_token_text(p,start)
+  if first_w=="[" && tc_matching(p,start,"[","]")==end-1 {
+    let fams:str=tc_array_elem_families(p,start,end-1,decl_types,returns,field_types,elem_types,structs,enums,generics)
+    let first_fam:str=tc_first_family(fams)
+    if first_fam!="" { ret "array_"+first_fam }
+    ret "array"
+  }
+  if first_w=="(" && tc_matching(p,start,"(",")")==end-1 {
+    ret tc_segment_type(p,start+1,end-1,decl_types,returns,field_types,elem_types,structs,enums,generics)
+  }
+  if first_w=="-" {
+    let inner:str=tc_segment_type(p,start+1,end,decl_types,returns,field_types,elem_types,structs,enums,generics)
+    let inner_fam:str=tc_family(inner)
+    if inner_fam=="int" || inner_fam=="float" { ret inner_fam }
+    ret ""
+  }
+  if first_w=="!" { ret "bol" }
+  if first_w=="~" { ret "int" }
+  if scan_kind(p.tokens[start])==1 && tc_blob_has(structs,first_w) && tc_token_text(p,start+1)=="{" && tc_matching(p,start+1,"{","}")==end-1 {
+    ret first_w
+  }
+  if scan_kind(p.tokens[start])==1 && tc_blob_has(enums,first_w) && tc_token_text(p,start+1)=="." {
+    if end==start+3 { ret first_w }
+    if tc_token_text(p,start+3)=="(" && tc_matching(p,start+3,"(",")")==end-1 { ret first_w }
+    ret ""
+  }
+  if tc_token_text(p,end-1)=="]" {
+    let open:i32=tc_matching_back(p,end-1,"[","]")
+    if open>start {
+      let base_type:str=tc_segment_type(p,start,open,decl_types,returns,field_types,elem_types,structs,enums,generics)
+      if base_type=="str" || base_type=="string" { ret "int" }
+      if str.starts(base_type,"array_") { ret str.slice(base_type,6,len(base_type)) }
+      ret ""
+    }
+  }
+  if end-start>=3 && tc_token_text(p,end-2)=="." && scan_kind(p.tokens[end-1])==1 {
+    // Field access, including ps[0].y and w.bag.items. A method
+    // call ends in ) and is handled below, not here.
+    let base_type:str=tc_segment_type(p,start,end-2,decl_types,returns,field_types,elem_types,structs,enums,generics)
+    if base_type!="" && tc_blob_has(structs,base_type) {
+      let ftype:str=tc_var_family(field_types,base_type+"."+tc_token_text(p,end-1))
+      if ftype!="" && ftype!="?" { ret ftype }
+    }
+    ret ""
+  }
+  if scan_kind(p.tokens[start])==1 && tc_token_text(p,start+1)=="(" && tc_matching(p,start+1,"(",")")==end-1 {
+    if first_w=="len" || first_w=="argc" || first_w=="sys_host" || first_w=="sys_run" || first_w=="exec_from" { ret "int" }
+    if first_w=="input" || first_w=="env" || first_w=="argv" { ret "str" }
+    if first_w=="some" { ret "opt" }
+    if first_w=="ok" || first_w=="err" { ret "res" }
+    if first_w=="is_some" || first_w=="is_none" || first_w=="is_ok" || first_w=="is_err" { ret "bol" }
+    if first_w=="push" {
+      let v_start:i32=tc_call_arg_bound(p,start+1,1,false)
+      let v_end:i32=tc_call_arg_bound(p,start+1,1,true)
+      if v_start>=0 && v_end>v_start {
+        let v_fam:str=tc_elem_segment_family(p,v_start,v_end,decl_types,returns,field_types,elem_types,structs,enums,generics)
+        if v_fam!="" { ret "array_"+v_fam }
+      }
+      let b_start:i32=tc_call_arg_bound(p,start+1,0,false)
+      let b_end:i32=tc_call_arg_bound(p,start+1,0,true)
+      if b_start>=0 && b_end>b_start {
+        let b_fam:str=tc_array_elem_candidate(p,b_start,b_end,decl_types,returns,field_types,elem_types,structs,enums,generics)
+        if b_fam!="" { ret "array_"+b_fam }
+      }
+      ret "array"
+    }
+    let raw_ret:str=tc_var_family(returns,first_w)
+    if raw_ret!="" && raw_ret!="?" { ret raw_ret }
+    ret ""
+  }
+  if scan_kind(p.tokens[start])==1 && tc_token_text(p,start+1)=="." && scan_kind(p.tokens[start+2])==1 && tc_token_text(p,start+3)=="(" && tc_matching(p,start+3,"(",")")==end-1 {
+    let method:str=tc_token_text(p,start+2)
+    if first_w=="fs" && method=="read" { ret "str" }
+    if first_w=="fs" && method=="read_bytes" { ret "array_int" }
+    if first_w=="fs" && method=="exists" { ret "bol" }
+    if first_w=="str" && method=="slice" { ret "str" }
+    if first_w=="str" && method=="find" { ret "int" }
+    if first_w=="str" && (method=="contains" || method=="starts" || method=="ends") { ret "bol" }
+    if first_w=="net" && method=="read" { ret "str" }
+    if first_w=="net" && (method=="listen" || method=="accept" || method=="write" || method=="close") { ret "int" }
+    ret ""
+  }
+  ret tc_segment_family(p,start,end,decl_types,returns,field_types)
 }
 
 fn tc_type_known(var p:Parser,at:i32,structs:str,enums:str,imported:str,generics:str)->i32 {
@@ -991,7 +1257,7 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
       }
       if !tc_blob_has(sigs,fname) {
         sigs=sigs+fname+":"+wants+"|"
-        returns=returns+fname+":"+tc_fn_return_family(p,d)+"|"
+        returns=returns+fname+":"+tc_fn_return_type(p,d)+"|"
       }
     }
   }
@@ -1011,6 +1277,31 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
           errors=errors+1
         } els {
           consts=consts+cname+"|"
+        }
+        // Top-level const arrays sit outside every function,
+        // so their literal is checked here instead.
+        var ctype:str=""
+        var eq_at:i32=0-1
+        if tc_token_text(p,t+2)==":" {
+          ctype=tc_token_text(p,t+3)
+          if tc_token_text(p,t+4)=="=" { eq_at=t+4 }
+        } els if tc_token_text(p,t+2)=="=" { eq_at=t+2 }
+        if eq_at>=0 && tc_token_text(p,eq_at+1)=="[" {
+          let close:i32=tc_matching(p,eq_at+1,"[","]")
+          if close>0 {
+            let fams:str=tc_array_elem_families(p,eq_at+1,close,"|",returns,field_types,"|",structs,enums,generics)
+            let mismatch:str=tc_mismatch_family(fams)
+            if mismatch!="" {
+              out("TK type error: array literal mixes element types",tc_first_family(fams),"and",mismatch)
+              errors=errors+1
+            }
+            let celem:str=tc_elem_of_type(ctype,generics)
+            let first_fam:str=tc_first_family(fams)
+            if celem!="" && first_fam!="" && celem!=first_fam {
+              out("TK type error: array element is",first_fam,"but",cname,"is declared with element",celem)
+              errors=errors+1
+            }
+          }
         }
       }
       if tc_token_text(p,t+2)==":" {
@@ -1120,7 +1411,7 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
     }
     if scan_kind(p.tokens[t])==1 && nxt=="(" && prev_w!="fn" && prev_w!="." && tc_blob_has(sigs,w) {
       errors=errors+tc_check_args(p,t+1,tc_var_family(sigs,w),w)
-      if tc_var_family(returns,w)=="v0d" {
+      if tc_family(tc_var_family(returns,w))=="v0d" {
         if prev_w=="=" || prev_w=="(" || prev_w=="," || prev_w=="ret" || prev_w=="return" || prev_w=="if" || prev_w=="whl" || prev_w=="while" || prev_w=="!" || prev_w==":" || prev_w=="[" || prev_w=="+" || prev_w=="-" || prev_w=="*" || prev_w=="/" || prev_w=="%" || prev_w=="==" || prev_w=="!=" || prev_w=="<" || prev_w==">" || prev_w=="<=" || prev_w==">=" || prev_w=="&&" || prev_w=="||" {
           out("TK type error: void function",w,"used as a value")
           errors=errors+1
@@ -1162,6 +1453,10 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
         let body_end:i32=tc_matching(p,body,"{","}")
         if body_end>0 {
           var decl_types:str="|"
+          var elem_types:str="|"
+          var unknown_elem:str="|"
+          var known_elem_decl:str="|"
+          var refined_elem:str="|"
           var scan:i32=name_at+1
           whl scan<body && tc_token_text(p,scan)!="(" { scan=scan+1 }
           if tc_token_text(p,scan)=="(" {
@@ -1170,29 +1465,188 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
               for t in scan+1..close {
                 let kw:str=tc_token_text(p,t)
                 if (scan_kind(p.tokens[t])==1 || scan_kind(p.tokens[t])==7) && kw!="var" && (tc_token_text(p,t-1)=="(" || tc_token_text(p,t-1)=="," || tc_token_text(p,t-1)=="var") {
-                  if tc_token_text(p,t+1)==":" { decl_types=decl_types+kw+":"+tc_token_text(p,t+2)+"|" }
+                  if tc_token_text(p,t+1)==":" {
+                    let ptype:str=tc_token_text(p,t+2)
+                    decl_types=decl_types+kw+":"+ptype+"|"
+                    let pelem:str=tc_elem_of_type(ptype,generics)
+                    if pelem!="" {
+                      elem_types=elem_types+kw+":"+pelem+"|"
+                      known_elem_decl=known_elem_decl+kw+"|"
+                    } els if str.starts(ptype,"array") || tc_known_family(tc_family(ptype),generics)=="" {
+                      unknown_elem=unknown_elem+kw+"|"
+                    }
+                  } els {
+                    unknown_elem=unknown_elem+kw+"|"
+                  }
                 }
               }
             }
           }
+          // Element-family tracking for this function only, so a
+          // name reused with another type in a different function
+          // cannot false-positive here. Declared array_T gives
+          // the element family from its suffix; an untyped
+          // declaration takes it from the first known literal
+          // element, a copy, a field, a push result, or a call
+          // returning array_T. Empty and unknown-element arrays
+          // stay unknown until a push or assignment with a known
+          // element refines them.
           for t in body..body_end {
             let kw:str=tc_token_text(p,t)
-            if (kw=="let" || kw=="var") && scan_kind(p.tokens[t+1])==1 {
+            if (kw=="let" || kw=="var") && tc_token_text(p,t-1)!="." && scan_kind(p.tokens[t+1])==1 {
               let vname:str=tc_token_text(p,t+1)
-              if tc_token_text(p,t+2)==":" { decl_types=decl_types+vname+":"+tc_token_text(p,t+3)+"|" }
-              if tc_token_text(p,t+2)=="=" && tc_blob_has(enums,tc_token_text(p,t+3)) && tc_token_text(p,t+4)=="." { decl_types=decl_types+vname+":"+tc_token_text(p,t+3)+"|" }
-              if tc_token_text(p,t+2)=="=" && tc_blob_has(structs,tc_token_text(p,t+3)) && tc_token_text(p,t+4)=="{" { decl_types=decl_types+vname+":"+tc_token_text(p,t+3)+"|" }
-              if tc_token_text(p,t+2)=="=" && tc_token_text(p,t+4)=="(" {
-                let rtype2:str=tc_var_family(returns,tc_token_text(p,t+3))
-                if tc_blob_has(structs,rtype2) || tc_blob_has(enums,rtype2) { decl_types=decl_types+vname+":"+rtype2+"|" }
+              var dtype:str=""
+              var eq_at:i32=0-1
+              if tc_token_text(p,t+2)==":" {
+                dtype=tc_token_text(p,t+3)
+                decl_types=decl_types+vname+":"+dtype+"|"
+                if tc_token_text(p,t+4)=="=" { eq_at=t+4 }
+              } els if tc_token_text(p,t+2)=="=" { eq_at=t+2 }
+              var elem_fam:str=tc_elem_of_type(dtype,generics)
+              var rhs_type:str=""
+              if eq_at>=0 {
+                let rhs_start:i32=eq_at+1
+                let rhs_end:i32=tc_rhs_end(p,rhs_start,body_end)
+                rhs_type=tc_segment_type(p,rhs_start,rhs_end,decl_types,returns,field_types,elem_types,structs,enums,generics)
+                let cand:str=tc_elem_of_type(rhs_type,generics)
+                if elem_fam!="" && cand!="" && cand!=elem_fam {
+                  out("TK type error: array element is",cand,"but",vname,"is declared with element",elem_fam)
+                  errors=errors+1
+                }
+                if elem_fam=="" { elem_fam=cand }
+                if dtype!="" && rhs_type!="" {
+                  let dtype_fam:str=tc_known_family(tc_family(dtype),generics)
+                  let rhs_fam:str=tc_known_family(tc_family(rhs_type),generics)
+                  if dtype_fam!="" && rhs_fam!="" && dtype_fam!=rhs_fam && !(rhs_end-rhs_start==1 && tc_literal_family(p,rhs_start)!="") && !(dtype_fam=="float" && rhs_fam=="int") && dtype_fam!="opt" && dtype_fam!="res" && rhs_fam!="opt" && rhs_fam!="res" {
+                    out("TK type error: variable value is",rhs_fam,"but declared",dtype_fam)
+                    errors=errors+1
+                  }
+                }
+                if dtype=="" && rhs_type!="" && tc_known_family(tc_family(rhs_type),generics)!="" {
+                  decl_types=decl_types+vname+":"+rhs_type+"|"
+                }
+              }
+              if elem_fam!="" {
+                elem_types=elem_types+vname+":"+elem_fam+"|"
+                known_elem_decl=known_elem_decl+vname+"|"
+              } els if str.starts(dtype,"array") || (tc_known_family(tc_family(dtype),generics)=="" && (dtype!="" || rhs_type=="" || tc_family(rhs_type)=="array")) {
+                unknown_elem=unknown_elem+vname+"|"
+              }
+            }
+            if kw=="for" && tc_token_text(p,t-1)!="." && scan_kind(p.tokens[t+1])==1 && tc_token_text(p,t+2)=="in" {
+              let vname:str=tc_token_text(p,t+1)
+              var hbrace:i32=t+3
+              var hdepth:i32=0
+              var range_at:i32=0-1
+              whl hbrace<body_end && !(tc_token_text(p,hbrace)=="{" && hdepth==0) {
+                let hw:str=tc_token_text(p,hbrace)
+                if hw=="(" || hw=="[" { hdepth=hdepth+1 }
+                if hw==")" || hw=="]" { hdepth=hdepth-1 }
+                if hdepth==0 && (hw==".." || hw=="..=") && range_at<0 { range_at=hbrace }
+                hbrace=hbrace+1
+              }
+              if range_at>=0 {
+                decl_types=decl_types+vname+":int|"
+              } els if tc_token_text(p,hbrace)=="{" {
+                let iter_type:str=tc_segment_type(p,t+3,hbrace,decl_types,returns,field_types,elem_types,structs,enums,generics)
+                var bind_type:str=""
+                if str.starts(iter_type,"array_") { bind_type=str.slice(iter_type,6,len(iter_type)) }
+                if iter_type=="str" || iter_type=="string" { bind_type="int" }
+                if bind_type!="" {
+                  decl_types=decl_types+vname+":"+bind_type+"|"
+                  let belem:str=tc_elem_of_type(bind_type,generics)
+                  if belem!="" {
+                    elem_types=elem_types+vname+":"+belem+"|"
+                    known_elem_decl=known_elem_decl+vname+"|"
+                  } els if str.starts(bind_type,"array") {
+                    unknown_elem=unknown_elem+vname+"|"
+                  }
+                } els {
+                  unknown_elem=unknown_elem+vname+"|"
+                }
+              }
+            }
+            if kw=="=" && scan_kind(p.tokens[t-1])==1 {
+              let aname:str=tc_token_text(p,t-1)
+              let prev2:str=tc_token_text(p,t-2)
+              if prev2!="." && prev2!="let" && prev2!="var" && prev2!="const" && prev2!=":" {
+                let rhs_start:i32=t+1
+                let rhs_end:i32=tc_rhs_end(p,rhs_start,body_end)
+                let rhs_type:str=tc_segment_type(p,rhs_start,rhs_end,decl_types,returns,field_types,elem_types,structs,enums,generics)
+                let cand:str=tc_elem_of_type(rhs_type,generics)
+                var self_push:bol=false
+                if tc_token_text(p,rhs_start)=="push" && tc_token_text(p,rhs_start+1)=="(" {
+                  let b_start:i32=tc_call_arg_bound(p,rhs_start+1,0,false)
+                  let b_end:i32=tc_call_arg_bound(p,rhs_start+1,0,true)
+                  if b_start>=0 && b_end==b_start+1 && tc_token_text(p,b_start)==aname { self_push=true }
+                }
+                let cur_elem:str=tc_known_family(tc_var_family(elem_types,aname),generics)
+                if cand!="" {
+                  if self_push {
+                    // Refine an empty or unknown-element array
+                    // from its first known pushed value. The
+                    // push check below reports a mixed push.
+                    if cur_elem=="" {
+                      elem_types=elem_types+aname+":"+cand+"|"
+                      refined_elem=refined_elem+aname+"|"
+                    }
+                  } els {
+                    if cur_elem!="" && cand!=cur_elem {
+                      out("TK type error: array element is",cand,"but",aname,"has element",cur_elem)
+                      errors=errors+1
+                    }
+                    elem_types=elem_types+aname+":"+cand+"|"
+                  }
+                }
+                let cur_type:str=tc_var_family(decl_types,aname)
+                if cur_type!="" && cur_type!="?" && rhs_type!="" {
+                  let cur_fam:str=tc_known_family(tc_family(cur_type),generics)
+                  let rhs_fam:str=tc_known_family(tc_family(rhs_type),generics)
+                  if cur_fam!="" && rhs_fam!="" && cur_fam!=rhs_fam && !(rhs_end-rhs_start==1 && tc_literal_family(p,rhs_start)!="") && !(cur_fam=="float" && rhs_fam=="int") && cur_fam!="opt" && cur_fam!="res" && rhs_fam!="opt" && rhs_fam!="res" {
+                    out("TK type error: assignment to",aname,"is",rhs_fam,"but declared",cur_fam)
+                    errors=errors+1
+                  }
+                }
+                if rhs_type!="" && cur_type=="" && tc_known_family(tc_family(rhs_type),generics)!="" {
+                  decl_types=decl_types+aname+":"+rhs_type+"|"
+                }
               }
             }
             // Loop and match bindings are immutable; that is
             // enforced per binding in tc_scope_checks, where an
             // inner mutable shadow no longer hides an outer let.
           }
+          // A name bound once with a known element family and
+          // once with an unknown one (shadowing, or an array
+          // parameter beside a literal local) is ambiguous:
+          // mark it unknown so neither binding false-positives.
+          // The same holds for an element family refined by a
+          // push when the name has several unknown bindings,
+          // such as an empty array shadowed in another block.
+          var seen_unknown:str="|"
+          var unk_start:i32=1
+          for i in 1..len(unknown_elem) {
+            if unknown_elem[i]==124 {
+              let uname:str=str.slice(unknown_elem,unk_start,i)
+              if len(uname)>0 && !str.contains(seen_unknown,"|"+uname+"|") {
+                seen_unknown=seen_unknown+uname+"|"
+                var unk_count:i32=0
+                var count_start:i32=1
+                for j in 1..len(unknown_elem) {
+                  if unknown_elem[j]==124 {
+                    if str.slice(unknown_elem,count_start,j)==uname { unk_count=unk_count+1 }
+                    count_start=j+1
+                  }
+                }
+                if str.contains(known_elem_decl,"|"+uname+"|") || (unk_count>1 && str.contains(refined_elem,"|"+uname+"|")) {
+                  elem_types=elem_types+uname+":?|"
+                }
+              }
+              unk_start=i+1
+            }
+          }
           let fname2:str=tc_token_text(p,name_at)
-          let ret_fam:str=tc_var_family(returns,fname2)
+          let ret_fam:str=tc_family(tc_var_family(returns,fname2))
           if fname2=="main" {
             var pscan:i32=name_at+1
             whl pscan<body && tc_token_text(p,pscan)!="(" { pscan=pscan+1 }
@@ -1238,13 +1692,64 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
             let kw:str=tc_token_text(p,t)
             if kw=="==" || kw=="!=" {
               var eq_bad:bol=false
+              var eq_array:bol=false
               if scan_kind(p.tokens[t-1])==1 && tc_token_text(p,t-2)!="." {
                 let lt:str=tc_var_family(decl_types,tc_token_text(p,t-1))
                 if tc_blob_has(structs,lt) || tc_blob_has(enums,lt) { eq_bad=true }
+                if tc_family(lt)=="array" { eq_array=true }
               }
-              if scan_kind(p.tokens[t+1])==1 && tc_token_text(p,t+2)!="." {
+              if scan_kind(p.tokens[t+1])==1 && tc_token_text(p,t+2)!="." && tc_token_text(p,t+2)!="(" && tc_token_text(p,t+2)!="[" {
                 let rt:str=tc_var_family(decl_types,tc_token_text(p,t+1))
                 if tc_blob_has(structs,rt) || tc_blob_has(enums,rt) { eq_bad=true }
+                if tc_family(rt)=="array" { eq_array=true }
+              }
+              // Field operands: p.items==q.items, p.point==q.point.
+              if scan_kind(p.tokens[t-1])==1 && tc_token_text(p,t-2)=="." && scan_kind(p.tokens[t-3])==1 {
+                let owner_type:str=tc_var_family(decl_types,tc_token_text(p,t-3))
+                if owner_type!="" && tc_blob_has(structs,owner_type) {
+                  let ftype:str=tc_var_family(field_types,owner_type+"."+tc_token_text(p,t-1))
+                  if tc_family(ftype)=="array" { eq_array=true }
+                  if tc_blob_has(structs,ftype) || tc_blob_has(enums,ftype) { eq_bad=true }
+                }
+              }
+              if scan_kind(p.tokens[t+1])==1 && tc_token_text(p,t+2)=="." && scan_kind(p.tokens[t+3])==1 && tc_token_text(p,t+4)!="(" && tc_token_text(p,t+4)!="[" {
+                let owner_type:str=tc_var_family(decl_types,tc_token_text(p,t+1))
+                if owner_type!="" && tc_blob_has(structs,owner_type) {
+                  let ftype:str=tc_var_family(field_types,owner_type+"."+tc_token_text(p,t+3))
+                  if tc_family(ftype)=="array" { eq_array=true }
+                  if tc_blob_has(structs,ftype) || tc_blob_has(enums,ftype) { eq_bad=true }
+                }
+              }
+              // Call operands returning an array, struct, or enum.
+              if tc_token_text(p,t-1)==")" {
+                let eopen:i32=tc_matching_back(p,t-1,"(",")")
+                if eopen>0 && scan_kind(p.tokens[eopen-1])==1 && tc_token_text(p,eopen-2)!="." {
+                  let cname:str=tc_token_text(p,eopen-1)
+                  if cname=="push" { eq_array=true }
+                  let rtype:str=tc_var_family(returns,cname)
+                  if tc_family(rtype)=="array" { eq_array=true }
+                  if tc_blob_has(structs,rtype) || tc_blob_has(enums,rtype) { eq_bad=true }
+                }
+              }
+              if scan_kind(p.tokens[t+1])==1 && tc_token_text(p,t+2)=="(" {
+                let cclose:i32=tc_matching(p,t+2,"(",")")
+                if cclose>0 && tc_token_text(p,cclose+1)!="[" && tc_token_text(p,cclose+1)!="." {
+                  let cname:str=tc_token_text(p,t+1)
+                  if cname=="push" { eq_array=true }
+                  let rtype:str=tc_var_family(returns,cname)
+                  if tc_family(rtype)=="array" { eq_array=true }
+                  if tc_blob_has(structs,rtype) || tc_blob_has(enums,rtype) { eq_bad=true }
+                }
+              }
+              // Indexed nested arrays: grid[0]==other[0].
+              if tc_token_text(p,t-1)=="]" {
+                let eopen:i32=tc_matching_back(p,t-1,"[","]")
+                if eopen>0 && scan_kind(p.tokens[eopen-1])==1 && tc_token_text(p,eopen-2)!="." {
+                  if tc_array_elem_candidate(p,eopen-1,eopen,decl_types,returns,field_types,elem_types,structs,enums,generics)=="array" { eq_array=true }
+                }
+              }
+              if scan_kind(p.tokens[t+1])==1 && tc_token_text(p,t+2)=="[" {
+                if tc_array_elem_candidate(p,t+1,t+2,decl_types,returns,field_types,elem_types,structs,enums,generics)=="array" { eq_array=true }
               }
               // Direct literals: Shape.Circle==Shape.Square and
               // a struct/enum variable against such a literal.
@@ -1254,9 +1759,46 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
                 let eopen:i32=tc_matching_back(p,t-1,"(",")")
                 if eopen>2 && tc_token_text(p,eopen-2)=="." && tc_blob_has(enums,tc_token_text(p,eopen-3)) { eq_bad=true }
               }
-              if eq_bad {
+              if eq_array {
+                out("TK type error: array equality is not supported")
+                errors=errors+1
+              } els if eq_bad {
                 out("TK type error: struct/enum equality is not supported; compare fields or use match")
                 errors=errors+1
+              }
+            }
+            if kw=="[" {
+              // Array literal, not an index: an index follows a
+              // name, ), ], or a string literal. Every literal
+              // is checked at its own level, so a mixed inner
+              // literal inside a nested array also rejects.
+              let prev_w:str=tc_token_text(p,t-1)
+              var is_literal:bol=false
+              if prev_w=="=" || prev_w=="(" || prev_w=="," || prev_w=="[" || prev_w=="{" || prev_w==":" || prev_w=="=>" || prev_w==";" || prev_w=="ret" || prev_w=="return" || prev_w=="if" || prev_w=="whl" || prev_w=="while" || prev_w=="for" || prev_w=="in" || prev_w=="els" || prev_w=="else" || prev_w=="+" || prev_w=="-" || prev_w=="*" || prev_w=="/" || prev_w=="%" || prev_w=="==" || prev_w=="!=" || prev_w=="<" || prev_w==">" || prev_w=="<=" || prev_w==">=" || prev_w=="&&" || prev_w=="||" || prev_w=="&" || prev_w=="|" || prev_w=="^" || prev_w=="<<" || prev_w==">>" || prev_w=="!" || prev_w=="~" { is_literal=true }
+              if is_literal {
+                let close:i32=tc_matching(p,t,"[","]")
+                if close>0 {
+                  let fams:str=tc_array_elem_families(p,t,close,decl_types,returns,field_types,elem_types,structs,enums,generics)
+                  let mismatch:str=tc_mismatch_family(fams)
+                  if mismatch!="" {
+                    out("TK type error: array literal mixes element types",tc_first_family(fams),"and",mismatch)
+                    errors=errors+1
+                  }
+                }
+              }
+            }
+            if kw=="push" && tc_token_text(p,t+1)=="(" && tc_token_text(p,t-1)!="." && tc_token_text(p,t-1)!="fn" {
+              let b_start:i32=tc_call_arg_bound(p,t+1,0,false)
+              let b_end:i32=tc_call_arg_bound(p,t+1,0,true)
+              let v_start:i32=tc_call_arg_bound(p,t+1,1,false)
+              let v_end:i32=tc_call_arg_bound(p,t+1,1,true)
+              if b_start>=0 && b_end>b_start && v_start>=0 && v_end>v_start {
+                let base_elem:str=tc_array_elem_candidate(p,b_start,b_end,decl_types,returns,field_types,elem_types,structs,enums,generics)
+                let value_fam:str=tc_elem_segment_family(p,v_start,v_end,decl_types,returns,field_types,elem_types,structs,enums,generics)
+                if base_elem!="" && value_fam!="" && base_elem!=value_fam {
+                  out("TK type error: push element is",value_fam,"but array element is",base_elem)
+                  errors=errors+1
+                }
               }
             }
             if kw=="for" && tc_token_text(p,t+2)=="in" {
@@ -1308,8 +1850,8 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
             }
             if kw=="=" || kw=="+=" || kw=="-=" || kw=="*=" || kw=="/=" || kw=="%=" {
               // Existence and mutability are checked with real
-              // block scope in tc_scope_checks; only the string
-              // index rules stay here.
+              // block scope in tc_scope_checks; the string index
+              // and array element rules stay here.
               if tc_token_text(p,t-1)=="]" {
                 let open:i32=tc_matching_back(p,t-1,"[","]")
                 if open>0 && scan_kind(p.tokens[open-1])==1 {
@@ -1323,6 +1865,43 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
                     let owner_type:str=tc_var_family(decl_types,tc_token_text(p,open-3))
                     if owner_type!="" && tc_family(tc_var_family(field_types,owner_type+"."+base))=="str" {
                       out("TK type error: strings are immutable; cannot assign to a string field index")
+                      errors=errors+1
+                    }
+                  }
+                }
+                if kw=="=" && open>0 {
+                  // Element family of the indexed array: a plain
+                  // variable, a field (p.items[0]=value), or a
+                  // nested row (grid[0][1]=value). Unknown
+                  // element or value families are not judged.
+                  var lhs_start:i32=open
+                  var back:i32=open-1
+                  var scanning:bol=true
+                  whl scanning && back>=body {
+                    if scan_kind(p.tokens[back])==1 {
+                      lhs_start=back
+                      if tc_token_text(p,back-1)=="." && scan_kind(p.tokens[back-2])==1 {
+                        back=back-2
+                      } els {
+                        scanning=false
+                      }
+                    } els if tc_token_text(p,back)=="]" {
+                      let inner_open:i32=tc_matching_back(p,back,"[","]")
+                      if inner_open>body {
+                        back=inner_open-1
+                      } els {
+                        scanning=false
+                      }
+                    } els {
+                      scanning=false
+                    }
+                  }
+                  if lhs_start<open {
+                    let base_elem:str=tc_array_elem_candidate(p,lhs_start,open,decl_types,returns,field_types,elem_types,structs,enums,generics)
+                    let rhs_end:i32=tc_rhs_end(p,t+1,body_end)
+                    let value_fam:str=tc_elem_segment_family(p,t+1,rhs_end,decl_types,returns,field_types,elem_types,structs,enums,generics)
+                    if base_elem!="" && value_fam!="" && base_elem!=value_fam {
+                      out("TK type error: index assignment element is",value_fam,"but array element is",base_elem)
                       errors=errors+1
                     }
                   }
@@ -1818,6 +2397,16 @@ fn main()->i32 {
   if tc_report("sample float remainder (expected error)",bad_float_rem)==0 { failures=failures+1 }
   let bad_array_eq:str="fn main()->i32 { out([1]==[2]); ret 0 }"
   if tc_report("sample array equality (expected error)",bad_array_eq)==0 { failures=failures+1 }
+  let bad_mixed_array:str="fn main()->i32 { var a=[1,\"x\"]; out(a[1]); ret 0 }"
+  if tc_report("sample mixed array literal (expected error)",bad_mixed_array)==0 { failures=failures+1 }
+  let bad_mixed_push:str="fn main()->i32 { var a=[1]; a=push(a,\"x\"); ret 0 }"
+  if tc_report("sample mixed push (expected error)",bad_mixed_push)==0 { failures=failures+1 }
+  let bad_mixed_index:str="fn main()->i32 { var a=[\"x\"]; a[0]=5; ret 0 }"
+  if tc_report("sample mixed index assignment (expected error)",bad_mixed_index)==0 { failures=failures+1 }
+  let bad_inferred_eq:str="fn main()->i32 { var a=[1]; var b=[1]; out(a==b); ret 0 }"
+  if tc_report("sample inferred array equality (expected error)",bad_inferred_eq)==0 { failures=failures+1 }
+  let good_arrays:str="fn main()->i32 { var a=[[1],[2]]; var b=[]; b=push(b,\"x\"); var c:array_str=[\"y\"]; c=push(c,b[0]); for w in c { out(w) } out(a[0][0]); ret 0 }"
+  if tc_report("sample good arrays",good_arrays)!=0 { failures=failures+1 }
   let bad_struct_missing:str="stc Point { x:i32, y:i32 } fn main()->i32 { let p:Point=Point{x:1}; ret p.x }"
   if tc_report("sample missing struct field (expected error)",bad_struct_missing)==0 { failures=failures+1 }
   let bad_struct_unknown:str="stc Point { x:i32, y:i32 } fn main()->i32 { var p:Point=Point{x:1,y:2,z:3}; ret p.z }"

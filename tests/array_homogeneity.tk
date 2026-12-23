@@ -1,0 +1,29 @@
+// Arrays hold one element type. Homogeneous literals, nested
+// arrays, empty-then-push and declared array_T types must agree
+// in native, the Tk interpreter and the C reference; mixed
+// literals/pushes/index assignments are type errors (see the
+// invalid_mixed_array_*.tk files), because native code used to
+// print a string element as a raw pointer or segfault.
+fn total(xs:array_i32)->i32 {
+  var sum:i32=0
+  for x in xs { sum=sum+x }
+  ret sum
+}
+fn main()->i32 {
+  var nums=[1,2,3]
+  nums=push(nums,4)
+  nums[0]=10
+  out(total(nums))
+  var words:array_str=["tk","types"]
+  words=push(words,"safe")
+  out(words[2])
+  out(len(words))
+  var empty=[]
+  empty=push(empty,7)
+  empty=push(empty,8)
+  out(empty[0]+empty[1])
+  var floats:array_f64=[1.5,2.25]
+  out(floats[0]+floats[1])
+  out("array homogeneity PASS")
+  ret 0
+}

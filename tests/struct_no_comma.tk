@@ -1,0 +1,15 @@
+// Struct field commas are optional: native and the C reference
+// always accepted this, but the Tk interpreter counted commas
+// for the field index and read every field as field 0.
+stc Point { x:i32 y:i32 }
+stc Vec { x:i32, y:i32 z:i32 }
+fn main()->i32 {
+  var p=Point{x:1,y:2}
+  out(p.x)
+  out(p.y)
+  var v=Vec{x:1,y:2,z:3}
+  v.z=30
+  out(v.x+v.y+v.z)
+  out("struct no comma PASS")
+  ret 0
+}

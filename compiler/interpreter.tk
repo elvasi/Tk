@@ -181,8 +181,13 @@ fn e_field_index(var e:Eval,type_name:str,field:str)->i32 {
       var idx:i32=0
       var j:i32=at+3
       whl j<len(e.tokens) && e_token_at(e,j)!="}" {
-        if e_token_at(e,j)==field { ret idx }
-        if e_token_at(e,j)=="," { idx=idx+1 }
+        // Count field declarations (name:type), not commas:
+        // commas between fields are optional, so
+        // stc Point { x:i32 y:i32 } must index y as field 1.
+        if e_token_at(e,j+1)==":" {
+          if e_token_at(e,j)==field { ret idx }
+          idx=idx+1
+        }
         j=j+1
       }
       ret 0-1

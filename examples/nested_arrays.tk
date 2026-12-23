@@ -1,0 +1,12 @@
+// Nested arrays by literal and by push must agree native and
+// in the interpreter; push used to lose the nested flag, so
+// grid[0][1] read the row pointer as a string natively.
+grid=[[1,2],[3,4]]
+out(grid[1][0]+grid[0][1])
+rows=[]
+rows=push(rows,[10,20])
+rows=push(rows,[30,40])
+out(rows[0][1]+rows[1][0])
+words=[]
+words=push(words,["tk","safe"])
+out(words[0][1])

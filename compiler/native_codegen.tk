@@ -550,6 +550,8 @@ fn ng_primary(var g:NGen)->NGen {
     var first_arg_arr:bol=false
     var last_arg_str:bol=false
     var last_arg_float:bol=false
+    var last_arg_arr:bol=false
+    var last_arg_arr_str:bol=false
     if !ng_is(g,")") {
       var more:bol=true
       whl more {
@@ -558,6 +560,8 @@ fn ng_primary(var g:NGen)->NGen {
         if argc==0 && g.expr_arr { first_arg_arr=true }
         last_arg_str=g.expr_str
         last_arg_float=g.expr_float
+        last_arg_arr=g.expr_arr
+        last_arg_arr_str=g.expr_arr_str
         g=ng_byte(g,80)
         argc=argc+1
         if ng_is(g,",") { g=ng_adv(g) } els { more=false }
@@ -581,8 +585,12 @@ fn ng_primary(var g:NGen)->NGen {
     if text=="push" {
       g.expr_str=false
       g.expr_arr=true
+      // Pushing an array makes a nested array: without this,
+      // grid=push(grid,[1,2]) left grid typed as a flat array
+      // and grid[0][1] read the row pointer as a string.
       g.expr_arr_float=last_arg_float
-      g.expr_arr_str=last_arg_str
+      g.expr_arr_arr=last_arg_arr
+      g.expr_arr_str=last_arg_str || last_arg_arr_str
       g.expr_float=last_arg_float
       g=ng_byte(g,89)
       g=ng_byte(g,88)
@@ -1535,7 +1543,10 @@ fn ng_stmt(var g:NGen)->NGen {
     g=ng_adv(g)
     let push_rhs:bol=ng_text(g)=="push"
     g=ng_expr(g)
-    if push_rhs && g.expr_float { g.var_types=g.var_types+name+":array_f64|" }
+    if push_rhs && g.expr_arr_arr && g.expr_arr_str { g.var_types=g.var_types+name+":array_array_str|" }
+    els if push_rhs && g.expr_arr_arr { g.var_types=g.var_types+name+":array_array|" }
+    els if push_rhs && g.expr_arr_str { g.var_types=g.var_types+name+":array_str|" }
+    els if push_rhs && g.expr_float { g.var_types=g.var_types+name+":array_f64|" }
     let atype:str=ng_var_type(g,name)
     if (atype=="f64" || atype=="f32" || atype=="float") && g.expr_float==false {
       g=ng_bytes(g,[242,72,15,42,192,102,72,15,126,192])

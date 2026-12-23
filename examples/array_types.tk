@@ -1,0 +1,8 @@
+// One element type per array: the checker rejects mixed
+// literals, pushes and index assignments instead of letting
+// native code print a pointer or crash.
+nums=[1,2,3]
+nums=push(nums,4)
+var words:array_str=["tk","safe"]
+out(nums[3])
+out(words[1])
