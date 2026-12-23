@@ -244,6 +244,24 @@ fn scan_report(name:str,src:str)->i32 {
   ret scan_count_kind(tokens,9)
 }
 
+// Deepest (), [] or {} nesting in token stream (strings/comments
+// already single tokens). Guards recursive parser/codegen/interpreter
+// against stack-overflow segfaults on adversarial nesting.
+fn scan_max_depth(src:str)->i32 {
+  let toks:array=scan_text(src)
+  var depth:i32=0
+  var deepest:i32=0
+  for i in 0..len(toks) {
+    let tok:i64=toks[i]
+    if scan_length(tok)==1 {
+      let c:i32=src[scan_start(tok)]
+      if c==40 || c==91 || c==123 { depth=depth+1; if depth>deepest { deepest=depth } }
+      if c==41 || c==93 || c==125 { depth=depth-1 }
+    }
+  }
+  ret deepest
+}
+
 fn main()->i32 {
   var failures:i32=0
   let sample:str="#tk 0.1\nfn main()->i32 { // comment\n let s:str=\"a\\\"b\"\n ret 42 }\n"

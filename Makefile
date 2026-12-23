@@ -150,6 +150,10 @@ test: $(TK)
 	./$(TK) run project/status.tks
 	! ./$(TK) check tests/invalid_string.tk
 	! ./$(TK) check tests/invalid_comment.tk
+	! ./$(TK) check tests/invalid_const_assign.tk
+	! ./$(TK) check tests/invalid_len_int.tk
+	! ./$(TK) check tests/invalid_undeclared_assign.tk
+	! ./$(TK) check tests/invalid_array_eq_var.tk
 	! ./$(TK) check tests/invalid_syntax.tk
 	! ./$(TK) check tests/invalid_type.tk
 	! ./$(TK) check tests/invalid_call.tk

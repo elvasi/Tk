@@ -443,6 +443,11 @@ fn a64_unary(var g:AGen)->AGen {
     g=a64_cmp_imm0(g,0)
     ret a64_cset(g,0,0)
   }
+  if word=="~" {
+    g.pos=g.pos+1
+    g=a64_unary(g)
+    ret a64_emit(g,2854224864+0*65536)
+  }
   if word=="+" {
     g.pos=g.pos+1
     ret a64_unary(g)
@@ -451,8 +456,8 @@ fn a64_unary(var g:AGen)->AGen {
 }
 // Binary level: ops is a |op|op| blob, next level by number.
 fn a64_binary(var g:AGen,level:i32)->AGen {
-  if level>=5 { ret a64_unary(g) }
-  if level==2 && g.in_fn==false && (a64_peek(g,1)=="==" || a64_peek(g,1)=="!=") {
+  if level>=9 { ret a64_unary(g) }
+  if level==5 && g.in_fn==false && (a64_peek(g,1)=="==" || a64_peek(g,1)=="!=") {
     let left_known:bol=a64_kind(g)==5 || a64_index(g.str_names,a64_text(g))>=0
     let right_known:bol=a64_kind_at(g,2)==5 || a64_index(g.str_names,a64_peek(g,2))>=0
     if left_known && right_known {
@@ -473,9 +478,13 @@ fn a64_binary(var g:AGen,level:i32)->AGen {
     var take:bol=false
     if level==0 && (op=="||") { take=true }
     if level==1 && (op=="&&") { take=true }
-    if level==2 && (op=="==" || op=="!=" || op=="<" || op=="<=" || op==">" || op==">=") { take=true }
-    if level==3 && (op=="+" || op=="-") { take=true }
-    if level==4 && (op=="*" || op=="/" || op=="%") { take=true }
+    if level==2 && (op=="|") { take=true }
+    if level==3 && (op=="^") { take=true }
+    if level==4 && (op=="&") { take=true }
+    if level==5 && (op=="==" || op=="!=" || op=="<" || op=="<=" || op==">" || op==">=") { take=true }
+    if level==6 && (op=="<<" || op==">>") { take=true }
+    if level==7 && (op=="+" || op=="-") { take=true }
+    if level==8 && (op=="*" || op=="/" || op=="%") { take=true }
     if !take { ret g }
     g.pos=g.pos+1
     g=a64_push_x0(g)
@@ -494,6 +503,11 @@ fn a64_binary(var g:AGen,level:i32)->AGen {
       g=a64_emit(g,2596277248+2*65536+1*32+3)
       g=a64_emit(g,2600501248+2*65536+1*1024+3*32+0)
     }
+    els if op=="&" { g=a64_emit(g,2315255808+2*65536+1*32+0) }
+    els if op=="|" { g=a64_emit(g,2852126720+2*65536+1*32+0) }
+    els if op=="^" { g=a64_emit(g,3388997632+2*65536+1*32+0) }
+    els if op=="<<" { g=a64_emit(g,2596282368+2*65536+1*32+0) }
+    els if op==">>" { g=a64_emit(g,2596284416+2*65536+1*32+0) }
     els if op=="&&" || op=="||" {
       g=a64_cmp_imm0(g,1)
       g=a64_cset(g,1,1)

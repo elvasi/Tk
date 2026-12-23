@@ -89,9 +89,9 @@ fn canvas_render(c:Canvas)->str {
     var x:i32=0
     whl x<c.width {
       let ink:i32=c.cells[y*c.width+x]
-      var safe:i32=ink
-      if safe<0 || safe>4 { safe=0 }
-      text=text+str.slice(palette, safe, safe+1)
+      var shade_val:i32=ink
+      if shade_val<0 || shade_val>4 { shade_val=0 }
+      text=text+str.slice(palette, shade_val, shade_val+1)
       x=x+1
     }
     if y+1<c.height { text=text+"\n" }

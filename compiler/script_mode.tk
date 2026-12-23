@@ -256,7 +256,7 @@ fn sm_needs_preprocess(src:str,toks:array)->bol {
       if sm_text(src,toks,j+1)!="->" { ret true }
       if sm_text(src,toks,j+3)!="{" { ret true }
       i=j+1
-    } els if (w=="let" || w=="var" || w=="for") && scan_kind(toks[i+1])==1 {
+    } els if (w=="let" || w=="var" || w=="for" || w=="const") && scan_kind(toks[i+1])==1 {
       let dname:str=sm_text(src,toks,i+1)
       if !sm_declared(declared,dname) { declared=declared+dname+"|" }
       if brace_depth==0 && !sm_declared(top_declared,dname) { top_declared=top_declared+dname+"|" }
@@ -375,11 +375,12 @@ fn sm_preprocess(src:str)->str {
         var seen_brace:bol=false
         whl k<n {
           let kw:str=sm_text(src,toks,k)
+          // Stop at the next function, not at brace depth zero: a
+          // struct literal in a braceless body closes to depth zero
+          // before the ret that decides the return type.
+          if kw=="fn" && k>i { k=n }
           if kw=="{" { depth=depth+1; seen_brace=true }
-          if kw=="}" {
-            depth=depth-1
-            if seen_brace && depth==0 { k=n }
-          }
+          if kw=="}" { depth=depth-1 }
           if k<n && (kw=="ret" || kw=="return") && rtype=="v0d" {
             let rv:str=sm_text(src,toks,k+1)
             if rv=="[" { rtype="array" }
@@ -409,7 +410,10 @@ fn sm_preprocess(src:str)->str {
         sp=sp+1
         changed=true
       }
-    } els if (w=="let" || w=="var" || w=="for") && scan_kind(toks[i+1])==1 {
+    } els if (w=="let" || w=="var" || w=="for" || w=="const") && scan_kind(toks[i+1])==1 {
+      // const names count as declared: a later bare assignment to a
+      // constant must stay an assignment (checker rejects it), not
+      // become a shadowing var declaration.
       let dname:str=sm_text(src,toks,i+1)
       if !sm_declared(declared,dname) { declared=declared+dname+"|" }
       if brace_depth==0 && sp==0 && !sm_declared(top_declared,dname) { top_declared=top_declared+dname+"|" }

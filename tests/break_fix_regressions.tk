@@ -1,0 +1,19 @@
+// Break-it regressions: mixed int/float, nested arrays, const gate
+// is covered by tests/invalid_const_assign.tk in the check list.
+fn main()->i32 {
+  out(1+1.5)
+  out(1.5+1)
+  out(2*1.5)
+  out(-1.5+1)
+  out(1==1.0)
+  var grid=[[1,2],[3,4]]
+  out(grid[1][0])
+  out(len(grid[0]))
+  grid[0][1]=9
+  out(grid[0][1])
+  var words=[["a","b"],["c"]]
+  out(words[0][1])
+  words[1][0]="z"
+  out(words[1][0])
+  ret 0
+}

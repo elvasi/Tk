@@ -78,7 +78,7 @@ fn tc_family(type_name:str)->str {
   if type_name=="bol" || type_name=="bool" { ret "bol" }
   if type_name=="str" || type_name=="string" { ret "str" }
   if type_name=="v0d" || type_name=="void" { ret "v0d" }
-  if type_name=="array_str" || type_name=="array_f64" { ret "array" }
+  if str.starts(type_name,"array") { ret "array" }
   ret type_name
 }
 
@@ -107,13 +107,24 @@ fn tc_fn_return_family(var p:Parser,node:i32)->str {
 }
 
 fn tc_var_family(var_types:str,name:str)->str {
-  let vf_pos:i32=str.find(var_types,"|"+name+":")
-  if vf_pos<0 { ret "" }
-  let vf_start:i32=vf_pos+len(name)+2
-  var vf_end:i32=vf_start
-  whl vf_end<len(var_types) && var_types[vf_end]!=124 { vf_end=vf_end+1 }
-  if vf_end>=len(var_types) { ret "" }
-  ret str.slice(var_types,vf_start,vf_end)
+  // Flat table: same name may be declared with different types in
+  // different functions (m:Map vs m:StrMap). Ambiguous means unknown,
+  // so no false-positive error is reported for that name.
+  var found:str=""
+  var search_from:i32=0
+  whl search_from<len(var_types) {
+    let rel:i32=str.find(str.slice(var_types,search_from,len(var_types)),"|"+name+":")
+    if rel<0 { ret found }
+    let vf_start:i32=search_from+rel+len(name)+2
+    var vf_end:i32=vf_start
+    whl vf_end<len(var_types) && var_types[vf_end]!=124 { vf_end=vf_end+1 }
+    if vf_end>=len(var_types) { ret found }
+    let fam:str=str.slice(var_types,vf_start,vf_end)
+    if found!="" && found!=fam { ret "" }
+    found=fam
+    search_from=vf_end
+  }
+  ret found
 }
 
 fn tc_expr_family(var p:Parser,at:i32,var_types:str)->str {
@@ -408,7 +419,7 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
   for t in 0..ntok {
     let w:str=tc_token_text(p,t)
     if (w=="let" || w=="var" || w=="const") && tc_token_text(p,t-1)!="." {
-      if w=="const" && scan_kind(p.tokens[t+1])==1 { consts=consts+tc_token_text(p,t+1)+"|" }
+      if w=="const" && (scan_kind(p.tokens[t+1])==1 || scan_kind(p.tokens[t+1])==7) { consts=consts+tc_token_text(p,t+1)+"|" }
       if tc_token_text(p,t+2)==":" {
         errors=errors+tc_type_known(p,t+3,structs,enums,imported,generics)
       }
@@ -585,7 +596,7 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
           }
           for t in body..body_end {
             let kw:str=tc_token_text(p,t)
-            if kw=="=" {
+            if kw=="=" || kw=="+=" || kw=="-=" || kw=="*=" || kw=="/=" || kw=="%=" {
               let prev_w:str=tc_token_text(p,t-1)
               if scan_kind(p.tokens[t-1])==1 && tc_token_text(p,t-2)=="." && scan_kind(p.tokens[t-3])==1 {
                 let base:str=tc_token_text(p,t-3)
@@ -593,13 +604,17 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
                   out("TK type error: assignment to immutable",base)
                   errors=errors+1
                 }
-              } els if scan_kind(p.tokens[t-1])==1 && tc_token_text(p,t-2)!="let" && tc_token_text(p,t-2)!="var" && tc_token_text(p,t-2)!="const" && tc_token_text(p,t-2)!=":" {
+              } els if (scan_kind(p.tokens[t-1])==1 || scan_kind(p.tokens[t-1])==7) && tc_token_text(p,t-2)!="let" && tc_token_text(p,t-2)!="var" && tc_token_text(p,t-2)!="const" && tc_token_text(p,t-2)!=":" {
                 if str.contains(let_names,"|"+prev_w+"|") && !str.contains(var_names,"|"+prev_w+"|") {
                   out("TK type error: assignment to immutable",prev_w)
                   errors=errors+1
                 }
                 if str.contains(consts,"|"+prev_w+"|") {
                   out("TK type error: assignment to constant",prev_w)
+                  errors=errors+1
+                }
+                if !str.contains(var_names,"|"+prev_w+"|") && !str.contains(let_names,"|"+prev_w+"|") && !str.contains(consts,"|"+prev_w+"|") {
+                  out("TK type error: assignment to undeclared variable",prev_w)
                   errors=errors+1
                 }
               } els if prev_w=="]" {
@@ -858,10 +873,37 @@ fn tc_check(var p:Parser,imported:str)->i32 {
       errors=errors+1
     }
   }
+  for t in 1..len(p.tokens)-2 {
+    let bw:str=tc_token_text(p,t)
+    if bw=="~" || bw=="!" {
+      var ufam:str=tc_literal_family(p,t+1)
+      if ufam=="" { ufam=tc_expr_family(p,t+1,var_types) }
+      if bw=="~" && (ufam=="float" || ufam=="str" || ufam=="bol") {
+        out("TK type error: bitwise NOT argument is",ufam,"but must be int")
+        errors=errors+1
+      }
+      if bw=="!" && (ufam=="int" || ufam=="float" || ufam=="str") {
+        out("TK type error: logical NOT argument is",ufam,"but must be bol")
+        errors=errors+1
+      }
+    }
+    if (bw=="len" || bw=="push") && tc_token_text(p,t+1)=="(" && tc_token_text(p,t-1)!="fn" && tc_token_text(p,t-1)!="." {
+      var arg_fam:str=tc_literal_family(p,t+2)
+      if arg_fam=="" { arg_fam=tc_expr_family(p,t+2,var_types) }
+      if bw=="len" && (arg_fam=="int" || arg_fam=="float" || arg_fam=="bol") {
+        out("TK type error: len argument is",arg_fam,"but must be str or array")
+        errors=errors+1
+      }
+      if bw=="push" && (arg_fam=="int" || arg_fam=="float" || arg_fam=="bol" || arg_fam=="str") {
+        out("TK type error: push argument is",arg_fam,"but must be array")
+        errors=errors+1
+      }
+    }
+  }
   for t in 1..len(p.tokens)-1 {
     if scan_kind(p.tokens[t])!=4 && scan_kind(p.tokens[t])!=6 { cnt }
     let op:str=tc_token_text(p,t)
-    if op=="+" || op=="-" || op=="*" || op=="/" || op=="%" || op=="==" || op=="!=" || op=="<" || op==">" || op=="<=" || op==">=" || op=="&&" || op=="||" {
+    if op=="+" || op=="-" || op=="*" || op=="/" || op=="%" || op=="==" || op=="!=" || op=="<" || op==">" || op=="<=" || op==">=" || op=="&&" || op=="||" || op=="&" || op=="|" || op=="^" || op=="<<" || op==">>" {
       let left:str=tc_expr_family(p,t-1,var_types)
       let right:str=tc_expr_family(p,t+1,var_types)
       if left!="" && right!="" {
@@ -878,7 +920,7 @@ fn tc_check(var p:Parser,imported:str)->i32 {
         }
         els if op=="+" { if left!=right && !((left=="int" && right=="float") || (left=="float" && right=="int")) { bad=true } }
         els if op=="==" || op=="!=" { if left=="array" || right=="array" { bad=true } if left!=right && !((left=="int" && right=="float") || (left=="float" && right=="int")) { bad=true } }
-        els { if left=="str" || right=="str" || left=="bol" || right=="bol" { bad=true } if op=="%" && (left=="float" || right=="float") { bad=true } }
+        els { if left=="str" || right=="str" || left=="bol" || right=="bol" { bad=true } if (op=="%" || op=="&" || op=="|" || op=="^" || op=="<<" || op==">>") && (left=="float" || right=="float") { bad=true } }
         if bad {
           out("TK type error: operator",op,"between",left,"and",right)
           errors=errors+1
@@ -903,7 +945,7 @@ fn tc_check(var p:Parser,imported:str)->i32 {
       if got=="" && (tc_token_text(p,t+2)==";" || tc_token_text(p,t+2)=="}") { got=tc_expr_family(p,t+1,var_types) }
       if got!="" && tc_token_text(p,t-2)!="." && str.contains(var_types,"|"+aname+":") {
         let want:str=tc_var_family(var_types,aname)
-        if got!=want && !(want=="float" && got=="int") {
+        if want!="" && got!=want && !(want=="float" && got=="int") {
           out("TK type error: assignment to",aname,"is",got,"but declared",want)
           errors=errors+1
         }
@@ -966,6 +1008,13 @@ fn tc_imported_names_seen(path:str,src:str,seen_in:str)->str {
     }
   }
   ret names
+}
+
+// Build gate: same checks as tc_report, no summary line. Build/run
+// refuse type errors instead of emitting crashing binaries.
+fn tc_gate(name:str,src:str)->i32 {
+  var p:Parser=parse_program(src)
+  ret tc_check(p,tc_imported_names_seen(name,src,"|"+name+"|"))+tc_module_errors(name,src,"|"+name+"|")
 }
 
 fn tc_report(name:str,src:str)->i32 {

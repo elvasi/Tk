@@ -28,6 +28,7 @@ check_trap_all() {
   if [ "$ok" -eq 1 ]; then echo "TRAP OK $name (native+interp+C+generated C)"; else echo "NO TRAP $name in some backend"; fail=1; fi
 }
 check_trap div_zero 'fn main()->i32 { let x:i64=1/0; out(x); ret 0 }'
+check_trap_all float_div_zero 'fn main()->i32 { var x:f64=1.0; out(x/0.0); ret 0 }'
 check_trap mod_zero 'fn main()->i32 { let x:i64=1%0; out(x); ret 0 }'
 check_trap overflow 'fn main()->i32 { let x:i64=9223372036854775807+1; out(x); ret 0 }'
 check_trap bounds 'fn main()->i32 { var xs:array=[1,2]; out(xs[5]); ret 0 }'

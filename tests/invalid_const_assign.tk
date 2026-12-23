@@ -1,0 +1,3 @@
+const LIMIT=5
+LIMIT=6
+out(LIMIT)

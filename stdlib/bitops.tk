@@ -1,9 +1,8 @@
 #tk 1.0
 #mode app
 
-// Portable 32-bit bit operations implemented in Tk using integer arithmetic.
-// This is a working pure-Tk library for current releases; it is not a claim
-// that the active compiler emits native bitwise instructions yet.
+// Portable 32-bit bit operations in Tk, using native bitwise
+// operators (& | ^ ~ << >>) with unsigned 32-bit wrap semantics.
 // Inputs use unsigned 32-bit wrap semantics. Invalid shift/index -> -1.
 
 fn tk_u32_norm(value:i64)->i64 {
@@ -13,71 +12,29 @@ fn tk_u32_norm(value:i64)->i64 {
 }
 
 fn tk_bit_and(a0:i64,b0:i64)->i64 {
-    var a:i64=tk_u32_norm(a0)
-    var b:i64=tk_u32_norm(b0)
-    var result:i64=0
-    var weight:i64=1
-    var i:i32=0
-    while i<32 {
-        if a%2==1 && b%2==1 { result=result+weight }
-        a=a/2
-        b=b/2
-        weight=weight*2
-        i=i+1
-    }
-    ret result
+    ret tk_u32_norm(a0) & tk_u32_norm(b0)
 }
 
 fn tk_bit_or(a0:i64,b0:i64)->i64 {
-    var a:i64=tk_u32_norm(a0)
-    var b:i64=tk_u32_norm(b0)
-    var result:i64=0
-    var weight:i64=1
-    var i:i32=0
-    while i<32 {
-        if a%2==1 || b%2==1 { result=result+weight }
-        a=a/2
-        b=b/2
-        weight=weight*2
-        i=i+1
-    }
-    ret result
+    ret tk_u32_norm(a0) | tk_u32_norm(b0)
 }
 
 fn tk_bit_xor(a0:i64,b0:i64)->i64 {
-    var a:i64=tk_u32_norm(a0)
-    var b:i64=tk_u32_norm(b0)
-    var result:i64=0
-    var weight:i64=1
-    var i:i32=0
-    while i<32 {
-        if a%2!=b%2 { result=result+weight }
-        a=a/2
-        b=b/2
-        weight=weight*2
-        i=i+1
-    }
-    ret result
+    ret tk_u32_norm(a0) ^ tk_u32_norm(b0)
 }
 
 fn tk_bit_not(value:i64)->i64 {
-    ret 4294967295-tk_u32_norm(value)
+    ret ~tk_u32_norm(value) & 4294967295
 }
 
 fn tk_bit_shl(value:i64,count:i32)->i64 {
     if count<0 || count>31 { ret -1 }
-    var factor:i64=1
-    var i:i32=0
-    while i<count { factor=factor*2; i=i+1 }
-    ret (tk_u32_norm(value)*factor)%4294967296
+    ret (tk_u32_norm(value) << count) & 4294967295
 }
 
 fn tk_bit_shr(value:i64,count:i32)->i64 {
     if count<0 || count>31 { ret -1 }
-    var result:i64=tk_u32_norm(value)
-    var i:i32=0
-    while i<count { result=result/2; i=i+1 }
-    ret result
+    ret tk_u32_norm(value) >> count
 }
 
 fn tk_bit_test(value:i64,index:i32)->bool {

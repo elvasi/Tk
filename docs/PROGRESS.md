@@ -12,13 +12,13 @@ Legend: 🟢🟩🟡🟨🟠🟧🔴🟥🔵🟦🟣🟪🟤🟫⚫⬛⚪⬜
 | Scanner (Tk) | 🟢 | keywords, types, line:col errors |
 | Parser + AST tree (Tk) | 🟢 | retained nodes, parent links |
 | ELF writer (Tk) | 🟢 | executable, no assembler/linker |
-| Native codegen (Tk) | 🟡 | almost full language; f64 stage 1 one-line printing, bounds checked, narrow integer range traps |
+| Native codegen (Tk) | 🟡 | almost full language; bitwise/shift operators native, f64 stage 1 one-line printing, bounds checked, narrow integer range traps, float division-by-zero trap |
 | Modules | 🟡 | native loader works; no namespaces |
 | Structs / enums / match | 🟡 | works; no methods, no equality |
 | Arrays / strings / file I/O | 🟡 | works; capacity push, binary-safe bytes |
-| Type checker (Tk) | 🟡 | stage 6; literal/variable expression typing plus loop-control, immutability, call arity/type, struct/enum/match, unknown-type and module checks; all 24 invalid test files rejected; no full inference |
+| Type checker (Tk) | 🟡 | stage 6; literal/variable expression typing plus loop-control, immutability, call arity/type, struct/enum/match, unknown-type and module checks; all 28 invalid test files rejected; no full inference |
 | Interpreter (Tk) | 🟡 | stage 3; structs/enums/match/modules/opt-res/generics/fs-str builtins; float arrays and map array-fields match native; 28/28 non-socket examples match native |
-| Independence | 🟡 | 16,471 Tk lines in 174 files (96.0% of Tk+C); tk suite/fuzz/count in Tk; C = first build + reference only; Python emulator/BPE, shell bootstrap, JS editor remain |
+| Independence | 🟡 | 16,833 Tk lines in 181 files (96.1% of Tk+C); tk suite/fuzz/count in Tk; C = first build + reference only; Python emulator/BPE, shell bootstrap, JS editor remain |
 | Bootstrap test Tk compiles Tk | 🟢 | stage1 == stage2 byte-identical, make bootstrap |
 | Generics | 🟠 | fn name<T> erased stage 1; no generic structs/monomorphisation |
 | opt/res | 🟠 | some/none/ok/err + unwrap; no generic payload typing |
@@ -33,9 +33,9 @@ Legend: 🟢🟩🟡🟨🟠🟧🔴🟥🔵🟦🟣🟪🟤🟫⚫⬛⚪⬜
 | TkForge editor | 🟡 | highlighting/snippets/autocomplete/hover/run/build + tk check diagnostics; headless tests PASS, no real VS Code GUI test yet |
 | Memory leaks | 🔵 | arena_reset exists; per-object free/scope reclamation missing |
 | push quadratic | 🟢 | capacity-aware arrays, doubling growth |
-| Frame limit | 🟡 | 8 KiB frame per function on Linux/Mac (16 KiB Windows), 1000 variable slots guarded; break-it pass: recursion depth 1000 native, 300 nested parens check, exact string-index traps, interpreter call-depth limit 80 |
+| Frame limit | 🟡 | 8 KiB frame per function on Linux/Mac (16 KiB Windows), 1000 variable slots guarded; break-it pass: recursion depth 1000 native, 300 nested parens check, exact string-index traps, interpreter call-depth limit 80, nesting limit 250 clean error |
 | Old docs on GitHub | 🔵 | docs/INDEX.md separates current/design/archive; legacy per-version copies still at docs/ top level on GitHub (no deletions yet), archive copies now uploaded |
 | Windows build crash | 🔵 | runs verified; clean build crashes, page-by-page probing fix awaiting laptop test |
 
-Suites: make test 71 PASS, make test-native 77 PASS, tk suite 82 PASS, make trap-test PASS (native/interp/C/generated C), ARM64 emulator 37 PASS, Tk fuzz 70 PASS, fuzz differential 60 programs PASS, socket test PASS, boot test PASS (stage 2/3 images executed in tools/boot_emulate.py).
+Suites: make test 71 PASS, make test-native 77 PASS, tk suite 89 PASS, make trap-test PASS (native/interp/C/generated C), ARM64 emulator 37 PASS, Tk fuzz 70 PASS, fuzz differential 60 programs PASS, socket test PASS, boot test PASS (stage 2/3 images executed in tools/boot_emulate.py).
 

@@ -222,6 +222,14 @@ class Emu:
             cond = (word >> 12) & 15
             self.set(rd, 0 if self.cond(cond) else 1)
             name = f"cset x{rd}, cond{cond ^ 1}"
+        elif word & 0xFFE0FC00 in (0x9AC02000, 0x9AC02800):
+            count = self.get(rm) & 63
+            if word & 0xFFE0FC00 == 0x9AC02000:
+                self.set(rd, self.get(rn) << count)
+                name = f"lslv x{rd}, x{rn}, x{rm}"
+            else:
+                self.set(rd, sx(self.get(rn), 64) >> count)
+                name = f"asrv x{rd}, x{rn}, x{rm}"
         elif word & 0xFFE0FC00 == 0x9AC00C00:
             a, b = sx(self.get(rn), 64), sx(self.get(rm), 64)
             self.set(rd, 0 if b == 0 else int(a / b) if (a % b == 0 or (a < 0) == (b < 0)) else -(abs(a) // abs(b)))
@@ -247,7 +255,8 @@ class Emu:
             self.set(rd, value)
             name = f"{'s' if word & 0xFFC00000 == 0x93400000 else 'u'}xt{bits} x{rd}, w{rn}"
         elif word & 0xFF200000 in (0x8B000000, 0xCB000000, 0xEB000000,
-                                    0xAA000000, 0x8A000000):
+                                    0xAA000000, 0x8A000000, 0xCA000000,
+                                    0xAA200000):
             a, b = self.get(rn), self.get(rm)
             op = word & 0xFF200000
             if op == 0x8B000000:
@@ -258,6 +267,10 @@ class Emu:
                 self.set_flags_sub(a, b); name = f"cmp x{rn}, x{rm}"
             elif op == 0xAA000000:
                 self.set(rd, a | b); name = f"orr x{rd}, x{rn}, x{rm}"
+            elif op == 0xCA000000:
+                self.set(rd, a ^ b); name = f"eor x{rd}, x{rn}, x{rm}"
+            elif op == 0xAA200000:
+                self.set(rd, a | (~b & MASK64)); name = f"orn x{rd}, x{rn}, x{rm}"
             else:
                 self.set(rd, a & b); name = f"and x{rd}, x{rn}, x{rm}"
         else:

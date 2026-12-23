@@ -121,7 +121,7 @@ fn main()->i32 {
         start=i+1
       }
     }
-    let check_bad:str="tests/invalid_arg_count.tk|tests/invalid_array_equality.tk|tests/invalid_array_immutable.tk|tests/invalid_break_outside_loop.tk|tests/invalid_call.tk|tests/invalid_comment.tk|tests/invalid_continue_outside_loop.tk|tests/invalid_duplicate_parameter.tk|tests/invalid_enum_variant.tk|tests/invalid_file_io.tk|tests/invalid_float_remainder.tk|tests/invalid_immutable.tk|tests/invalid_match_exhaustive.tk|tests/invalid_module_cycle_a.tk|tests/invalid_module_cycle_b.tk|tests/invalid_module_missing.tk|tests/invalid_reserved_keyword.tk|tests/invalid_string.tk|tests/invalid_struct_field.tk|tests/invalid_syntax.tk|tests/invalid_type.tk|tests/invalid_unknown_struct_field.tk|tests/invalid_unknown_type.tk|tests/invalid_void_value.tk|"
+    let check_bad:str="tests/invalid_arg_count.tk|tests/invalid_array_equality.tk|tests/invalid_array_immutable.tk|tests/invalid_break_outside_loop.tk|tests/invalid_call.tk|tests/invalid_comment.tk|tests/invalid_const_assign.tk|tests/invalid_len_int.tk|tests/invalid_undeclared_assign.tk|tests/invalid_array_eq_var.tk|tests/invalid_continue_outside_loop.tk|tests/invalid_duplicate_parameter.tk|tests/invalid_enum_variant.tk|tests/invalid_file_io.tk|tests/invalid_float_remainder.tk|tests/invalid_immutable.tk|tests/invalid_match_exhaustive.tk|tests/invalid_module_cycle_a.tk|tests/invalid_module_cycle_b.tk|tests/invalid_module_missing.tk|tests/invalid_reserved_keyword.tk|tests/invalid_string.tk|tests/invalid_struct_field.tk|tests/invalid_syntax.tk|tests/invalid_type.tk|tests/invalid_unknown_struct_field.tk|tests/invalid_unknown_type.tk|tests/invalid_void_value.tk|"
     start=0
     for i in 0..len(check_bad) {
       if check_bad[i]==124 {
@@ -130,7 +130,7 @@ fn main()->i32 {
         start=i+1
       }
     }
-    let run_list:str="examples/hello.tk|examples/math.tk|examples/compact_names.tk|examples/compact.tk|examples/arrays.tk|examples/script.tk|examples/script_import.tk|examples/map.tk|examples/float_native.tk|tests/valid_while.tk|tests/arrays.tk|tests/file_io.tk|tests/audit_regressions.tk|tests/for_loops.tk|tests/correctness_regressions.tk|tests/module_main.tk|tests/structs_enums_match.tk|tests/everyday_tools.tk|tests/valid_functions.tk|tests/math_stdlib.tk|tests/geom_stdlib.tk|tests/compact_registry.tk|tests/logic_values.tk|stdlib/math.tk|stdlib/bitops.tk|stdlib/bytecell.tk|stdlib/u128.tk|stdlib/utf8_stream.tk|examples/canvas.tk|examples/http_server.tk|examples/tensor.tk|examples/tensor_f64.tk|examples/canvas_game.tk|examples/framebuffer.tk|examples/debug_trace.tk|examples/divmod.tk|examples/const_ops.tk|examples/json.tk|examples/collections.tk|examples/random.tk|examples/time.tk|examples/stdlib_math.tk|examples/text.tk|stdlib/text.tk|examples/csv.tk|stdlib/csv.tk|examples/path.tk|stdlib/path.tk|examples/console_game.tk|tests/empty_string.tk|tests/narrow_ints.tk|tests/stress_regressions.tk|"
+    let run_list:str="examples/hello.tk|examples/math.tk|examples/compact_names.tk|examples/compact.tk|examples/arrays.tk|examples/script.tk|examples/script_import.tk|examples/map.tk|examples/float_native.tk|tests/valid_while.tk|tests/arrays.tk|tests/file_io.tk|tests/audit_regressions.tk|tests/for_loops.tk|tests/correctness_regressions.tk|tests/module_main.tk|tests/structs_enums_match.tk|tests/everyday_tools.tk|tests/valid_functions.tk|tests/math_stdlib.tk|tests/geom_stdlib.tk|tests/compact_registry.tk|tests/logic_values.tk|stdlib/math.tk|stdlib/bitops.tk|stdlib/bytecell.tk|stdlib/u128.tk|stdlib/utf8_stream.tk|examples/canvas.tk|examples/http_server.tk|examples/tensor.tk|examples/tensor_f64.tk|examples/canvas_game.tk|examples/framebuffer.tk|examples/debug_trace.tk|examples/divmod.tk|examples/const_ops.tk|examples/json.tk|examples/collections.tk|examples/random.tk|examples/time.tk|examples/stdlib_math.tk|examples/text.tk|stdlib/text.tk|examples/csv.tk|stdlib/csv.tk|examples/path.tk|stdlib/path.tk|examples/console_game.tk|tests/empty_string.tk|tests/narrow_ints.tk|tests/stress_regressions.tk|tests/break_fix_regressions.tk|tests/bitwise.tk|examples/bitwise.tk|"
     start=0
     for i in 0..len(run_list) {
       if run_list[i]==124 {
@@ -234,6 +234,7 @@ fn main()->i32 {
       var poutput:str=entry+".tke"
       if len(entry)>=3 && str.slice(entry,len(entry)-3,len(entry))==".tk" { poutput=str.slice(entry,0,len(entry)-3)+".tke" }
       if argc()>3 { poutput=argv(3) }
+      if tc_gate(entry,fs.read(entry))>0 { out("Tk driver: compile failed (type errors)"); ret 1 }
       var pcode:array=[]
       if len(poutput)>=4 && str.slice(poutput,len(poutput)-4,len(poutput))==".exe" {
         pcode=native_codegen_file_win(entry)
@@ -295,6 +296,7 @@ fn main()->i32 {
   }
   if argv(1)=="run" {
     if argc()<3 { out("usage: tk run input.tk [args...]"); ret 2 }
+    if tc_gate(argv(2),fs.read(argv(2)))>0 { out("Tk driver: compile failed (type errors)"); ret 1 }
     let code:array=native_codegen_file(argv(2))
     if len(code)==0 { out("Tk driver: compile failed"); ret 1 }
     var rtmp:str=argv(2)+".tk_tmp"
@@ -304,6 +306,7 @@ fn main()->i32 {
   }
   if argv(1)=="debug" {
     if argc()<3 { out("usage: tk debug file.tk [break-word]"); ret 2 }
+    if tc_gate(argv(2),fs.read(argv(2)))>0 { out("Tk driver: compile failed (type errors)"); ret 1 }
     var break_word:str=""
     if argc()>3 { break_word=argv(3) }
     let dcode:i64=interpret_file_trace(argv(2),break_word)
@@ -312,6 +315,7 @@ fn main()->i32 {
   }
   if argv(1)=="interp" {
     if argc()<3 { out("usage: tk interp file.tk"); ret 2 }
+    if tc_gate(argv(2),fs.read(argv(2)))>0 { out("Tk driver: compile failed (type errors)"); ret 1 }
     let icode:i64=interpret_file(argv(2))
     if icode<0 { ret 1 }
     ret icode
@@ -344,6 +348,7 @@ fn main()->i32 {
   if len(output)>=4 && str.slice(output,len(output)-4,len(output))==".arm" { arm=true }
   if len(output)>=5 && str.slice(output,len(output)-5,len(output))==".apie" { arm=true; apie=true }
   if len(output)>=6 && str.slice(output,len(output)-6,len(output))==".amach" { armac=true }
+  if tc_gate(input,fs.read(input))>0 { out("Tk driver: compile failed (type errors)"); ret 1 }
   var code:array=[]
   if windows { code=native_codegen_file_win(input) } els if mac { code=native_codegen_file_mac(input) } els if armac { code=arm64_codegen_file_mac(input) } els if arm { code=arm64_codegen_file(input) } els { code=native_codegen_file(input) }
   if len(code)==0 {

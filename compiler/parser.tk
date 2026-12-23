@@ -103,7 +103,7 @@ fn p_primary(var p:Parser)->Parser {
     }
     ret p_expect_char(p,93,"expected ]")
   }
-  if p_char(p)==45 || p_char(p)==33 {
+  if p_char(p)==45 || p_char(p)==33 || p_char(p)==126 {
     p=p_advance(p)
     ret p_primary(p)
   }
@@ -157,7 +157,7 @@ fn p_is_binary(var p:Parser)->bol {
   let c:i32=p_char(p)
   if c==43 || c==45 || c==42 || c==47 || c==37 { ret true }
   if c==60 || c==62 || c==61 || c==33 { ret true }
-  if c==38 || c==124 { ret true }
+  if c==38 || c==124 || c==94 { ret true }
   ret false
 }
 
@@ -336,6 +336,7 @@ fn p_enum(var p:Parser)->Parser {
 fn parse_program(src_in:str)->Parser {
   let src:str=script_expand(src_in)
   var p:Parser=p_new(src)
+  if scan_max_depth(src)>250 { ret p_error(p,"expression nesting too deep (limit 250)") }
   whl !p_at_end(p) && p.errors==0 {
     if p_char(p)==35 {
       // directive line: skip tokens on the same line
