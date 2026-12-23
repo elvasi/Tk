@@ -1106,7 +1106,7 @@ fn ng_stmt(var g:NGen)->NGen {
       var after:str=""
       if g.pos+1<len(g.tokens) { let atok:i64=g.tokens[g.pos+1]; after=str.slice(g.src,scan_start(atok),scan_start(atok)+scan_length(atok)) }
       var cmp_after:bol=after=="==" || after=="!=" || after=="<" || after==">" || after=="<=" || after==">=" || after=="&&" || after=="||"
-      if g.pos<len(g.tokens) && scan_kind(g.tokens[g.pos])==5 && !cmp_after { is_str=true }
+      if g.pos<len(g.tokens) && scan_kind(g.tokens[g.pos])==5 && !cmp_after && after!="[" { is_str=true }
       if scan_blob_has(g.str_names,ng_text(g),0,len(ng_text(g))) {
         if after!="[" && after!="(" && !cmp_after { is_str=true }
       }
@@ -1161,9 +1161,16 @@ fn ng_stmt(var g:NGen)->NGen {
     let name:str=ng_text(g); g=ng_adv(g); g=ng_accept(g,"in")
     g=ng_declare(g,name)
     let slot:i32=ng_slot(g,name)
-    if scan_blob_has(g.arr_names,ng_text(g),0,len(ng_text(g))) {
-      // for x in xs { ... }  -> index loop over array
-      let arr_name:str=ng_text(g); g=ng_adv(g)
+    if scan_blob_has(g.arr_names,ng_text(g),0,len(ng_text(g))) || ng_is(g,"[") {
+      // for x in xs { ... }  -> index loop over array; an array
+      // literal is evaluated once into a hidden slot first.
+      var arr_name:str=ng_text(g)
+      if ng_is(g,"[") {
+        g=ng_new_label(g)
+        arr_name="__arr"+cg_label_text(g.label_id)
+        g=ng_declare(g,arr_name)
+        g=ng_expr(g); g=ng_store(g,ng_slot(g,arr_name))
+      } els { g=ng_adv(g) }
       if ng_var_type(g,arr_name)=="array_str" { g.str_names=g.str_names+name+"|"; g.var_types=g.var_types+name+":str|" }
       if ng_var_type(g,arr_name)=="array_f64" { g.var_types=g.var_types+name+":f64|" }
       g=ng_new_label(g); let astart:i32=g.label_id

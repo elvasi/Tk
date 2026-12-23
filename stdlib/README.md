@@ -33,6 +33,8 @@ out(doc)
 - `path.tk`: path stage 1 — join/dir/base/ext/stem as pure string
   helpers; both `/` and `\` separators parse, joining keeps the
   left-hand separator style. `examples/path.tk`.
+- `heap.tk`: heap stage 1 — integer min-heap priority queue,
+  push/pop O(log n), peek smallest. `examples/heap.tk`.
 - `random.tk`: random stage 1 — deterministic seeded generator
   (LCG, modulus 2^31), range values and shuffle. Same seed, same
   sequence everywhere. Not cryptographic. `examples/random.tk`.
@@ -56,14 +58,13 @@ out(doc)
   arrays (`array_f64`) work native and in the interpreter. No GPU yet.
 - `bitops.tk`: portable unsigned 32-bit bit operations in Tk
   arithmetic, plus signed 64-bit operations via two 32-bit limbs.
-  Correctness-oriented fallback; native operator lowering is not
-  implemented.
+  Core uses native bitwise operators where available.
 - `bytecell.tk`, `u128.tk`, `utf8_stream.tk`: byte cell, 128-bit
   integer and UTF-8 stream helpers with self-tests in `tk suite`.
 
 ## Known quirks
 
-- Reserved names include `stack`, `queue`, `target`, `total`,
+- Reserved names include `stack`, `queue`, `heap`, `target`, `total`,
   `error` and `data`; rename variables that collide.
 - An imported library `fn main` self-test does not shadow the entry
   file main in the interpreter (last main wins).

@@ -39,6 +39,7 @@ reject() {
 }
 
 check hello 'out("Hello, Tk!")'
+check int_min_print 'out(0-9223372036854775807-1)'
 check loop_if 'total=0
 for i in 1..=10
  if i%2==0

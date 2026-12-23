@@ -234,6 +234,10 @@ class Emu:
             a, b = sx(self.get(rn), 64), sx(self.get(rm), 64)
             self.set(rd, 0 if b == 0 else int(a / b) if (a % b == 0 or (a < 0) == (b < 0)) else -(abs(a) // abs(b)))
             name = f"sdiv x{rd}, x{rn}, x{rm}"
+        elif word & 0xFFE0FC00 == 0x9AC00800:
+            a, b = self.get(rn), self.get(rm)
+            self.set(rd, 0 if b == 0 else a // b)
+            name = f"udiv x{rd}, x{rn}, x{rm}"
         elif word & 0xFFE00000 == 0x9B000000:
             ra = (word >> 10) & 31
             product = (self.get(rn) * self.get(rm)) & MASK64

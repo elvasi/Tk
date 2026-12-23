@@ -1,0 +1,81 @@
+// Heap stage 1: integer min-heap (priority queue) on a plain
+// array. Functions return new arrays instead of hiding mutation,
+// so native and interpreter behaviour match. Push and pop are
+// O(log n); read the smallest first with heap_peek, then heap_pop.
+
+fn heap_push(values:array, value:i64)->array {
+  var h:array=push(values, value)
+  var i:i32=len(h)-1
+  whl i>0 {
+    let parent:i32=(i-1)/2
+    let child_val:i64=h[i]
+    let parent_val:i64=h[parent]
+    if child_val>=parent_val { ret h }
+    h[i]=parent_val
+    h[parent]=child_val
+    i=parent
+  }
+  ret h
+}
+
+fn heap_peek(values:array)->i64 {
+  if len(values)==0 { ret 0 }
+  let value:i64=values[0]
+  ret value
+}
+
+fn heap_pop(values:array)->array {
+  let count:i32=len(values)
+  if count<=1 { ret [] }
+  var h:array=[]
+  let last_val:i64=values[count-1]
+  h=push(h, last_val)
+  var i:i32=1
+  whl i<count-1 {
+    let value:i64=values[i]
+    h=push(h, value)
+    i=i+1
+  }
+  var at:i32=0
+  whl true {
+    var smallest:i32=at
+    let left:i32=at*2+1
+    let right:i32=at*2+2
+    if left<len(h) {
+      let left_val:i64=h[left]
+      let best_val:i64=h[smallest]
+      if left_val<best_val { smallest=left }
+    }
+    if right<len(h) {
+      let right_val:i64=h[right]
+      let best_val:i64=h[smallest]
+      if right_val<best_val { smallest=right }
+    }
+    if smallest==at { ret h }
+    let at_val:i64=h[at]
+    let small_val:i64=h[smallest]
+    h[at]=small_val
+    h[smallest]=at_val
+    at=smallest
+  }
+  ret h
+}
+
+fn heap_size(values:array)->i32 {
+  ret len(values)
+}
+
+fn main()->i32 {
+  var h:array=[]
+  h=heap_push(h, 30)
+  h=heap_push(h, 10)
+  h=heap_push(h, 20)
+  h=heap_push(h, 5)
+  out(heap_peek(h))
+  h=heap_pop(h)
+  out(heap_peek(h))
+  h=heap_pop(h)
+  out(heap_peek(h))
+  out(heap_size(h))
+  ret 0
+}

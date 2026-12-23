@@ -889,7 +889,9 @@ fn a64_print_routine(var g:AGen)->AGen {
   g=a64_cmp_imm0(g,0)
   g=a64_branch(g,1409286144+0,sign_lab,2)
   g=a64_movz(g,12,10)
-  g=a64_emit(g,2596277248+12*65536+0*32+13)
+  // udiv, not sdiv: negated INT_MIN stays 0x8000.. and must
+  // print as the unsigned magnitude 9223372036854775808.
+  g=a64_emit(g,2596276224+12*65536+0*32+13)
   g=a64_emit(g,2600501248+12*65536+0*1024+13*32+14)
   g=a64_add_imm(g,14,14,48)
   g=a64_emit(g,956301312+9*32+14)

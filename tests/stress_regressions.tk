@@ -12,5 +12,12 @@ fn main()->i32 {
   var s:str="hi"
   out(s[0])
   out(s[1])
+  // String-literal index in out() used to print the byte value
+  // as a string pointer and segfault natively.
+  out("hello"[1])
+  out("hello"[1]+1)
+  out(0-9223372036854775807-1)
+  // For-in over an array literal used to fail native codegen.
+  for item in [40, 10] { out(item) }
   ret 0
 }
