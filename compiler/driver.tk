@@ -28,6 +28,34 @@ fn pkg_registry()->str {
   if fs.exists("tk-registry.txt") { ret fs.read("tk-registry.txt") }
   ret ""
 }
+// Host-aware temp build for tk run/test/suite: on Windows the
+// temp program must be a PE .exe (an ELF temp plus the Linux
+// exec routine crashed tk run with an access violation), on
+// Linux/macOS an ELF/Mach-O-style temp made executable.
+fn host_tmp(input:str)->str {
+  var tmp:str=input+".tk_tmp"
+  if sys_host()==1 { tmp=tmp+".exe" }
+  if !str.contains(input,"/") && !str.contains(input,"\\") { tmp="./"+tmp }
+  ret tmp
+}
+fn host_build_tmp(input:str,tmp:str)->i32 {
+  var code:array=[]
+  if sys_host()==1 {
+    code=native_codegen_file_win(input)
+    if len(code)==0 { ret 1 }
+    fs.write_bytes(tmp,pe_executable(code))
+    ret 0
+  }
+  code=native_codegen_file(input)
+  if len(code)==0 { ret 1 }
+  fs.write_bytes(tmp,elf_executable(code))
+  fs.make_executable(tmp)
+  ret 0
+}
+fn host_exe_ext()->str {
+  if sys_host()==1 { ret ".exe" }
+  ret ".tke"
+}
 fn main()->i32 {
   if argc()<2 {
     out("usage: tk build|run|check|tokens|ast input.tk [output] | --version")
@@ -96,13 +124,10 @@ fn main()->i32 {
     if argc()<3 { out("usage: tk test file.tk | tk suite | tk interp file.tk"); ret 2 }
     let terrors:i32=tc_report(argv(2),fs.read(argv(2)))
     if terrors>0 { out("test failed: type errors"); ret 1 }
-    let tcode:array=native_codegen_file(argv(2))
-    if len(tcode)==0 { out("test failed: compile failed"); ret 1 }
     // Temp binary beside the input, not build/: tk run/test used to
     // fail silently (exit 127) outside the repo with no build/ dir.
-    var ttmp:str=argv(2)+".tk_tmp"
-    if !str.contains(argv(2),"/") { ttmp="./"+ttmp }
-    fs.write_bytes(ttmp,elf_executable(tcode)); fs.make_executable(ttmp)
+    let ttmp:str=host_tmp(argv(2))
+    if host_build_tmp(argv(2),ttmp)>0 { out("test failed: compile failed"); ret 1 }
     out("test running "+argv(2))
     ret exec_from(ttmp,3)
   }
@@ -130,16 +155,15 @@ fn main()->i32 {
         start=i+1
       }
     }
-    let run_list:str="examples/hello.tk|examples/math.tk|examples/compact_names.tk|examples/compact.tk|examples/arrays.tk|examples/script.tk|examples/script_import.tk|examples/map.tk|examples/float_native.tk|tests/valid_while.tk|tests/arrays.tk|tests/file_io.tk|tests/audit_regressions.tk|tests/for_loops.tk|tests/correctness_regressions.tk|tests/module_main.tk|tests/structs_enums_match.tk|tests/everyday_tools.tk|tests/valid_functions.tk|tests/math_stdlib.tk|tests/geom_stdlib.tk|tests/compact_registry.tk|tests/logic_values.tk|stdlib/math.tk|stdlib/bitops.tk|stdlib/bytecell.tk|stdlib/u128.tk|stdlib/utf8_stream.tk|examples/canvas.tk|examples/http_server.tk|examples/tensor.tk|examples/tensor_f64.tk|examples/canvas_game.tk|examples/framebuffer.tk|examples/debug_trace.tk|examples/divmod.tk|examples/const_ops.tk|examples/json.tk|examples/collections.tk|examples/random.tk|examples/time.tk|examples/stdlib_math.tk|examples/text.tk|stdlib/text.tk|examples/csv.tk|stdlib/csv.tk|examples/path.tk|stdlib/path.tk|examples/console_game.tk|tests/empty_string.tk|tests/narrow_ints.tk|tests/stress_regressions.tk|tests/break_fix_regressions.tk|tests/bitwise.tk|examples/bitwise.tk|examples/heap.tk|stdlib/heap.tk|tests/contextual_names.tk|examples/contextual_names.tk|tests/for_step.tk|tests/literals.tk|examples/literals.tk|tests/break_fix2_regressions.tk|stdlib/base64.tk|examples/base64.tk|tests/break_fix3_regressions.tk|stdlib/hex.tk|examples/hex.tk|"
+    let run_list:str="examples/hello.tk|examples/math.tk|examples/compact_names.tk|examples/compact.tk|examples/arrays.tk|examples/script.tk|examples/script_import.tk|examples/map.tk|examples/float_native.tk|tests/valid_while.tk|tests/arrays.tk|tests/file_io.tk|tests/audit_regressions.tk|tests/for_loops.tk|tests/correctness_regressions.tk|tests/module_main.tk|tests/structs_enums_match.tk|tests/everyday_tools.tk|tests/valid_functions.tk|tests/math_stdlib.tk|tests/geom_stdlib.tk|tests/compact_registry.tk|tests/logic_values.tk|stdlib/math.tk|stdlib/bitops.tk|stdlib/bytecell.tk|stdlib/u128.tk|stdlib/utf8_stream.tk|examples/canvas.tk|examples/http_server.tk|examples/tensor.tk|examples/tensor_f64.tk|examples/canvas_game.tk|examples/framebuffer.tk|examples/debug_trace.tk|examples/divmod.tk|examples/const_ops.tk|examples/json.tk|examples/collections.tk|examples/random.tk|examples/time.tk|examples/stdlib_math.tk|examples/text.tk|stdlib/text.tk|examples/csv.tk|stdlib/csv.tk|examples/path.tk|stdlib/path.tk|examples/console_game.tk|tests/empty_string.tk|tests/narrow_ints.tk|tests/stress_regressions.tk|tests/break_fix_regressions.tk|tests/bitwise.tk|examples/bitwise.tk|examples/heap.tk|stdlib/heap.tk|tests/contextual_names.tk|examples/contextual_names.tk|tests/for_step.tk|tests/literals.tk|examples/literals.tk|tests/break_fix2_regressions.tk|stdlib/base64.tk|examples/base64.tk|tests/break_fix3_regressions.tk|stdlib/hex.tk|examples/hex.tk|tests/host.tk|examples/sys_host.tk|"
     start=0
     for i in 0..len(run_list) {
       if run_list[i]==124 {
         let path:str=str.slice(run_list,start,i)
-        let code:array=native_codegen_file(path)
-        if len(code)==0 { fail=fail+1; out("FAIL build",path) } els {
-          fs.write_bytes("build/.tk_suite_tmp",elf_executable(code))
-          fs.make_executable("build/.tk_suite_tmp")
-          if sys_run("build/.tk_suite_tmp","","")==0 { pass=pass+1; out("PASS run",path) } els { fail=fail+1; out("FAIL run",path) }
+        var stmp:str="build/.tk_suite_tmp"
+        if sys_host()==1 { stmp=stmp+".exe" }
+        if host_build_tmp(path,stmp)>0 { fail=fail+1; out("FAIL build",path) } els {
+          if sys_run(stmp,"","")==0 { pass=pass+1; out("PASS run",path) } els { fail=fail+1; out("FAIL run",path) }
         }
         start=i+1
       }
@@ -231,8 +255,8 @@ fn main()->i32 {
         ei=ei+1
       }
       if !fs.exists(entry) { out("pkg error: entry not found",entry); ret 1 }
-      var poutput:str=entry+".tke"
-      if len(entry)>=3 && str.slice(entry,len(entry)-3,len(entry))==".tk" { poutput=str.slice(entry,0,len(entry)-3)+".tke" }
+      var poutput:str=entry+host_exe_ext()
+      if len(entry)>=3 && str.slice(entry,len(entry)-3,len(entry))==".tk" { poutput=str.slice(entry,0,len(entry)-3)+host_exe_ext() }
       if argc()>3 { poutput=argv(3) }
       if tc_gate(entry,fs.read(entry))>0 { out("Tk driver: compile failed (type errors)"); ret 1 }
       var pcode:array=[]
@@ -297,11 +321,8 @@ fn main()->i32 {
   if argv(1)=="run" {
     if argc()<3 { out("usage: tk run input.tk [args...]"); ret 2 }
     if tc_gate(argv(2),fs.read(argv(2)))>0 { out("Tk driver: compile failed (type errors)"); ret 1 }
-    let code:array=native_codegen_file(argv(2))
-    if len(code)==0 { out("Tk driver: compile failed"); ret 1 }
-    var rtmp:str=argv(2)+".tk_tmp"
-    if !str.contains(argv(2),"/") { rtmp="./"+rtmp }
-    fs.write_bytes(rtmp,elf_executable(code)); fs.make_executable(rtmp)
+    let rtmp:str=host_tmp(argv(2))
+    if host_build_tmp(argv(2),rtmp)>0 { out("Tk driver: compile failed"); ret 1 }
     ret exec_from(rtmp,3)
   }
   if argv(1)=="debug" {
@@ -338,7 +359,7 @@ fn main()->i32 {
     if argc()>2 { output=argv(2) }
   }
   if len(output)==0 {
-    if len(input)>=3 && str.slice(input,len(input)-3,len(input))==".tk" { output=str.slice(input,0,len(input)-3)+".tke" } els { output=input+".tke" }
+    if len(input)>=3 && str.slice(input,len(input)-3,len(input))==".tk" { output=str.slice(input,0,len(input)-3)+host_exe_ext() } els { output=input+host_exe_ext() }
   }
   var windows:bol=false
   var mac:bol=false

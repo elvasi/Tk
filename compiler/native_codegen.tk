@@ -594,6 +594,12 @@ fn ng_primary(var g:NGen)->NGen {
       ret ng_jump1(g,232,0-16)
     }
     if text=="arena_reset" { g.expr_str=false; g.expr_arr=false; ret ng_jump1(g,232,0-42) }
+    if text=="sys_host" {
+      // Compile-time host of the produced program: 0 Linux,
+      // 1 Windows, 2 macOS. The driver uses it to build a PE
+      // temp file for tk run/test on Windows instead of an ELF.
+      g.expr_str=false; g.expr_arr=false; ret ng_mov_imm(g,g.target_val)
+    }
     if text=="argv" {
       g.expr_str=true; g.expr_arr=false
       if g.target_val==2 { out("TK native codegen error: argc/argv/env not supported on macOS target yet"); g.err_id=g.err_id+1; ret ng_b4(g,72,131,196,8) }
@@ -994,9 +1000,13 @@ fn ng_block(var g:NGen)->NGen {
   ret ng_accept(g,"}")
 }
 fn ng_iat_call(var g:NGen,slot:i32)->NGen {
+  // kernel32 IAT call. Slots 0..9 use labels -20..-29; slots
+  // 10..12 (CreateProcessA, WaitForSingleObject,
+  // GetExitCodeProcess) use -61..-63 because -30 onward are
+  // trap/routine labels.
   g=ng_b2(g,255,21)
   g.fix_pos=push(g.fix_pos,len(g.code))
-  g.fix_label=push(g.fix_label,0-20-slot)
+  if slot<10 { g.fix_label=push(g.fix_label,0-20-slot) } els { g.fix_label=push(g.fix_label,0-61-(slot-10)) }
   ret ng_imm32(g,0)
 }
 fn ng_ws_call(var g:NGen,slot:i32)->NGen {
@@ -1782,7 +1792,8 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
   g=ng_bytes(g,[73, 139, 69, 0, 76, 41, 224, 72, 131, 192, 2, 72, 193, 224, 3]); g=ng_jump1(g,232,0-4)
   g=ng_bytes(g,[72, 137, 69, 248, 72, 137, 24, 72, 49, 201, 76, 137, 226, 72, 1, 202, 73, 59, 85, 0, 115, 19, 73, 139, 84, 213, 8, 72, 139, 69, 248, 72, 137, 84, 200, 8, 72, 255, 193, 235, 225, 72, 139, 69, 248, 72, 199, 68, 200, 8, 0, 0, 0, 0, 73, 139, 69, 0, 73, 141, 84, 197, 16, 72, 137, 223, 72, 139, 117, 248, 72, 199, 192, 59, 0, 0, 0, 15, 5, 72, 199, 192, 127, 0, 0, 0, 65, 93, 65, 92, 91, 201, 195])
   // sys_run(path,arg1,arg2): fork+execve+wait4, returns exit code.
-  // Empty-string arguments are omitted. Linux only for now.
+  // Empty-string arguments are omitted. Windows uses the
+  // CreateProcess routine below; macOS returns 127 for now.
   let sys_run_pos:i32=len(g.code)
   g=ng_bytes(g,[85,72,137,229,72,131,236,64,72,137,125,248,72,137,117,240,72,137,85,232,72,199,192,57,0,0,0,15,5,72,133,192,116,66,120,55,72,137,199,72,141,117,224,49,210,69,49,210,72,199,192,61,0,0,0,15,5,72,133,192,120,29,139,69,224,137,193,131,225,127,117,10,193,232,8,37,255,0,0,0,235,107,137,200,5,128,0,0,0,235,98,72,199,192,127,0,0,0,235,89,72,141,117,192,72,139,69,248,72,137,6,72,131,198,8,72,139,69,240,128,56,0,116,7,72,137,6,72,131,198,8,72,139,69,232,128,56,0,116,7,72,137,6,72,131,198,8,72,199,6,0,0,0,0,72,139,125,248,72,141,117,192,49,210,72,199,192,59,0,0,0,15,5,72,199,192,60,0,0,0,72,199,199,127,0,0,0,15,5,201,195])
   let chmod_pos:i32=len(g.code)
@@ -2002,6 +2013,68 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
   g=ng_bytes(g,[73, 137, 196, 139, 77, 232, 144, 73, 137, 12, 36, 73, 137, 76, 36, 8, 72, 49, 201, 72, 59, 77, 232, 115, 19, 72, 139, 85, 240, 72, 15, 182, 20, 10, 73, 137, 84, 204, 16, 72, 255, 193, 235, 231, 76, 137, 224, 235, 27, 72, 199, 192, 16, 0, 0, 0])
   g=ng_jump1(g,232,0-4)
   g=ng_bytes(g,[72, 199, 0, 0, 0, 0, 0, 72, 199, 64, 8, 0, 0, 0, 0, 65, 92, 91, 201, 195])
+  // Windows process spawn: sys_run/exec_from/fs.make_executable
+  // used to fall into the Linux fork/execve/chmod routines above
+  // and crash (exec_from dereferenced the saved Linux stack
+  // pointer, null on Windows). Windows variants build a quoted
+  // command line and use CreateProcessA + WaitForSingleObject +
+  // GetExitCodeProcess, inheriting the console std handles.
+  // Embedded quotes in arguments are not escaped yet (stage 1).
+  // Helper labels: -64 append, -65 append_quoted, -66 spawn.
+  let win_append_pos:i32=len(g.code)
+  g=ng_bytes(g,[72, 57, 215, 115, 16, 138, 6, 132, 192, 116, 10, 136, 7, 72, 255, 199, 72, 255, 198, 235, 235, 72, 137, 248, 195])
+  let win_append_quoted_pos:i32=len(g.code)
+  g=ng_bytes(g,[83, 65, 84, 65, 85, 72, 137, 251, 73, 137, 244, 73, 137, 213, 76, 57, 235, 115, 34, 198, 3, 34, 72, 255, 195, 72, 137, 223, 76, 137, 230, 76, 137, 234])
+  g=ng_jump1(g,232,0-64)
+  g=ng_bytes(g,[72, 137, 195, 76, 57, 235, 115, 6, 198, 3, 34, 72, 255, 195, 72, 137, 216, 65, 93, 65, 92, 91, 195])
+  let win_spawn_pos:i32=len(g.code)
+  g=ng_bytes(g,[85, 72, 137, 229, 72, 131, 228, 240, 72, 129, 236, 224, 0, 0, 0, 72, 137, 68, 36, 80, 72, 141, 124, 36, 96, 49, 192, 185, 128, 0, 0, 0, 243, 170, 199, 68, 36, 96, 104, 0, 0, 0, 199, 132, 36, 156, 0, 0, 0, 0, 1, 0, 0, 185, 246, 255, 255, 255])
+  g=ng_iat_call(g,0)
+  g=ng_bytes(g,[72, 137, 132, 36, 176, 0, 0, 0, 185, 245, 255, 255, 255])
+  g=ng_iat_call(g,0)
+  g=ng_bytes(g,[72, 137, 132, 36, 184, 0, 0, 0, 185, 244, 255, 255, 255])
+  g=ng_iat_call(g,0)
+  g=ng_bytes(g,[72, 137, 132, 36, 192, 0, 0, 0, 49, 201, 72, 139, 84, 36, 80, 69, 49, 192, 69, 49, 201, 72, 199, 68, 36, 32, 1, 0, 0, 0, 72, 199, 68, 36, 40, 0, 0, 0, 0, 72, 199, 68, 36, 48, 0, 0, 0, 0, 72, 199, 68, 36, 56, 0, 0, 0, 0, 72, 141, 68, 36, 96, 72, 137, 68, 36, 64, 72, 141, 132, 36, 200, 0, 0, 0, 72, 137, 68, 36, 72])
+  g=ng_iat_call(g,10)
+  g=ng_bytes(g,[133, 192, 116, 68, 72, 139, 140, 36, 200, 0, 0, 0, 186, 255, 255, 255, 255])
+  g=ng_iat_call(g,11)
+  g=ng_bytes(g,[72, 139, 140, 36, 200, 0, 0, 0, 72, 141, 84, 36, 88])
+  g=ng_iat_call(g,12)
+  g=ng_bytes(g,[72, 139, 140, 36, 200, 0, 0, 0])
+  g=ng_iat_call(g,8)
+  g=ng_bytes(g,[72, 139, 140, 36, 208, 0, 0, 0])
+  g=ng_iat_call(g,8)
+  g=ng_bytes(g,[139, 68, 36, 88, 201, 195, 184, 127, 0, 0, 0, 201, 195])
+  let win_sys_run_pos:i32=len(g.code)
+  g=ng_bytes(g,[85, 72, 137, 229, 83, 65, 84, 65, 85, 65, 86, 65, 87, 73, 137, 252, 73, 137, 245, 73, 137, 214, 72, 199, 192, 0, 64, 0, 0])
+  g=ng_jump1(g,232,0-4)
+  g=ng_bytes(g,[73, 137, 199, 72, 137, 195, 72, 137, 223, 76, 137, 230, 73, 141, 151, 252, 63, 0, 0])
+  g=ng_jump1(g,232,0-65)
+  g=ng_bytes(g,[72, 137, 195, 65, 128, 125, 0, 0, 116, 27, 198, 3, 32, 72, 255, 195, 72, 137, 223, 76, 137, 238, 73, 141, 151, 252, 63, 0, 0])
+  g=ng_jump1(g,232,0-65)
+  g=ng_bytes(g,[72, 137, 195, 65, 128, 62, 0, 116, 27, 198, 3, 32, 72, 255, 195, 72, 137, 223, 76, 137, 246, 73, 141, 151, 252, 63, 0, 0])
+  g=ng_jump1(g,232,0-65)
+  g=ng_bytes(g,[72, 137, 195, 198, 3, 0, 76, 137, 248])
+  g=ng_jump1(g,232,0-66)
+  g=ng_bytes(g,[65, 95, 65, 94, 65, 93, 65, 92, 91, 93, 195])
+  let win_exec_pos:i32=len(g.code)
+  g=ng_bytes(g,[85, 72, 137, 229, 83, 65, 84, 65, 85, 65, 86, 65, 87, 73, 137, 196, 73, 137, 205])
+  g=ng_jump1(g,232,0-16)
+  g=ng_bytes(g,[73, 137, 198, 72, 199, 192, 0, 64, 0, 0])
+  g=ng_jump1(g,232,0-4)
+  g=ng_bytes(g,[73, 137, 199, 72, 137, 195, 72, 137, 223, 76, 137, 230, 73, 141, 151, 252, 63, 0, 0])
+  g=ng_jump1(g,232,0-65)
+  g=ng_bytes(g,[72, 137, 195, 77, 57, 245, 115, 43, 198, 3, 32, 72, 255, 195, 65, 85])
+  g=ng_jump1(g,232,0-17)
+  g=ng_bytes(g,[72, 131, 196, 8, 72, 137, 223, 72, 137, 198, 73, 141, 151, 252, 63, 0, 0])
+  g=ng_jump1(g,232,0-65)
+  g=ng_bytes(g,[72, 137, 195, 73, 255, 197, 235, 208, 198, 3, 0, 76, 137, 248])
+  g=ng_jump1(g,232,0-66)
+  g=ng_bytes(g,[65, 95, 65, 94, 65, 93, 65, 92, 91, 93, 195])
+  let win_chmod_pos:i32=len(g.code)
+  g=ng_bytes(g,[184, 1, 0, 0, 0, 195])
+  let ret127_pos:i32=len(g.code)
+  g=ng_bytes(g,[184, 127, 0, 0, 0, 195])
   for i in 0..len(g.fix_pos) {
     if g.fix_label[i]==0-2 { g.label_pos=push(g.label_pos,print_str_pos) }
     if g.fix_label[i]==0-3 { g.label_pos=push(g.label_pos,strlen_pos) }
@@ -2068,13 +2141,21 @@ fn native_codegen_target(src_in:str,target_val:i32)->array {
     if g.fix_label[i]==0-36 { target_val=sys_exec_pos }
     if g.fix_label[i]==0-37 { target_val=chmod_pos }
     if g.fix_label[i]==0-43 { target_val=sys_run_pos }
+    if g.target_val==1 && g.fix_label[i]==0-36 { target_val=win_exec_pos }
+    if g.target_val==1 && g.fix_label[i]==0-37 { target_val=win_chmod_pos }
+    if g.target_val==1 && g.fix_label[i]==0-43 { target_val=win_sys_run_pos }
+    if g.target_val==2 && (g.fix_label[i]==0-36 || g.fix_label[i]==0-43) { target_val=ret127_pos }
+    if g.fix_label[i]==0-64 { target_val=win_append_pos }
+    if g.fix_label[i]==0-65 { target_val=win_append_quoted_pos }
+    if g.fix_label[i]==0-66 { target_val=win_spawn_pos }
     if g.fix_label[i]==0-44 { target_val=net_listen_pos }
     if g.fix_label[i]==0-45 { target_val=net_accept_pos }
     if g.fix_label[i]==0-46 { target_val=net_read_pos }
     if g.fix_label[i]==0-47 { target_val=net_write_pos }
     if g.fix_label[i]==0-48 { target_val=net_close_pos }
     if g.fix_label[i]<=0-20 && g.fix_label[i]>=0-29 { target_val=len(g.code)+128+(0-20-g.fix_label[i])*8 }
-    if g.fix_label[i]<=0-49 && g.fix_label[i]>=0-56 { target_val=len(g.code)+216+(0-49-g.fix_label[i])*8 }
+    if g.fix_label[i]<=0-61 && g.fix_label[i]>=0-63 { target_val=len(g.code)+128+(10+(0-61-g.fix_label[i]))*8 }
+    if g.fix_label[i]<=0-49 && g.fix_label[i]>=0-56 { target_val=len(g.code)+240+(0-49-g.fix_label[i])*8 }
     var rel:i64=target_val-(at_pos+4)
     for k in 0..4 {
       var bval:i64=rel%256

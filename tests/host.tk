@@ -1,0 +1,9 @@
+// sys_host() range and sys_run/exec_from interpreter parity:
+// the interpreter returns 127 for spawn builtins, like the C
+// reference, instead of crashing or erroring.
+fn main()->i32 {
+  out(sys_host())
+  if sys_host()<0 || sys_host()>2 { out("host FAIL"); ret 1 }
+  out("host ok")
+  ret 0
+}

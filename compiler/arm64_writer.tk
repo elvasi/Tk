@@ -332,6 +332,12 @@ fn a64_primary(var g:AGen)->AGen {
   }
   if word=="true" { g.pos=g.pos+1; ret a64_mov_imm(g,0,1) }
   if word=="false" { g.pos=g.pos+1; ret a64_mov_imm(g,0,0) }
+  if word=="sys_host" && a64_peek(g,1)=="(" {
+    g.pos=g.pos+2
+    g=a64_expect(g,")")
+    if g.is_mac { ret a64_mov_imm(g,0,2) }
+    ret a64_mov_imm(g,0,0)
+  }
   if word=="(" {
     g.pos=g.pos+1
     g=a64_expr(g)

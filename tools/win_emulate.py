@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
 """Run a Tk-built Windows PE under Unicorn with stubbed WinAPI imports.
 
-This is how the clean-build crash was reproduced without a Windows
-machine: `tk.exe build hello.tk hello.exe` died with an access
-violation because win_fs_read loaded the ReadFile byte count as a
-qword, while ReadFile only writes a DWORD, leaving stale stack bits
-in the high half. The emulator shows the faulting instruction and
-registers, so Windows-only bugs can be debugged on Linux.
+This is how Windows-only crashes are reproduced without a Windows
+machine: the clean-build crash (ReadFile DWORD byte count loaded as
+a qword) and the `tk.exe run hello.tk` crash (Linux exec routine
+dereferencing the saved Linux stack pointer, null on Windows).
+The emulator shows the faulting instruction and registers.
+
+CreateProcessA is stubbed by recursively emulating the child PE
+from the virtual file system, sharing files and stdout, so
+`tk.exe run hello.tk` (driver spawns the temp .exe) can be tested
+end to end. WaitForSingleObject/GetExitCodeProcess report the
+child exit code.
 
 Usage:
-    python3 tools/win_emulate.py program.exe "tk.exe build hello.tk hello.exe" [seedfile ...]
+    python3 tools/win_emulate.py program.exe "tk.exe run hello.tk" [seedfile ...]
 
 Seed files are placed in a virtual file system under their base
 name. Files the program writes are dumped to ./winemu-out/.
@@ -31,14 +36,20 @@ except ImportError:
     sys.exit("win_emulate: needs the unicorn package (pip install unicorn)")
 
 
-def main():
-    if len(sys.argv) < 3:
-        sys.exit(__doc__)
-    exe_path, cmdline, seeds = sys.argv[1], sys.argv[2], sys.argv[3:]
-    data = open(exe_path, "rb").read()
+def parse_first_token(cmdline):
+    cmdline = cmdline.strip()
+    if cmdline.startswith('"'):
+        end = cmdline.find('"', 1)
+        return cmdline[1:end] if end > 0 else cmdline[1:]
+    return cmdline.split()[0] if cmdline.split() else ""
+
+
+def run_pe(data, cmdline, files, stdout, depth=0):
+    """Emulate one PE image. Returns exit code, or None on fault."""
     pe_off = struct.unpack_from("<I", data, 0x3C)[0]
     if data[pe_off:pe_off + 4] != b"PE\0\0":
-        sys.exit("win_emulate: not a PE file")
+        print("win_emulate: not a PE file")
+        return None
     nsec = struct.unpack_from("<H", data, pe_off + 6)[0]
     opt_size = struct.unpack_from("<H", data, pe_off + 20)[0]
     opt = pe_off + 24
@@ -72,7 +83,10 @@ def main():
             ent, = struct.unpack_from("<Q", uc.mem_read(img + ilt_rva + j * 8, 8))
             if ent == 0:
                 break
-            fname = bytes(uc.mem_read(img + ent + 2, 64)).split(b"\0")[0].decode()
+            # Clamp: the last hint/name entry can sit near the end
+            # of the mapped image, and a flat 64-byte read faults.
+            name_len = max(1, min(64, img + size_image - (img + ent + 2)))
+            fname = bytes(uc.mem_read(img + ent + 2, name_len)).split(b"\0")[0].decode()
             stub = stub_base + len(stub_names) * 16
             stub_names[stub] = fname
             uc.mem_write(img + iat_rva + j * 8, struct.pack("<Q", stub))
@@ -88,17 +102,19 @@ def main():
     uc.mem_map(misc, 0x100000)
     uc.mem_write(misc, cmdline.encode() + b"\0")
 
-    files = {}
-    for seed in seeds:
-        files[os.path.basename(seed)] = bytearray(open(seed, "rb").read())
     handles = {}
+    proc_handles = {}
     next_handle = [100]
-    stdout = bytearray()
     exit_code = [None]
     fault = [False]
 
     def read_str(addr):
-        return bytes(uc.mem_read(addr, 4096)).split(b"\0")[0].decode(errors="replace")
+        for size in (4096, 1024, 256, 64):
+            try:
+                return bytes(uc.mem_read(addr, size)).split(b"\0")[0].decode(errors="replace")
+            except UcError:
+                continue
+        return ""
 
     def handle_api(name):
         rcx = uc.reg_read(UC_X86_REG_RCX)
@@ -112,10 +128,10 @@ def main():
 
         ret = 0
         if name == "GetStdHandle":
-            ret = 1 if (rcx & 0xFFFFFFFF) == 0xFFFFFFF5 else 2
+            ret = {0xFFFFFFF6: 10, 0xFFFFFFF5: 11, 0xFFFFFFF4: 12}.get(rcx & 0xFFFFFFFF, 11)
         elif name == "WriteFile":
             chunk = bytes(uc.mem_read(rdx, r8))
-            if rcx in (1, 2):
+            if rcx in (1, 2, 11, 12):
                 stdout.extend(chunk)
             elif rcx in handles:
                 f = handles[rcx]
@@ -172,12 +188,43 @@ def main():
                 ret = 1
         elif name == "CloseHandle":
             handles.pop(rcx, None)
+            proc_handles.pop(rcx, None)
             ret = 1
         elif name == "GetFileSize":
             f = handles.get(rcx)
             ret = len(files[f["name"]]) if f else 0xFFFFFFFF
             if rdx:
                 uc.mem_write(rdx, struct.pack("<I", 0))
+        elif name == "CreateProcessA":
+            child_cmdline = read_str(rdx) if rdx else read_str(rcx)
+            exe = parse_first_token(child_cmdline)
+            child_data = files.get(exe)
+            if child_data is None:
+                for key, content in files.items():
+                    if os.path.basename(key.replace("\\", "/")) == os.path.basename(exe.replace("\\", "/")):
+                        child_data = content
+                        break
+            if child_data is None or depth >= 4:
+                print(f"win_emulate: CreateProcessA cannot find {exe!r} (depth {depth})")
+                ret = 0
+            else:
+                child_exit = run_pe(bytes(child_data), child_cmdline, files, stdout, depth + 1)
+                if child_exit is None:
+                    child_exit = 139
+                pi = stack_arg(5)
+                hproc = next_handle[0]
+                hthread = next_handle[0] + 1
+                next_handle[0] += 2
+                proc_handles[hproc] = child_exit
+                proc_handles[hthread] = child_exit
+                uc.mem_write(pi, struct.pack("<QQII", hproc, hthread, 4242, 4243))
+                ret = 1
+        elif name == "WaitForSingleObject":
+            ret = 0  # WAIT_OBJECT_0; child already ran to completion
+        elif name == "GetExitCodeProcess":
+            if rdx:
+                uc.mem_write(rdx, struct.pack("<I", proc_handles.get(rcx, 127) & 0xFFFFFFFF))
+            ret = 1
         else:
             print(f"win_emulate: unstubbed {name}, returning failure")
             ret = 0xFFFFFFFFFFFFFFFF if name in ("socket", "accept") else 1
@@ -233,6 +280,21 @@ def main():
         print("win_emulate:", e, "rip rva", hex(uc.reg_read(UC_X86_REG_RIP) - img))
         fault[0] = True
 
+    if fault[0]:
+        return None
+    return exit_code[0] if exit_code[0] is not None else 0
+
+
+def main():
+    if len(sys.argv) < 3:
+        sys.exit(__doc__)
+    exe_path, cmdline, seeds = sys.argv[1], sys.argv[2], sys.argv[3:]
+    data = open(exe_path, "rb").read()
+    files = {}
+    for seed in seeds:
+        files[os.path.basename(seed)] = bytearray(open(seed, "rb").read())
+    stdout = bytearray()
+    code = run_pe(data, cmdline, files, stdout)
     sys.stdout.write(bytes(stdout).decode(errors="replace"))
     written = {k: v for k, v in files.items()
                if os.path.basename(k) not in [os.path.basename(s) for s in seeds]}
@@ -242,9 +304,9 @@ def main():
             with open(os.path.join("winemu-out", os.path.basename(name)), "wb") as fh:
                 fh.write(bytes(content))
             print(f"win_emulate: wrote winemu-out/{os.path.basename(name)} ({len(content)} bytes)")
-    if fault[0]:
+    if code is None:
         sys.exit(139)
-    sys.exit(exit_code[0] if exit_code[0] is not None else 0)
+    sys.exit(code)
 
 
 if __name__ == "__main__":

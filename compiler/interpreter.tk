@@ -253,6 +253,8 @@ fn e_call(var e:Eval,name:str)->Res {
     ret Res{e:e, v:len(measured), s:"", a_off:0-1, a_len:0, f:0}
   }
   if name=="arena_reset" { ret Res{e:e, v:1, s:"", a_off:0-1, a_len:0, f:0} }
+  if name=="sys_host" { ret Res{e:e, v:sys_host(), s:"", a_off:0-1, a_len:0, f:0} }
+  if name=="sys_run" || name=="exec_from" { ret Res{e:e, v:127, s:"", a_off:0-1, a_len:0, f:0} }
   if name=="push" {
     // Fast path: appending to the array that ends at the top of
     // arr_data extends it in place instead of copying every

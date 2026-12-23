@@ -69,7 +69,7 @@ fn tc_ancestor_node(var p:Parser,node:i32,kind:i32)->i32 {
 }
 
 fn tc_is_builtin(name:str)->bol {
-  ret name=="out" || name=="print" || name=="len" || name=="push" || name=="fs" || name=="str" || name=="net" || name=="argc" || name=="argv" || name=="env" || name=="input" || name=="exec_from" || name=="sys_run" || name=="some" || name=="ok" || name=="err" || name=="is_some" || name=="is_none" || name=="is_ok" || name=="is_err" || name=="unwrap" || name=="unwrap_err" || name=="arena_reset"
+  ret name=="out" || name=="print" || name=="len" || name=="push" || name=="fs" || name=="str" || name=="net" || name=="argc" || name=="argv" || name=="env" || name=="input" || name=="exec_from" || name=="sys_run" || name=="some" || name=="ok" || name=="err" || name=="is_some" || name=="is_none" || name=="is_ok" || name=="is_err" || name=="unwrap" || name=="unwrap_err" || name=="arena_reset" || name=="sys_host"
 }
 
 fn tc_family(type_name:str)->str {
@@ -896,7 +896,7 @@ fn tc_extra_checks(var p:Parser,imported:str)->i32 {
       if w=="len" || w=="argv" { bwants="any" }
       if w=="argv" { bwants="int" }
       if w=="env" { bwants="str" }
-      if w=="argc" || w=="input" || w=="arena_reset" { bwants="" }
+      if w=="argc" || w=="input" || w=="arena_reset" || w=="sys_host" { bwants="" }
       if w=="push" { bwants="any,any" }
       if w=="some" || w=="ok" || w=="err" || w=="is_some" || w=="is_none" || w=="is_ok" || w=="is_err" || w=="unwrap" || w=="unwrap_err" { bwants="any" }
       if w=="sys_run" { bwants="str,str,str" }

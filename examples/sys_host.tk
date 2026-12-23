@@ -1,0 +1,9 @@
+// sys_host(): 0 Linux, 1 Windows, 2 macOS, decided at compile
+// time from the build target. The driver uses it so tk run/test
+// build a PE temp .exe on Windows and an ELF temp on Linux.
+fn main()->i32 {
+  if sys_host()==1 { out("windows") }
+  els if sys_host()==2 { out("macos") }
+  els { out("linux") }
+  ret 0
+}

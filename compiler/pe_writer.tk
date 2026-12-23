@@ -3,8 +3,8 @@
 
 // Tk-written Windows PE32+ x64 writer. No assembler, no linker, no C.
 // One .text section (R+W+X), console subsystem. Imports:
-// kernel32.dll (10 functions, IAT at code_len+128) and ws2_32.dll
-// Winsock stage 1 (8 functions, IAT at code_len+216). Code bytes
+// kernel32.dll (13 functions, IAT at code_len+128) and ws2_32.dll
+// Winsock stage 1 (8 functions, IAT at code_len+240). Code bytes
 // are supplied by the caller; pe_hello_code() is a proof using IAT.
 
 use "byte_writer.tk"
@@ -16,13 +16,15 @@ fn pe_executable(code:array)->array {
   let imp_off:i64=len(code)
   // Layout after code: 3 import descriptors (60), padding to the
   // kernel32 IAT at +128 (fixed offset code fixups rely on), then
-  // ws2_32 IAT at +216, both ILTs, DLL names, hint/name entries.
+  // ws2_32 IAT at +240, both ILTs, DLL names, hint/name entries.
+  // Kernel slots 10..12 (CreateProcessA, WaitForSingleObject,
+  // GetExitCodeProcess) power sys_run/exec_from on Windows.
   let iat_off:i64=imp_off+128
-  let iat_ws_off:i64=iat_off+88
+  let iat_ws_off:i64=iat_off+112
   let ilt_off:i64=iat_ws_off+72
-  let ilt_ws_off:i64=ilt_off+88
+  let ilt_ws_off:i64=ilt_off+112
   let dll_off:i64=ilt_ws_off+72
-  let names:str="GetStdHandle|WriteFile|ExitProcess|VirtualAlloc|GetCommandLineA|GetEnvironmentVariableA|CreateFileA|ReadFile|CloseHandle|GetFileSize|"
+  let names:str="GetStdHandle|WriteFile|ExitProcess|VirtualAlloc|GetCommandLineA|GetEnvironmentVariableA|CreateFileA|ReadFile|CloseHandle|GetFileSize|CreateProcessA|WaitForSingleObject|GetExitCodeProcess|"
   let ws_names:str="WSAStartup|socket|bind|listen|accept|recv|send|closesocket|"
   // hint/name entries after "kernel32.dll\0" (13 bytes), even-aligned
   var entry_off:array=[]

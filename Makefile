@@ -170,6 +170,8 @@ test: $(TK)
 	./$(TK) run tests/narrow_ints.tk
 	./$(TK) run tests/break_fix2_regressions.tk
 	./$(TK) run tests/break_fix3_regressions.tk
+	./$(TK) run tests/host.tk
+	./$(TK) run examples/sys_host.tk
 	! ./$(TK) check tests/invalid_void_return_value.tk
 	! ./$(TK) check tests/invalid_enum_literal_equality.tk
 	! ./$(TK) check tests/invalid_field_string_index_assign.tk
@@ -493,6 +495,9 @@ boot-test:
 # tk.exe, runs `tk.exe build hello.tk hello.exe` in the emulator,
 # then runs the produced hello.exe. Regression test for the
 # clean-build crash (ReadFile DWORD byte count loaded as qword).
+# Also covers `tk.exe run`/`tk.exe test` (PE temp + CreateProcess
+# spawn; the Linux exec routine used to crash run on Windows),
+# argument passing, sys_host()==1 and sys_run() on Windows.
 win-test:
 	@test -x build/tk_stage1 || sh tools/bootstrap.sh
 	./build/tk_stage1 build compiler/driver.tk build/tk_win_test.exe
@@ -500,5 +505,13 @@ win-test:
 	printf 'out("Hello, Tk!")\n' > build/win_test/hello.tk
 	cd build/win_test && python3 ../../tools/win_emulate.py ../tk_win_test.exe "tk.exe build hello.tk hello.exe" hello.tk
 	cd build/win_test && python3 ../../tools/win_emulate.py winemu-out/hello.exe "hello.exe"
+	cd build/win_test && out=$$(python3 ../../tools/win_emulate.py ../tk_win_test.exe "tk.exe run hello.tk" hello.tk) && echo "$$out" && echo "$$out" | grep -q "Hello, Tk!"
+	printf 'out(argv(1))\nout(argv(2))\nout(sys_host())\n' > build/win_test/args.tk
+	cd build/win_test && out=$$(python3 ../../tools/win_emulate.py ../tk_win_test.exe "tk.exe run args.tk one two" args.tk) && echo "$$out" && echo "$$out" | grep -qx "one" && echo "$$out" | grep -qx "two" && echo "$$out" | grep -qx "1"
+	cd build/win_test && out=$$(python3 ../../tools/win_emulate.py ../tk_win_test.exe "tk.exe test hello.tk" hello.tk) && echo "$$out" && echo "$$out" | grep -q "Hello, Tk!"
+	./build/tk_stage1 build examples/hello.tk build/win_test/hello.exe
+	printf 'out(sys_run("hello.exe","",""))\n' > build/win_test/spawn.tk
+	cd build/win_test && out=$$(python3 ../../tools/win_emulate.py ../tk_win_test.exe "tk.exe run spawn.tk" spawn.tk hello.exe) && echo "$$out" && echo "$$out" | grep -q "Hello, Tk!" && echo "$$out" | grep -qx "0"
+	@echo "win-test PASS"
 
 .PHONY: win-test
