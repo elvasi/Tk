@@ -100,11 +100,14 @@ Tutorials: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) · [docs/SCRIPTING
 
 - Windows Winsock stage 1: `net.*` compiles to PE with `ws2_32.dll` imports verified, but it has not been run on the Windows laptop yet. The Windows clean build and the `tk.exe run`/`tk.exe test` spawn fix (commit `f9cee14`) are laptop-verified (see Ready above); Winsock remains the unrun Windows piece
 
-🟠 Skeleton / 🟧 stage:
+🟠 Skeleton:
 
 - Type checker types literal/variable expressions; full inference still missing
-- Tk interpreter stage 3: structs, enums, match, modules, opt/res, generics, fs/str builtins; `tk interp file.tk`; float values, float arrays and map array-fields match native
 - Generics: type parameters erased, no generic structs
+
+🟧 Stage:
+
+- Tk interpreter stage 3: structs, enums, match, modules, opt/res, generics, fs/str builtins; `tk interp file.tk`; float values, float arrays and map array-fields match native
 - Packages: manifest validation, `pkg build`, local registry stage 1 (`pkg publish/list/search/install`, flat `tk-registry.txt`); no network registry or dependency resolution
 
 🟣 Blocked:
@@ -121,16 +124,46 @@ Tutorials: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) · [docs/SCRIPTING
 - Generated C does not support struct-element field assignment (`ps[0].y=9`, plain or compound) yet; the C reference interpreter, native and Tk interpreter do
 - ARM64 struct/enum variable names must be unique program-wide (lowering limit); shadowing a struct/enum variable with a plain variable of the same name is rejected on ARM64 instead of miscompiling
 
-🔴 Lots of work / ⬛ hardware unverified:
+🟥 Critical:
+
+- None known open at this checkpoint. The last critical bug, the Windows clean-build access violation, was root-caused and fixed (commit `7516010`) and the fix is laptop-verified; the Windows `run`/`test` spawn crash that followed was fixed in commit `f9cee14` and is also laptop-verified
+
+🟦 Info:
+
+- The numbers above are counted from this repository, not estimated: 20,158 Tk lines in 236 `.tk` files, compiler 12,704 lines in 30 files, C 839 lines, 96.0% of Tk+C lines, 106 test files (59 invalid), 53 examples, 19 stdlib modules
+- Token proof so far is nine small realistic programs (Tk 538 vs Python 654 tokens, tiktoken cl100k_base); larger programs and other tokenizers are still needed before a general claim
+
+⬛ Hardware unverified:
 
 - macOS Mach-O has never been run on a Mac
+- ARM64, Android and iOS/Mac ARM outputs are emulator/file-shape verified only; none has been run on real ARM, Android or Apple hardware yet
+
+🔴 Lots of work:
+
 - ARM64 stage 5: `tk build hello.tk hello.arm` writes an ARM64 ELF (integer functions with calls/recursion, variables/expressions, `if`/`els`, `whl`, `for` ranges and for-in, static integer arrays and known strings in main with bounds traps, integer structs and enums/match, `out` integer/string, return value; other constructs rejected); `hello.apie` writes a bionic-shaped position-independent ET_DYN variant for the Android route (PT_INTERP `/system/bin/linker64`, DT_NEEDED `libc.so`, still raw syscalls, no PLT/APK/device run); `hello.amach` writes an ARM64 Mach-O with dyld/libSystem load commands (unsigned, stage 2 shape). Consoles stage 2: `examples/console_game.tk` pad-bitmask + framebuffer game logic verified native/interpreter/generated-C identical, PC only, no console target. Verified by file type, disassembly and a small instruction emulator differential against native (`tools/arm64_tests.sh`, plus 60-program `tools/fuzz_differential.py`); not run on ARM or Apple hardware yet. Android route: [docs/ANDROID.md](docs/ANDROID.md); consoles: [docs/CONSOLES.md](docs/CONSOLES.md)
 - Token claim proven on 9 small programs (538 vs Python 654, Go 906, Rust 864, tiktoken cl100k); larger programs still needed
 - Own OS: boot stage 3 loader+keyboard-echo kernel written by Tk, executed in `tools/boot_emulate.py` (`make boot-test`, scripted keys) plus disassembly; not qemu/hardware booted, unnamed by elvasi's choice, last in the vision
 - Memory is not freed per object during a run; arena reset exists, scope-exit reclamation is future work
-- 🟤 Legacy/C: C bootstrap still used as reference interpreter/test runner; deleting it waits for published release binaries
-- ⚪ Not started: window GUI, TLS, GPU tensors
-- ⬜ Planned: consoles (Xbox/PlayStation/Nintendo, dev-kit gated), Android/iOS app packaging, own OS kernel last
+
+🟤 Legacy/C:
+
+- C bootstrap still used as reference interpreter/test runner; deleting it waits for published release binaries
+
+🟫 Cleanup:
+
+- Old design notes and the archived per-version records still need pruning (see [docs/INDEX.md](docs/INDEX.md)); stale descriptions are updated when a feature changes, and files are never touched only to refresh timestamps
+
+⚫ Unknown:
+
+- Real-world use is unproven: no outside users are confirmed yet, and behaviour on larger programs, other tokenizers and real Mac/ARM/Android hardware is unknown until it is run there
+
+⚪ Not started:
+
+- Window GUI, TLS, GPU tensors
+
+⬜ Planned:
+
+- Consoles (Xbox/PlayStation/Nintendo, dev-kit gated), Android/iOS app packaging, own OS kernel last
 
 Vision: run on iPhone, Android, Windows, Mac, Linux and the top 10 OSes; easy for AI to read, write, learn and understand; compact, efficient, low memory/power; final stage Tk runs its own OS. See [docs/VISION.md](docs/VISION.md).
 
@@ -192,7 +225,7 @@ tk pkg
 
 ## Examples
 
-48 examples in `examples/`, including script mode with library imports (`examples/script_import.tk`, `examples/text.tk`), native f64, JSON,
+53 examples in `examples/`, including script mode with library imports (`examples/script_import.tk`, `examples/text.tk`), native f64, JSON,
 collections, seeded random, time/date and math library examples, the
 ARM64 stage 5 subset (`examples/arm64.tk`, `examples/arm64_structs.tk`),
 terminal games (`examples/game_guess.tk`, `examples/canvas_game.tk`),
