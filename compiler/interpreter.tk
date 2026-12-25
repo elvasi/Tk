@@ -196,6 +196,97 @@ fn e_field_index(var e:Eval,type_name:str,field:str)->i32 {
   }
   ret 0-1
 }
+fn e_is_struct_type(var e:Eval,type_name:str)->bol {
+  var at:i32=0
+  whl at+1<len(e.tokens) {
+    if (e_token_at(e,at)=="stc" || e_token_at(e,at)=="struct") && e_token_at(e,at+1)==type_name { ret true }
+    at=at+1
+  }
+  ret false
+}
+fn e_struct_field_name(var e:Eval,type_name:str,want:i32)->str {
+  var at:i32=0
+  whl at+2<len(e.tokens) {
+    if (e_token_at(e,at)=="stc" || e_token_at(e,at)=="struct") && e_token_at(e,at+1)==type_name {
+      var idx:i32=0
+      var j:i32=at+3
+      whl j<len(e.tokens) && e_token_at(e,j)!="}" {
+        if e_token_at(e,j+1)==":" {
+          if idx==want { ret e_token_at(e,j) }
+          idx=idx+1
+        }
+        j=j+1
+      }
+      ret ""
+    }
+    at=at+1
+  }
+  ret ""
+}
+fn e_enum_has_payload(var e:Eval,type_name:str,variant:str)->bol {
+  var at:i32=0
+  whl at+2<len(e.tokens) {
+    if (e_token_at(e,at)=="enm" || e_token_at(e,at)=="enum") && e_token_at(e,at+1)==type_name {
+      var j:i32=at+2
+      var depth:i32=0
+      whl j<len(e.tokens) {
+        let w:str=e_token_at(e,j)
+        if w=="{" { depth=depth+1 }
+        if w=="}" { depth=depth-1; if depth==0 { ret false } }
+        if depth==1 && w==variant { ret e_token_at(e,j+1)=="(" }
+        j=j+1
+      }
+      ret false
+    }
+    at=at+1
+  }
+  ret false
+}
+// Format a value the way the C reference prints it: [1, 2],
+// P{x: 1}, Shape.Circle(5). out(array) used to print 0 and
+// out(struct) only the type name.
+fn e_format(var e:Eval,v:i64,s:str,off:i64,count:i64,f:i64)->str {
+  if f==2 { ret s }
+  if off>=0 {
+    var payload:i64=v
+    if count>=2 { payload=e.arr_data[off+1] }
+    if s=="some" || s=="ok" { ret s+"("+scan_num_text(payload)+")" }
+    if s=="none" { ret "none" }
+    if s=="err" { ret "err("+scan_num_text(payload)+")" }
+    if e_is_struct_type(e,s) {
+      var text:str=s+"{"
+      for i in 0..count {
+        if i>0 { text=text+", " }
+        text=text+e_struct_field_name(e,s,i)+": "+e_format(e,e.arr_data[off+i],e.arr_strs[off+i],e.fld_off[off+i],e.fld_len[off+i],e.arr_floats[off+i])
+      }
+      ret text+"}"
+    }
+    let dot:i32=str.find(s,".")
+    if dot>0 {
+      let type_name:str=str.slice(s,0,dot)
+      let variant:str=str.slice(s,dot+1,len(s))
+      if e_enum_has_payload(e,type_name,variant) { ret s+"("+scan_num_text(payload)+")" }
+      ret s
+    }
+    var text2:str="["
+    for i in 0..count {
+      if i>0 { text2=text2+", " }
+      text2=text2+e_format(e,e.arr_data[off+i],e.arr_strs[off+i],e.fld_off[off+i],e.fld_len[off+i],e.arr_floats[off+i])
+    }
+    ret text2+"]"
+  }
+  if f==1 {
+    var mv:i64=v
+    var sign:str=""
+    if mv<0 { sign="-"; mv=0-mv }
+    var frac:i64=mv%1000
+    var fs:str=""
+    if frac<10 { fs="00" } els if frac<100 { fs="0" }
+    ret sign+scan_num_text(mv/1000)+"."+fs+scan_num_text(frac)
+  }
+  if len(s)>0 { ret s }
+  ret scan_num_text(v)
+}
 fn e_parse_int(text:str)->i64 {
   ret scan_parse_int(text)
 }
@@ -287,16 +378,7 @@ fn e_call(var e:Eval,name:str)->Res {
   e=e_accept(e,")")
   if name=="out" || name=="print" {
     for i in 0..len(args) {
-      let shown:str=arg_strs[i]
-      if arg_floats[i]==2 || len(shown)>0 { out(shown) } els if arg_floats[i]==1 {
-        var mv:i64=args[i]
-        var sign:str=""
-        if mv<0 { sign="-"; mv=0-mv }
-        var frac:i64=mv%1000
-        var fs:str=""
-        if frac<10 { fs="00" } els if frac<100 { fs="0" }
-        out(sign+scan_num_text(mv/1000)+"."+fs+scan_num_text(frac))
-      } els { out(args[i]) }
+      out(e_format(e,args[i],arg_strs[i],arg_offs[i],arg_lens[i],arg_floats[i]))
     }
     ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0, f:0}
   }
@@ -633,7 +715,7 @@ fn e_primary_base(var e:Eval)->Res {
     }
     let off:i64=len(e.arr_data)
     e=e_alloc_arr(e,[0,payload])
-    ret Res{e:e, v:payload, s:variant, a_off:off, a_len:2, f:0}
+    ret Res{e:e, v:payload, s:text+"."+variant, a_off:off, a_len:2, f:0}
   }
   if e_is(e,".") {
     e=e_adv(e)
@@ -1069,6 +1151,8 @@ fn e_stmt(var e:Eval)->Eval {
     let scrut:Res=e_expr(e)
     e=scrut.e
     var variant:str=scrut.s
+    let vdot:i32=str.find(variant,".")
+    if vdot>0 { variant=str.slice(variant,vdot+1,len(variant)) }
     var payload:i64=scrut.v
     if scrut.a_off>=0 && scrut.a_len>=2 { payload=e.arr_data[scrut.a_off+1] }
     e=e_accept(e,"{")

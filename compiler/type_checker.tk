@@ -215,6 +215,32 @@ fn tc_segment_family(var p:Parser,start:i32,end:i32,decl_types:str,returns:str,f
   ret ""
 }
 
+
+// A top-level comparison or logical operator makes the whole
+// segment bol, whatever the operands are: 1<2, "a"=="b", x&&y.
+// Operators inside brackets belong to a sub-expression, so
+// f(1<2)+1 and a[1<2] are not bol segments. Without this a
+// comparison segment was unknown here and the first-literal
+// checks below judged 1<2 as int, rejecting var b:bol=1<2.
+fn tc_top_bol(var p:Parser,start:i32,end:i32)->bol {
+  var depth:i32=0
+  for t in start..end {
+    let w:str=tc_token_text(p,t)
+    if w=="(" || w=="[" || w=="{" { depth=depth+1 }
+    els if w==")" || w=="]" || w=="}" { depth=depth-1 }
+    els if depth==0 && (w=="==" || w=="!=" || w=="<" || w==">" || w=="<=" || w==">=" || w=="&&" || w=="||") { ret true }
+  }
+  ret false
+}
+
+// True when the token at at continues the expression before it,
+// so the token before at is not a whole expression on its own.
+fn tc_expr_continues(var p:Parser,at:i32)->bol {
+  if at<0 || at>=len(p.tokens) { ret false }
+  let w:str=tc_token_text(p,at)
+  ret w=="+" || w=="-" || w=="*" || w=="/" || w=="%" || w=="==" || w=="!=" || w=="<" || w==">" || w=="<=" || w==">=" || w=="&&" || w=="||" || w=="&" || w=="|" || w=="^" || w=="<<" || w==">>" || w=="." || w=="[" || w=="(" || w==".." || w=="..="
+}
+
 fn tc_matching(var p:Parser,at:i32,open_tok:str,close_tok:str)->i32 {
   var depth:i32=0
   for i in at..len(p.tokens) {
@@ -513,6 +539,7 @@ fn tc_segment_type(var p:Parser,start:i32,end:i32,decl_types:str,returns:str,fie
     if first_w=="net" && (method=="listen" || method=="accept" || method=="write" || method=="close") { ret "int" }
     ret ""
   }
+  if tc_top_bol(p,start,end) { ret "bol" }
   ret tc_segment_family(p,start,end,decl_types,returns,field_types)
 }
 
@@ -2142,9 +2169,11 @@ fn tc_check_mode(var p:Parser,imported:str,require_main:bol)->i32 {
       let fn_node:i32=tc_ancestor_node(p,i,1)
       if fn_node>=0 {
         let want:str=tc_fn_return_family(p,fn_node)
-        var got:str=tc_literal_family(p,p.ast[i]/32)
+        var got:str=""
+        let rat:i32=p.ast[i]/32
+        if tc_top_bol(p,rat,tc_rhs_end(p,rat,len(p.tokens))) { got="bol" }
+        els if !tc_expr_continues(p,rat+1) { got=tc_literal_family(p,rat) }
         if got=="" {
-          let rat:i32=p.ast[i]/32
           if tc_token_text(p,rat+1)==";" || tc_token_text(p,rat+1)=="}" { got=tc_expr_family(p,rat,var_types) }
         }
         if got!="" && want!="" && got!=want && !(want=="float" && got=="int") {
@@ -2163,7 +2192,8 @@ fn tc_check_mode(var p:Parser,imported:str,require_main:bol)->i32 {
         let var_want:str=tc_family(tc_token_text(p,at+2))
         var init:i32=at+3
         if tc_token_text(p,init)=="=" {
-          var var_got:str=tc_literal_family(p,init+1)
+          var var_got:str=""
+          if !tc_expr_continues(p,init+2) { var_got=tc_literal_family(p,init+1) }
           if var_got=="" && (tc_token_text(p,init+2)==";" || tc_token_text(p,init+2)=="}" || tc_token_text(p,init+2)==",") { var_got=tc_expr_family(p,init+1,var_types) }
           if var_got!="" && var_got!=var_want && !(var_want=="float" && var_got=="int") {
             out("TK type error: variable value is",var_got,"but declared",var_want)
@@ -2245,7 +2275,8 @@ fn tc_check_mode(var p:Parser,imported:str,require_main:bol)->i32 {
     }
     if op=="=" {
       let aname:str=tc_token_text(p,t-1)
-      var got:str=tc_literal_family(p,t+1)
+      var got:str=""
+      if !tc_expr_continues(p,t+2) { got=tc_literal_family(p,t+1) }
       if got=="" && (tc_token_text(p,t+2)==";" || tc_token_text(p,t+2)=="}") { got=tc_expr_family(p,t+1,var_types) }
       if got!="" && tc_token_text(p,t-2)!="." && str.contains(var_types,"|"+aname+":") {
         let want:str=tc_var_family(var_types,aname)

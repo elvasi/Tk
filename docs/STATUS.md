@@ -23,7 +23,10 @@ Current checkpoint: **v0.9.165**. Checkpoint history lives in
 - Typed functions, `let`/`var`, int/float/bool/str values, string
   concatenation and equality, overflow-trapping integer arithmetic.
 - Integer arrays: literals, indexing, `len`, printing, index assignment,
-  `push`, bounds checking.
+  `push`, bounds checking. `out(array/struct/enum)` prints the value
+  (`[1, 2]`, `Point{x: 1}`, `Shape.Circle(5)`) in native and the Tk
+  interpreter, matching the C reference; it used to print a raw
+  pointer natively and `0`/the type name in the interpreter.
 - Text file I/O: `fs.read`, `fs.write`, `fs.exists`, string byte
   length/indexing, UTF-8 validation on read.
 - Tk-written whole-file scanner (`compiler/file_scanner.tk`) that reads real
@@ -31,11 +34,11 @@ Current checkpoint: **v0.9.165**. Checkpoint history lives in
   identifiers/keywords/types, and scans its own source with zero error tokens.
 - Tk-generated compiler tables: compact aliases and the 100-keyword registry
   (`make gen`).
-- `make test` (82 PASS), `make test-native` (79 PASS), `tk suite`
-  (143 PASS), `make trap-test` (26 cases), ARM64 emulator tests
+- `make test` (84 PASS), `make test-native` (79 PASS), `tk suite`
+  (146 PASS), `make trap-test` (26 cases), ARM64 emulator tests
   (53 PASS), fuzz differential (60 programs) and Tk-interpreter
-  differential (52 match / 0 diff) pass. 20,241 Tk lines in 237
-  files, 96.0% of Tk+C; 19 stdlib modules including base64 and hex.
+  differential (52 match / 0 diff) pass. 20,645 Tk lines in 240
+  files, 96.1% of Tk+C; 19 stdlib modules including base64 and hex.
   Lexical block scope works in every backend; Windows clean
   build/run/test are laptop-verified (2026-12-24), Winsock stage 1
   is still unrun on Windows.

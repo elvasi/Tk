@@ -82,6 +82,9 @@ test: $(TK)
 	./$(TK) run tests/correctness_regressions.tk
 	./$(TK) run tests/literals.tk
 	./$(TK) run tests/logic_precedence.tk
+	./$(TK) run tests/bol_comparison.tk
+	./$(TK) run tests/out_values.tk
+	! ./$(TK) check tests/invalid_int_comparison.tk
 	! ./$(TK) check tests/invalid_chained_comparison.tk
 	! ./$(TK) check tests/invalid_int_literal.tk
 	! ./$(TK) check tests/invalid_escape.tk

@@ -1,0 +1,29 @@
+// A comparison or logical expression is bol, whatever its
+// operands are. The Tk checker used to judge only the first
+// literal token, so var b:bol=1<2 was rejected as int and
+// var b:bol="a"=="a" as str, while the C reference accepted
+// both. Declaration, assignment, return and inference agree now.
+fn is_big(n:i32)->bol {
+  ret n>10
+}
+fn same_word(a:str,b:str)->bol {
+  ret a==b
+}
+fn main()->i32 {
+  var b:bol=1<2
+  out(b)
+  var c:bol="a"=="a"
+  out(c)
+  var d:bol=false
+  d=2>1
+  out(d)
+  out(is_big(20))
+  out(is_big(3))
+  out(same_word("tk","tk"))
+  var inferred=3>=3
+  out(inferred)
+  var both:bol=1<2 && 3<4
+  out(both)
+  out("bol comparison PASS")
+  ret 0
+}

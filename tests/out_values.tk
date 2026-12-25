@@ -1,0 +1,26 @@
+// out(array/struct/enum/opt/res) prints the value, matching the
+// C reference. Native used to print the raw pointer as an
+// integer and the interpreter printed 0 / the type name only.
+stc Point { x:i32 y:i32 }
+stc Wrap { name:str items:array_str inner:Point }
+enm Shape { Circle(i64), Square }
+fn main()->i32 {
+  var xs=[1,2,3]
+  out(xs)
+  out([4,5])
+  out([])
+  out(["a","b"])
+  var p=Point{x:1,y:2}
+  out(p)
+  var w=Wrap{name:"hi",items:["x","y"],inner:Point{x:3,y:4}}
+  out(w)
+  var ps:array_Point=[Point{x:1,y:2},Point{x:3,y:4}]
+  out(ps)
+  out(Shape.Circle(5))
+  out(Shape.Square)
+  var s=Shape.Circle(7)
+  out(s)
+  mtc s { Circle(r) => { out(r) } Square => { out(0) } }
+  out("out values PASS")
+  ret 0
+}
