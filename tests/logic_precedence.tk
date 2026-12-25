@@ -1,0 +1,25 @@
+// && binds tighter than || in every backend (native, Tk
+// interpreter, C reference). The interpreter used to evaluate
+// both at one level left-to-right, so true||false&&false was 0
+// interpreted but 1 native.
+fn side(var calls:array,v:bol)->bol {
+  calls[0]=calls[0]+1
+  ret v
+}
+fn main()->i32 {
+  out(true||false&&false)
+  out(false&&true||true)
+  out(false||true&&false)
+  out(true&&false||true&&true)
+  out(1<2&&3<4||false)
+  // Short-circuit with precedence: skipped sides must not run.
+  var calls:array=[0]
+  out(side(calls,true)||side(calls,false)&&side(calls,false))
+  out(calls[0])
+  out(side(calls,false)&&side(calls,true)||side(calls,true))
+  out(calls[0])
+  out(side(calls,false)||side(calls,true)&&side(calls,true))
+  out(calls[0])
+  out("logic precedence PASS")
+  ret 0
+}

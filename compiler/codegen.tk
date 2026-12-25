@@ -195,17 +195,31 @@ fn cg_bitwise(var g:Gen)->Gen {
   }
   ret g
 }
-fn cg_expr(var g:Gen)->Gen {
+// && binds tighter than ||, matching native/interpreter/C.
+fn cg_and(var g:Gen)->Gen {
   g=cg_bitwise(g)
-  whl cg_is(g,"&&") || cg_is(g,"||") {
-    let op:str=cg_text(g)
+  whl cg_is(g,"&&") {
     g=cg_adv(g)
     g=cg_emit(g,"  push %rax")
     g=cg_bitwise(g)
     g=cg_emit(g,"  mov %rax, %rcx")
     g=cg_emit(g,"  pop %rax")
-    if op=="&&" { g=cg_emit(g,"  and %rcx, %rax") }
-    if op=="||" { g=cg_emit(g,"  or %rcx, %rax") }
+    g=cg_emit(g,"  and %rcx, %rax")
+    g=cg_emit(g,"  cmp $0, %rax")
+    g=cg_emit(g,"  setne %al")
+    g=cg_emit(g,"  movzbq %al, %rax")
+  }
+  ret g
+}
+fn cg_expr(var g:Gen)->Gen {
+  g=cg_and(g)
+  whl cg_is(g,"||") {
+    g=cg_adv(g)
+    g=cg_emit(g,"  push %rax")
+    g=cg_and(g)
+    g=cg_emit(g,"  mov %rax, %rcx")
+    g=cg_emit(g,"  pop %rax")
+    g=cg_emit(g,"  or %rcx, %rax")
     g=cg_emit(g,"  cmp $0, %rax")
     g=cg_emit(g,"  setne %al")
     g=cg_emit(g,"  movzbq %al, %rax")

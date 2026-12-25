@@ -999,18 +999,36 @@ fn ng_bitor(var g:NGen)->NGen {
   }
   ret g
 }
-fn ng_expr(var g:NGen)->NGen {
+// && binds tighter than ||, matching the interpreter, ARM64 and
+// the C reference. The old right-recursive ng_expr made
+// false&&true||true evaluate as false&&(true||true) = 0.
+fn ng_and(var g:NGen)->NGen {
   g=ng_bitor(g)
-  if ng_is(g,"&&") || ng_is(g,"||") {
-    let op:str=ng_text(g); g=ng_adv(g)
+  whl ng_is(g,"&&") {
+    g=ng_adv(g)
     g=ng_bytes(g,[72,131,248,0,15,149,192,72,15,182,192])
     g=ng_new_label(g); let sc_end:i32=g.label_id
-    if op=="&&" { g=ng_b4(g,72,131,248,0); g=ng_jump2(g,15,132,sc_end) }
-    if op=="||" { g=ng_b4(g,72,131,248,0); g=ng_jump2(g,15,133,sc_end) }
-    g=ng_expr(g)
+    g=ng_b4(g,72,131,248,0); g=ng_jump2(g,15,132,sc_end)
+    g=ng_bitor(g)
     g=ng_bytes(g,[72,131,248,0,15,149,192,72,15,182,192])
     g=ng_mark(g,sc_end)
     g.expr_str=false
+    g.expr_float=false
+  }
+  ret g
+}
+fn ng_expr(var g:NGen)->NGen {
+  g=ng_and(g)
+  whl ng_is(g,"||") {
+    g=ng_adv(g)
+    g=ng_bytes(g,[72,131,248,0,15,149,192,72,15,182,192])
+    g=ng_new_label(g); let sc_end:i32=g.label_id
+    g=ng_b4(g,72,131,248,0); g=ng_jump2(g,15,133,sc_end)
+    g=ng_and(g)
+    g=ng_bytes(g,[72,131,248,0,15,149,192,72,15,182,192])
+    g=ng_mark(g,sc_end)
+    g.expr_str=false
+    g.expr_float=false
   }
   ret g
 }

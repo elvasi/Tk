@@ -81,6 +81,7 @@ test: $(TK)
 	./$(TK) run tests/for_loops.tk
 	./$(TK) run tests/correctness_regressions.tk
 	./$(TK) run tests/literals.tk
+	./$(TK) run tests/logic_precedence.tk
 	! ./$(TK) check tests/invalid_chained_comparison.tk
 	! ./$(TK) check tests/invalid_int_literal.tk
 	! ./$(TK) check tests/invalid_escape.tk

@@ -421,8 +421,10 @@ fn e_call(var e:Eval,name:str)->Res {
     ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0, f:0}
   }
   // Interpreter recursion uses native stack per Tk call; without a
-  // guard depth ~200 segfaulted the driver instead of erroring.
-  if e.call_depth>=80 {
+  // guard depth ~76 segfaulted the driver instead of erroring
+  // (8 KiB native frames, ~13 per interpreted call). Limit 60
+  // keeps a safety margin for heavier expressions.
+  if e.call_depth>=60 {
     e=e_error(e,"call depth limit exceeded")
     ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0, f:0}
   }
@@ -913,19 +915,43 @@ fn e_bitor(var e:Eval)->Res {
   }
   ret r
 }
-fn e_expr(var e:Eval)->Res {
+// && binds tighter than ||, matching native codegen and the C
+// reference: true||false&&false is true, not (true||false)&&false.
+fn e_and(var e:Eval)->Res {
   var r:Res=e_bitor(e)
   e=r.e
-  whl e_is(e,"&&") || e_is(e,"||") {
-    let op:str=e_text(e)
+  whl e_is(e,"&&") {
     e=e_adv(e)
-    if (op=="&&" && r.v==0) || (op=="||" && r.v!=0) {
+    if r.v==0 {
+      // Short-circuit: skip only this operand; a following ||
+      // still gets evaluated by e_expr.
       e=e_skip_expr(e)
-      var v:i64=0
-      if op=="||" { v=1 }
-      r=Res{e:e, v:v, s:"", a_off:0-1, a_len:0, f:0}
+      r=Res{e:e, v:0, s:"", a_off:0-1, a_len:0, f:0}
     } els {
       let rhs:Res=e_bitor(e)
+      e=rhs.e
+      var v:i64=0
+      if rhs.v!=0 { v=1 }
+      r=Res{e:e, v:v, s:"", a_off:0-1, a_len:0, f:0}
+    }
+  }
+  ret r
+}
+fn e_expr(var e:Eval)->Res {
+  var r:Res=e_and(e)
+  e=r.e
+  whl e_is(e,"||") {
+    e=e_adv(e)
+    if r.v!=0 {
+      // Short-circuit: skip the whole && chain on the right.
+      e=e_skip_expr(e)
+      whl e_is(e,"&&") {
+        e=e_adv(e)
+        e=e_skip_expr(e)
+      }
+      r=Res{e:e, v:1, s:"", a_off:0-1, a_len:0, f:0}
+    } els {
+      let rhs:Res=e_and(e)
       e=rhs.e
       var v:i64=0
       if rhs.v!=0 { v=1 }
