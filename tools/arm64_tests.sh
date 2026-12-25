@@ -55,6 +55,10 @@ if x>5 && x<10
 els
  out(0)
 out(x==7, x!=7, !(x==7))'
+check bool_multi 'out(true,false,1<2,"x",42)
+b=2<1
+out(b,!(2<1))
+out()'
 check nested_brk_cnt 'total=0
 for i in 0..5
  for j in 0..5

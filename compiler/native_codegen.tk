@@ -380,6 +380,19 @@ fn ng_emit_print_opt(var g:NGen,vtype:str)->NGen {
   ret g
 }
 fn ng_emit_print_value(var g:NGen,vtype:str)->NGen {
+  if vtype=="bol" || vtype=="bool" {
+    // rax is 0/1; print true/false like the C reference,
+    // not 1/0. ng_print_cstr overwrites rax, test first.
+    g=ng_b4(g,72,131,248,0)
+    g=ng_new_label(g); let false_lab:i32=g.label_id
+    g=ng_new_label(g); let done_lab:i32=g.label_id
+    g=ng_jump2(g,15,132,false_lab)
+    g=ng_print_cstr(g,"true")
+    g=ng_jump1(g,233,done_lab)
+    g=ng_mark(g,false_lab)
+    g=ng_print_cstr(g,"false")
+    ret ng_mark(g,done_lab)
+  }
   if vtype=="str" { ret ng_jump1(g,232,0-68) }
   if vtype=="f64" || vtype=="f32" || vtype=="float" { ret ng_jump1(g,232,0-70) }
   if str.starts(vtype,"array") {
@@ -562,15 +575,17 @@ fn ng_primary(var g:NGen)->NGen {
     var nested_float_elem:bol=false
     var elem_str:bol=false
     var elem_float:bol=false
+    var elem_bol:bol=false
     if !ng_is(g,"]") {
       var more:bol=true
       whl more {
-        g=ng_expr(g); if g.expr_arr { nested_elem=true }; if g.expr_arr_str { nested_str_elem=true }; if g.expr_arr_float { nested_float_elem=true }; if g.expr_str { elem_str=true }; if g.expr_float { elem_float=true }; g=ng_byte(g,80); count=count+1
+        g=ng_expr(g); if g.expr_arr { nested_elem=true }; if g.expr_arr_str { nested_str_elem=true }; if g.expr_arr_float { nested_float_elem=true }; if g.expr_str { elem_str=true }; if g.expr_float { elem_float=true }; if g.expr_type=="bol" || g.expr_type=="bool" { elem_bol=true }; g=ng_byte(g,80); count=count+1
         if ng_is(g,",") { g=ng_adv(g) } els { more=false }
       }
     }
     g=ng_accept(g,"]")
     g.expr_arr=true
+    if elem_bol && !elem_str && !elem_float && !nested_elem { g.expr_type="array_bol" }
     g.expr_arr_arr=nested_elem
     g.expr_arr_str=nested_str_elem || elem_str
     g.expr_arr_float=nested_float_elem || elem_float
@@ -586,8 +601,8 @@ fn ng_primary(var g:NGen)->NGen {
     }
     ret g
   }
-  if text=="true" { g=ng_adv(g); ret ng_mov_imm(g,1) }
-  if text=="false" { g=ng_adv(g); ret ng_mov_imm(g,0) }
+  if text=="true" { g=ng_adv(g); g.expr_type="bol"; ret ng_mov_imm(g,1) }
+  if text=="false" { g=ng_adv(g); g.expr_type="bol"; ret ng_mov_imm(g,0) }
   let kind:i32=scan_kind(g.tokens[g.pos])
   g=ng_adv(g)
   if kind==5 {
@@ -630,22 +645,22 @@ fn ng_primary(var g:NGen)->NGen {
     if argc==2 { g=ng_byte(g,89) }
     g=ng_byte(g,88)
     g.expr_arr=false; g.expr_arr_float=false; g.expr_arr_str=false; g.expr_arr_arr=false; g.expr_type="i64"
-    if text=="fs" && member=="make_executable" { g.expr_str=false; ret ng_jump1(g,232,0-37) }
-    if text=="fs" && member=="write" { g.expr_str=false; ret ng_jump1(g,232,0-7) }
+    if text=="fs" && member=="make_executable" { g.expr_str=false; g.expr_type="bol"; ret ng_jump1(g,232,0-37) }
+    if text=="fs" && member=="write" { g.expr_str=false; g.expr_type="bol"; ret ng_jump1(g,232,0-7) }
     if text=="fs" && member=="read" { g.expr_str=true; g.expr_type="str"; ret ng_jump1(g,232,0-6) }
-    if text=="fs" && member=="exists" { g.expr_str=false; ret ng_jump1(g,232,0-8) }
-    if text=="fs" && member=="write_bytes" { g.expr_str=false; ret ng_jump1(g,232,0-9) }
+    if text=="fs" && member=="exists" { g.expr_str=false; g.expr_type="bol"; ret ng_jump1(g,232,0-8) }
+    if text=="fs" && member=="write_bytes" { g.expr_str=false; g.expr_type="bol"; ret ng_jump1(g,232,0-9) }
     if text=="fs" && member=="read_bytes" { g.expr_str=false; g.expr_arr=true; g.expr_type="array_i64"; ret ng_jump1(g,232,0-10) }
     if text=="str" && member=="slice" { g.expr_str=true; g.expr_type="str"; ret ng_jump1(g,232,0-12) }
     if text=="str" && member=="find" { g.expr_str=false; ret ng_jump1(g,232,0-11) }
-    if text=="str" && member=="contains" { g.expr_str=false; ret ng_jump1(g,232,0-13) }
+    if text=="str" && member=="contains" { g.expr_str=false; g.expr_type="bol"; ret ng_jump1(g,232,0-13) }
     if text=="net" && member=="listen" { g.expr_str=false; ret ng_jump1(g,232,0-44) }
     if text=="net" && member=="accept" { g.expr_str=false; ret ng_jump1(g,232,0-45) }
     if text=="net" && member=="read" { g.expr_str=true; g.expr_type="str"; ret ng_jump1(g,232,0-46) }
     if text=="net" && member=="write" { g.expr_str=false; ret ng_jump1(g,232,0-47) }
     if text=="net" && member=="close" { g.expr_str=false; ret ng_jump1(g,232,0-48) }
-    if text=="str" && member=="ends" { g.expr_str=false; ret ng_jump1(g,232,0-39) }
-    if text=="str" && member=="starts" { g.expr_str=false;
+    if text=="str" && member=="ends" { g.expr_str=false; g.expr_type="bol"; ret ng_jump1(g,232,0-39) }
+    if text=="str" && member=="starts" { g.expr_str=false; g.expr_type="bol";
       g=ng_jump1(g,232,0-11)
       ret ng_bytes(g,[72,131,248,0,15,148,192,72,15,182,192])
     }
@@ -774,10 +789,10 @@ fn ng_primary(var g:NGen)->NGen {
       g.expr_str=false; g.expr_arr=false; g.expr_type="res"; g=ng_mov_imm(g,16); g=ng_jump1(g,232,0-4)
       g=ng_bytes(g,[72,199,0,0,0,0,0,89,72,137,72,8]); ret g
     }
-    if text=="is_some" || text=="is_ok" { g.expr_str=false; g.expr_arr=false; g=ng_byte(g,88); ret ng_b3(g,72,139,0) }
-    if text=="is_none" || text=="is_err" { g.expr_str=false; g.expr_arr=false; g=ng_byte(g,88); ret ng_b7(g,72,139,0,72,131,240,1) }
-    if text=="unwrap" { g.expr_str=false; g.expr_arr=false; g=ng_byte(g,88); g=ng_b4(g,72,131,56,1); g=ng_jump2(g,15,133,0-38); ret ng_b4(g,72,139,64,8) }
-    if text=="unwrap_err" { g.expr_str=false; g.expr_arr=false; g=ng_byte(g,88); g=ng_b4(g,72,131,56,0); g=ng_jump2(g,15,133,0-38); ret ng_b4(g,72,139,64,8) }
+    if text=="is_some" || text=="is_ok" { g.expr_str=false; g.expr_arr=false; g.expr_type="bol"; g=ng_byte(g,88); ret ng_b3(g,72,139,0) }
+    if text=="is_none" || text=="is_err" { g.expr_str=false; g.expr_arr=false; g.expr_type="bol"; g=ng_byte(g,88); ret ng_b7(g,72,139,0,72,131,240,1) }
+    if text=="unwrap" { g.expr_str=false; g.expr_arr=false; g.expr_type="i64"; g=ng_byte(g,88); g=ng_b4(g,72,131,56,1); g=ng_jump2(g,15,133,0-38); ret ng_b4(g,72,139,64,8) }
+    if text=="unwrap_err" { g.expr_str=false; g.expr_arr=false; g.expr_type="i64"; g=ng_byte(g,88); g=ng_b4(g,72,131,56,0); g=ng_jump2(g,15,133,0-38); ret ng_b4(g,72,139,64,8) }
     if text=="exec_from" { g.expr_str=false; g.expr_arr=false; g=ng_b2(g,89,88); ret ng_jump1(g,232,0-36) }
     if text=="sys_run" { g.expr_str=false; g.expr_arr=false; g=ng_b3(g,90,94,95); ret ng_jump1(g,232,0-43) }
     if text=="argc" {
@@ -1326,7 +1341,7 @@ fn ng_stmt(var g:NGen)->NGen {
     g=ng_declare(g,name)
     if typed {
       if declared=="str" { g.str_names=g.str_names+name+"|" }
-      if str.starts(declared,"array") { g.arr_names=g.arr_names+name+"|"; if declared=="array" && rhs_str_elem { declared="array_str" } if declared=="array" && rhs_float_elem { declared="array_f64" } if declared=="array" && len(rhs_elem_type)>0 { declared="array_"+rhs_elem_type } }
+      if str.starts(declared,"array") { g.arr_names=g.arr_names+name+"|"; if declared=="array" && rhs_str_elem { declared="array_str" } if declared=="array" && rhs_float_elem { declared="array_f64" } if declared=="array" && g.expr_type=="array_bol" { declared="array_bol" } if declared=="array" && len(rhs_elem_type)>0 { declared="array_"+rhs_elem_type } }
       g.var_types=g.var_types+name+":"+declared+"|"
     }
     if typed && declared=="array" && g.expr_arr_str { g.var_types=g.var_types+name+":array_str|" }
@@ -1337,7 +1352,7 @@ fn ng_stmt(var g:NGen)->NGen {
       // inferred local type from the initialiser where safe
       if rhs=="[" {
         g.arr_names=g.arr_names+name+"|"
-        if len(rhs_elem_type)>0 { g.var_types=g.var_types+name+":array_"+rhs_elem_type+"|" } els if g.expr_arr_arr && g.expr_arr_str { g.var_types=g.var_types+name+":array_array_str|" } els if g.expr_arr_arr { g.var_types=g.var_types+name+":array_array|" } els if rhs_str_elem { g.var_types=g.var_types+name+":array_str|" } els if rhs_float_elem { g.var_types=g.var_types+name+":array_f64|" } els { g.var_types=g.var_types+name+":array|" }
+        if len(rhs_elem_type)>0 { g.var_types=g.var_types+name+":array_"+rhs_elem_type+"|" } els if g.expr_arr_arr && g.expr_arr_str { g.var_types=g.var_types+name+":array_array_str|" } els if g.expr_arr_arr { g.var_types=g.var_types+name+":array_array|" } els if rhs_str_elem { g.var_types=g.var_types+name+":array_str|" } els if rhs_float_elem { g.var_types=g.var_types+name+":array_f64|" } els if g.expr_type=="array_bol" { g.var_types=g.var_types+name+":array_bol|" } els { g.var_types=g.var_types+name+":array|" }
       } els if g.expr_arr {
         g.arr_names=g.arr_names+name+"|"
         if g.expr_arr_arr && g.expr_arr_str { g.var_types=g.var_types+name+":array_array_str|" } els if g.expr_arr_arr { g.var_types=g.var_types+name+":array_array|" } els if g.expr_arr_float { g.var_types=g.var_types+name+":array_f64|" } els if g.expr_arr_str { g.var_types=g.var_types+name+":array_str|" } els { g.var_types=g.var_types+name+":array|" }
@@ -1354,7 +1369,7 @@ fn ng_stmt(var g:NGen)->NGen {
         g.var_types=g.var_types+name+":"+g.expr_type+"|"
       } els if g.expr_float {
         g.var_types=g.var_types+name+":f64|"
-      } els if rhs=="true" || rhs=="false" {
+      } els if rhs=="true" || rhs=="false" || g.expr_type=="bol" || g.expr_type=="bool" {
         g.var_types=g.var_types+name+":bol|"
       } els if simple_rhs && len(ng_var_type(g,rhs))>0 {
         g.var_types=g.var_types+name+":"+ng_var_type(g,rhs)+"|"
@@ -1437,8 +1452,19 @@ fn ng_stmt(var g:NGen)->NGen {
   }
   if text=="out" || text=="print" {
     g=ng_adv(g); g=ng_accept(g,"(")
+    // C reference: arguments space-separated on one line,
+    // out() prints a blank line, bol prints true/false.
+    // Every argument uses a raw (no-newline) print routine;
+    // one newline ends the call.
+    if ng_is(g,")") {
+      g=ng_adv(g)
+      ret ng_print_cstr(g,"\n")
+    }
     var more:bol=true
+    var first_arg:bol=true
     whl more {
+      if !first_arg { g=ng_print_cstr(g," ") }
+      first_arg=false
       var is_str:bol=false
       var after:str=""
       if g.pos+1<len(g.tokens) { let atok:i64=g.tokens[g.pos+1]; after=scan_token_text(g.src,atok) }
@@ -1460,14 +1486,13 @@ fn ng_stmt(var g:NGen)->NGen {
         els if g.expr_arr_float { vtype="array_f64" }
         els { vtype="array_i64" }
       }
-      if g.expr_arr || ng_group_index(g.struct_names,vtype)>=0 || ng_group_index(g.enum_names,vtype)>=0 || vtype=="opt" || vtype=="res" {
+      if g.expr_arr || ng_group_index(g.struct_names,vtype)>=0 || ng_group_index(g.enum_names,vtype)>=0 || vtype=="opt" || vtype=="res" || vtype=="bol" || vtype=="bool" {
         g=ng_emit_print_value(g,vtype)
-        g=ng_print_cstr(g,"\n")
-      } els if is_str || g.expr_str { g=ng_jump1(g,232,0-2) } els if g.expr_float { g=ng_jump1(g,232,0-41) } els { g=ng_jump1(g,232,0) }
+      } els if is_str || g.expr_str { g=ng_jump1(g,232,0-68) } els if g.expr_float { g=ng_jump1(g,232,0-70) } els { g=ng_jump1(g,232,0-67) }
       if ng_is(g,",") { g=ng_adv(g) } els { more=false }
     }
     g=ng_accept(g,")")
-    ret g
+    ret ng_print_cstr(g,"\n")
   }
   if text=="if" {
     g=ng_adv(g); g=ng_expr(g)

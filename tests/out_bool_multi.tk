@@ -1,0 +1,29 @@
+// out() matches the C reference in every backend: bol prints
+// true/false (not 1/0), arguments are space-separated on one
+// line (not one newline each), and out() prints a blank line.
+// Native, interpreter and ARM64 used to print 1/0 per line.
+stc Flag { ok:bol n:i32 }
+fn yes()->bol { ret true }
+fn show(b:bol)->bol { ret b }
+fn main()->i32 {
+  out(true)
+  out(false)
+  var b:bol=1<2
+  out(b)
+  var inferred=2<1
+  out(inferred)
+  out(1<2,2<1,"x",42)
+  out(yes(),show(false),!true,true&&false,true||false)
+  out("a",1,true,"b")
+  out("",1)
+  out(1,"")
+  out()
+  var p=Flag{ok:true,n:2}
+  out(p)
+  out(p.ok)
+  out(fs.exists("Makefile"))
+  out(str.contains("tk","t"),str.starts("tk","x"))
+  print("print alias",true)
+  out("out bool multi PASS")
+  ret 0
+}

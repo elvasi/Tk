@@ -37,7 +37,7 @@
 
 use "script_mode.tk"
 
-stc AGen { src:str, tokens:array, pos:i32, code:array, names:str, str_names:str, str_labels:array, str_lens:array, blob:str, label_pos:array, fix_pos:array, fix_label:array, fix_kind:array, break_labels:array, cont_labels:array, break_sp:array, err_id:i32, print_label:i32, trap_label:i32, trap_str:i32, fn_names:str, fn_labels:array, fn_at:array, fn_params:array, in_fn:bol, local_names:str, arr_names:str, arr_lens:array, arr_labels:array, bounds_label:i32, bounds_str:i32, is_mac:bol, tmp_str:str, sbounds_label:i32, sbounds_str:i32, var_types:str, ovf_label:i32, ovf_str:i32, step_label:i32, step_str:i32, shift_label:i32, shift_str:i32, ret_type:str }
+stc AGen { src:str, tokens:array, pos:i32, code:array, names:str, str_names:str, str_labels:array, str_lens:array, blob:str, label_pos:array, fix_pos:array, fix_label:array, fix_kind:array, break_labels:array, cont_labels:array, break_sp:array, err_id:i32, print_label:i32, trap_label:i32, trap_str:i32, fn_names:str, fn_labels:array, fn_at:array, fn_params:array, in_fn:bol, local_names:str, arr_names:str, arr_lens:array, arr_labels:array, bounds_label:i32, bounds_str:i32, is_mac:bol, tmp_str:str, sbounds_label:i32, sbounds_str:i32, var_types:str, ovf_label:i32, ovf_str:i32, step_label:i32, step_str:i32, shift_label:i32, shift_str:i32, ret_type:str, print_raw_label:i32 }
 
 fn a64_word(var code:array,var w:i64)->array {
   for i in 0..4 { code=push(code,w%256); w=w/256 }
@@ -303,6 +303,65 @@ fn a64_write_string(var g:AGen,idx:i32)->AGen {
   g=a64_movz(g,2,g.str_lens[idx])
   g=a64_movz(g,0,1)
   ret a64_syscall(g,64,4)
+}
+// Raw string without the trailing newline a64_add_string adds:
+// out() arguments are space-separated on one line (C reference),
+// so each argument prints raw and one newline ends the call.
+fn a64_add_raw_string(var g:AGen,text:str)->AGen {
+  let lab:i32=len(g.label_pos)
+  g=a64_new_label(g)
+  g.blob=g.blob+text
+  g.str_lens=push(g.str_lens,len(text))
+  g.str_labels=push(g.str_labels,lab)
+  g.str_names=g.str_names+"|"
+  ret g
+}
+fn a64_write_raw(var g:AGen,text:str)->AGen {
+  g=a64_add_raw_string(g,text)
+  ret a64_write_string(g,len(g.str_labels)-1)
+}
+fn a64_fn_ret_type(var g:AGen,at:i32)->str;
+// Is the expression starting at g.pos bol? Literal, bol variable,
+// !x, a top-level comparison/logical operator, or a call to a
+// bol-returning fn. Scans only this expression: stops at a
+// top-level , ) } ; or at the next statement.
+fn a64_expr_is_bol(var g:AGen)->bol {
+  let save_pos:i32=g.pos
+  var result:bol=false
+  let first:str=a64_text(g)
+  if first=="true" || first=="false" || first=="!" { result=true }
+  let vtype:str=a64_var_type(g,first)
+  if (vtype=="bol" || vtype=="bool") && a64_peek(g,1)!="(" { result=true }
+  if a64_peek(g,1)=="(" {
+    let fidx:i32=scan_blob_last_index(g.fn_names,first)
+    if fidx>=0 && fidx<len(g.fn_at) {
+      let rtype:str=a64_fn_ret_type(g,g.fn_at[fidx])
+      if rtype=="bol" || rtype=="bool" { result=true }
+    }
+  }
+  if !result {
+    var depth:i32=0
+    var at:i32=save_pos
+    var prev:str=""
+    whl at<len(g.tokens) {
+      g.pos=at
+      let w:str=a64_text(g)
+      if w=="(" || w=="[" { depth=depth+1 }
+      if w==")" || w=="]" {
+        if depth==0 { brk }
+        depth=depth-1
+      }
+      if depth==0 {
+        if w=="," || w=="}" || w==";" { brk }
+        if w=="==" || w=="!=" || w=="<" || w==">" || w=="<=" || w==">=" || w=="&&" || w=="||" { result=true; brk }
+        if at>save_pos && prev!="+" && prev!="-" && prev!="*" && prev!="/" && prev!="%" && prev!="&" && prev!="|" && prev!="^" && prev!="<<" && prev!=">>" && prev!="." && prev!="(" && prev!="[" && prev!="!" && prev!="~" && w!="+" && w!="-" && w!="*" && w!="/" && w!="%" && w!="&" && w!="|" && w!="^" && w!="<<" && w!=">>" && w!="." && w!="(" && w!="[" { brk }
+      }
+      prev=w
+      at=at+1
+    }
+  }
+  g.pos=save_pos
+  ret result
 }
 
 fn a64_kind_at(var g:AGen,off:i32)->i32 {
@@ -622,9 +681,10 @@ fn a64_assign_rhs(var g:AGen,name:str,is_decl:bol,declared_type:str)->AGen {
     ret g
   }
   if is_decl {
+    let inferred_bol:bol=a64_expr_is_bol(g)
     g=a64_expr(g)
     g=a64_declare(g,name)
-    if len(declared_type)>0 { g.var_types=g.var_types+name+":"+declared_type+"|" } els { g.var_types=g.var_types+name+":i64|" }
+    if len(declared_type)>0 { g.var_types=g.var_types+name+":"+declared_type+"|" } els if inferred_bol { g.var_types=g.var_types+name+":bol|" } els { g.var_types=g.var_types+name+":i64|" }
     ret a64_store_var(g,name)
   }
   if g.in_fn {
@@ -637,22 +697,38 @@ fn a64_assign_rhs(var g:AGen,name:str,is_decl:bol,declared_type:str)->AGen {
   ret a64_store_var(g,name)
 }
 fn a64_out(var g:AGen)->AGen {
+  // C reference: arguments space-separated on one line, bol
+  // prints true/false, out() prints a blank line.
   g.pos=g.pos+1
   g=a64_expect(g,"(")
   var first:bol=true
   whl g.err_id==0 && a64_text(g)!=")" {
-    if !first { g=a64_expect(g,",") }
+    if !first { g=a64_expect(g,","); g=a64_write_raw(g," ") }
     first=false
     if a64_string_ahead(g,true) {
       g=a64_parse_known_string(g)
-      g=a64_add_string(g,"",g.tmp_str)
-      g=a64_write_string(g,len(g.str_labels)-1)
+      g=a64_write_raw(g,g.tmp_str)
     } els {
+      let is_bol:bol=a64_expr_is_bol(g)
       g=a64_expr(g)
-      g=a64_branch(g,2483027968,g.print_label,1)
+      if is_bol {
+        g=a64_cmp_imm0(g,0)
+        let false_lab:i32=len(g.label_pos)
+        g=a64_new_label(g)
+        let done_lab:i32=len(g.label_pos)
+        g=a64_new_label(g)
+        g=a64_branch(g,1409286144+0,false_lab,2)
+        g=a64_write_raw(g,"true")
+        g=a64_branch(g,335544320,done_lab,1)
+        g=a64_set_label(g,false_lab)
+        g=a64_write_raw(g,"false")
+        g=a64_set_label(g,done_lab)
+      } els {
+        g=a64_branch(g,2483027968,g.print_raw_label,1)
+      }
     }
   }
-  if first { g.err_id=1 }
+  g=a64_write_raw(g,"\n")
   ret a64_expect(g,")")
 }
 fn a64_stmt(var g:AGen)->AGen {
@@ -946,12 +1022,14 @@ fn a64_drop_last(items:array)->array {
 
 // Print signed x0 as decimal + newline. Uses x9-x14 and 48 stack
 // bytes; variable registers x19-x28 are preserved.
-fn a64_print_routine(var g:AGen)->AGen {
-  g=a64_set_label(g,g.print_label)
+fn a64_print_routine(var g:AGen,raw:bol)->AGen {
+  if raw { g=a64_set_label(g,g.print_raw_label) } els { g=a64_set_label(g,g.print_label) }
   g=a64_sub_imm(g,31,31,48)
   g=a64_add_imm(g,9,31,47)
-  g=a64_movz(g,10,10)
-  g=a64_emit(g,956301312+9*32+10)
+  if !raw {
+    g=a64_movz(g,10,10)
+    g=a64_emit(g,956301312+9*32+10)
+  }
   g=a64_sub_imm(g,9,9,1)
   g=a64_movz(g,11,0)
   g=a64_cmp_imm0(g,0)
@@ -994,7 +1072,7 @@ fn a64_print_routine(var g:AGen)->AGen {
   g=a64_set_label(g,write_lab)
   g=a64_add_imm(g,9,9,1)
   g=a64_mov_reg(g,1,9)
-  g=a64_add_imm(g,2,31,48)
+  if raw { g=a64_add_imm(g,2,31,47) } els { g=a64_add_imm(g,2,31,48) }
   g=a64_emit(g,3405774848+9*65536+2*32+2)
   g=a64_movz(g,0,1)
   g=a64_syscall(g,64,4)
@@ -1654,7 +1732,7 @@ fn arm64_codegen_mode(src_in:str,is_mac:bol)->array {
   let expanded:str=script_expand(src_in)
   let src:str=a64_se_expand(expanded)
   if len(src)==0 { ret [] }
-  var g:AGen=AGen{src:src, tokens:scan_text(src), pos:0, code:[], names:"|", str_names:"|", str_labels:[], str_lens:[], blob:"", label_pos:[0-1,0-1,0-1,0-1,0-1,0-1,0-1], fix_pos:[], fix_label:[], fix_kind:[], break_labels:[], cont_labels:[], break_sp:[], err_id:0, print_label:0, trap_label:1, trap_str:0, fn_names:"|", fn_labels:[], fn_at:[], fn_params:[], in_fn:false, local_names:"|", arr_names:"|", arr_lens:[], arr_labels:[], bounds_label:2, bounds_str:1, is_mac:is_mac, tmp_str:"", sbounds_label:3, sbounds_str:2, var_types:"|", ovf_label:4, ovf_str:3, step_label:5, step_str:4, shift_label:6, shift_str:5, ret_type:""}
+  var g:AGen=AGen{src:src, tokens:scan_text(src), pos:0, code:[], names:"|", str_names:"|", str_labels:[], str_lens:[], blob:"", label_pos:[0-1,0-1,0-1,0-1,0-1,0-1,0-1,0-1], fix_pos:[], fix_label:[], fix_kind:[], break_labels:[], cont_labels:[], break_sp:[], err_id:0, print_label:0, trap_label:1, trap_str:0, fn_names:"|", fn_labels:[], fn_at:[], fn_params:[], in_fn:false, local_names:"|", arr_names:"|", arr_lens:[], arr_labels:[], bounds_label:2, bounds_str:1, is_mac:is_mac, tmp_str:"", sbounds_label:3, sbounds_str:2, var_types:"|", ovf_label:4, ovf_str:3, step_label:5, step_str:4, shift_label:6, shift_str:5, ret_type:"", print_raw_label:7}
   g=a64_add_string(g,"","Tk runtime error: division by zero")
   g=a64_add_string(g,"","Tk runtime error: array index out of bounds")
   g=a64_add_string(g,"","Tk runtime error: string index out of bounds")
@@ -1730,7 +1808,8 @@ fn arm64_codegen_mode(src_in:str,is_mac:bol)->array {
   // Fallthrough exit, print routine, div-by-zero trap, strings.
   g=a64_mov_imm(g,0,0)
   g=a64_exit_x0(g)
-  g=a64_print_routine(g)
+  g=a64_print_routine(g,false)
+  g=a64_print_routine(g,true)
   g=a64_set_label(g,g.trap_label)
   g=a64_write_string(g,g.trap_str)
   g=a64_mov_imm(g,0,1)

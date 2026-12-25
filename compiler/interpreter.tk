@@ -13,8 +13,8 @@
 use "file_scanner.tk"
 use "script_mode.tk"
 
-// Res.f is the value kind: 0 integer/bool, 1 float (milliunits),
-// 2 string. The kind matters for empty strings: "" is a real
+// Res.f is the value kind: 0 integer, 1 float (milliunits),
+// 2 string, 3 bol (prints true/false like the C reference). The kind matters for empty strings: "" is a real
 // string value and must print as a blank line, never as 0.
 stc Eval { src:str, tokens:array, pos:i32, names:str, vals:array, floats:array, strs:array, arr_data:array, arr_strs:array, arr_floats:array, fld_off:array, fld_len:array, arr_off:array, arr_len:array, done:i32, done_val:i64, done_f:i64, done_off:i64, done_len:i64, ret_str:str, err_count:i32, broke:i32, cont:i32, trace:i32, break_word:str, fn_names:str, fn_at:array, var_types:str, call_depth:i32, prog_args:array, const_names:str, const_vals:array, const_strs:array, const_kinds:array, const_offs:array, const_lens:array }
 stc Res { e:Eval, v:i64, s:str, a_off:i64, a_len:i64, f:i64 }
@@ -246,6 +246,7 @@ fn e_enum_has_payload(var e:Eval,type_name:str,variant:str)->bol {
 // P{x: 1}, Shape.Circle(5). out(array) used to print 0 and
 // out(struct) only the type name.
 fn e_format(var e:Eval,v:i64,s:str,off:i64,count:i64,f:i64)->str {
+  if f==3 { if v!=0 { ret "true" } ret "false" }
   if f==2 { ret s }
   if off>=0 {
     var payload:i64=v
@@ -377,9 +378,14 @@ fn e_call(var e:Eval,name:str)->Res {
   }
   e=e_accept(e,")")
   if name=="out" || name=="print" {
+    // C reference: arguments space-separated on one line,
+    // out() prints a blank line. Native/ARM match.
+    var line:str=""
     for i in 0..len(args) {
-      out(e_format(e,args[i],arg_strs[i],arg_offs[i],arg_lens[i],arg_floats[i]))
+      if i>0 { line=line+" " }
+      line=line+e_format(e,args[i],arg_strs[i],arg_offs[i],arg_lens[i],arg_floats[i])
     }
+    out(line)
     ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0, f:0}
   }
   if name=="len" {
@@ -447,12 +453,12 @@ fn e_call(var e:Eval,name:str)->Res {
   if name=="is_some" || name=="is_ok" {
     var yes:i64=0
     if len(arg_strs)>0 { let av:str=arg_strs[0]; if av=="some" || av=="ok" { yes=1 } }
-    ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:0}
+    ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:3}
   }
   if name=="is_none" || name=="is_err" {
     var yes:i64=0
     if len(arg_strs)>0 { let av:str=arg_strs[0]; if av=="none" || av=="err" { yes=1 } }
-    ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:0}
+    ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:3}
   }
   if name=="unwrap" || name=="unwrap_err" {
     var value:i64=0
@@ -461,9 +467,9 @@ fn e_call(var e:Eval,name:str)->Res {
   }
   if name=="net.listen" || name=="net.accept" || name=="net.write" || name=="net.close" { ret Res{e:e, v:0-1, s:"", a_off:0-1, a_len:0, f:0} }
   if name=="net.read" { ret Res{e:e, v:0, s:"", a_off:0-1, a_len:0, f:2} }
-  if name=="fs.exists" { let fp:str=arg_strs[0]; var yes:i64=0; if fs.exists(fp) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:0} }
+  if name=="fs.exists" { let fp:str=arg_strs[0]; var yes:i64=0; if fs.exists(fp) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:3} }
   if name=="fs.read" { let fp:str=arg_strs[0]; ret Res{e:e, v:0, s:fs.read(fp), a_off:0-1, a_len:0, f:2} }
-  if name=="fs.write" { let fp:str=arg_strs[0]; let fc:str=arg_strs[1]; var yes:i64=0; if fs.write(fp,fc) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:0} }
+  if name=="fs.write" { let fp:str=arg_strs[0]; let fc:str=arg_strs[1]; var yes:i64=0; if fs.write(fp,fc) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:3} }
   if name=="fs.write_bytes" {
     var bytes:array=[]
     if len(arg_offs)>1 && arg_offs[1]>=0 {
@@ -471,14 +477,14 @@ fn e_call(var e:Eval,name:str)->Res {
     }
     var yes:i64=0
     if fs.write_bytes(arg_strs[0],bytes) { yes=1 }
-    ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:0}
+    ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:3}
   }
   if name=="fs.read_bytes" {
     let raw:array=fs.read_bytes(arg_strs[0])
     var e2:Eval=e_alloc_arr(e,raw)
     ret Res{e:e2, v:0, s:"", a_off:len(e2.arr_data)-len(raw), a_len:len(raw), f:0}
   }
-  if name=="str.contains" { let a1:str=arg_strs[0]; let a2:str=arg_strs[1]; var yes:i64=0; if str.contains(a1,a2) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:0} }
+  if name=="str.contains" { let a1:str=arg_strs[0]; let a2:str=arg_strs[1]; var yes:i64=0; if str.contains(a1,a2) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:3} }
   if name=="str.find" { let a1:str=arg_strs[0]; let a2:str=arg_strs[1]; ret Res{e:e, v:str.find(a1,a2), s:"", a_off:0-1, a_len:0, f:0} }
   if name=="str.slice" {
     let a1:str=arg_strs[0]
@@ -488,8 +494,8 @@ fn e_call(var e:Eval,name:str)->Res {
     }
     ret Res{e:e, v:0, s:str.slice(a1,args[1],args[2]), a_off:0-1, a_len:0, f:2}
   }
-  if name=="str.starts" { let a1:str=arg_strs[0]; let a2:str=arg_strs[1]; var yes:i64=0; if str.starts(a1,a2) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:0} }
-  if name=="str.ends" { let a1:str=arg_strs[0]; let a2:str=arg_strs[1]; var yes:i64=0; if str.ends(a1,a2) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:0} }
+  if name=="str.starts" { let a1:str=arg_strs[0]; let a2:str=arg_strs[1]; var yes:i64=0; if str.starts(a1,a2) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:3} }
+  if name=="str.ends" { let a1:str=arg_strs[0]; let a2:str=arg_strs[1]; var yes:i64=0; if str.ends(a1,a2) { yes=1 } ret Res{e:e, v:yes, s:"", a_off:0-1, a_len:0, f:3} }
   // find fn definition in the cache built by interpret_mode
   var found:i32=0-1
   let fn_at_pos:i32=str.find(e.fn_names,"|"+name+"|")
@@ -543,6 +549,7 @@ fn e_call(var e:Eval,name:str)->Res {
     var pkind:i64=0
     if argi<len(arg_floats) { pkind=arg_floats[argi] }
     if (ptype=="f64" || ptype=="f32" || ptype=="float") && pkind==0 { value=value*1000; pkind=1 }
+    if (ptype=="bol" || ptype=="bool") && pkind==0 { pkind=3 }
     e=e_var_set(e,pname,value)
     let pfidx:i32=e_var_index(e,pname)
     if pfidx>=0 { e.floats[pfidx]=pkind }
@@ -562,6 +569,7 @@ fn e_call(var e:Eval,name:str)->Res {
   var result_f:i64=e.done_f
   if (ret_type=="f64" || ret_type=="f32" || ret_type=="float") && result_f==0 { result=result*1000; result_f=1 }
   if ret_type=="str" && result_f==0 { result_f=2 }
+  if (ret_type=="bol" || ret_type=="bool") && result_f==0 { result_f=3 }
   let result_off:i64=e.done_off
   let result_len:i64=e.done_len
   let result_str:str=e.ret_str
@@ -605,8 +613,8 @@ fn e_primary_base(var e:Eval)->Res {
   if text=="!" {
     e=e_adv(e)
     let r:Res=e_primary(e)
-    if r.v==0 { ret Res{e:r.e, v:1, s:"", a_off:0-1, a_len:0, f:0} }
-    ret Res{e:r.e, v:0, s:"", a_off:0-1, a_len:0, f:0}
+    if r.v==0 { ret Res{e:r.e, v:1, s:"", a_off:0-1, a_len:0, f:3} }
+    ret Res{e:r.e, v:0, s:"", a_off:0-1, a_len:0, f:3}
   }
   if text=="~" {
     e=e_adv(e)
@@ -636,8 +644,8 @@ fn e_primary_base(var e:Eval)->Res {
     for i in 0..len(item_strs) { e.arr_strs[off+i]=item_strs[i]; e.arr_floats[off+i]=item_floats[i]; e.fld_off[off+i]=item_offs[i]; e.fld_len[off+i]=item_lens[i] }
     ret Res{e:e, v:0, s:"", a_off:off, a_len:len(items), f:0}
   }
-  if text=="true" { ret Res{e:e_adv(e), v:1, s:"", a_off:0-1, a_len:0, f:0} }
-  if text=="false" { ret Res{e:e_adv(e), v:0, s:"", a_off:0-1, a_len:0, f:0} }
+  if text=="true" { ret Res{e:e_adv(e), v:1, s:"", a_off:0-1, a_len:0, f:3} }
+  if text=="false" { ret Res{e:e_adv(e), v:0, s:"", a_off:0-1, a_len:0, f:3} }
   if text=="none" {
     e=e_adv(e)
     let off:i64=len(e.arr_data)
@@ -941,15 +949,15 @@ fn e_cmp(var e:Eval)->Res {
     var v:i64=0
     var lv:i64=r.v
     var rv:i64=rhs.v
-    if r.f==1 && rhs.f==0 { rv=rv*1000 }
-    if r.f==0 && rhs.f==1 { lv=lv*1000 }
+    if r.f==1 && rhs.f!=1 { rv=rv*1000 }
+    if r.f!=1 && rhs.f==1 { lv=lv*1000 }
     if op=="==" && (len(r.s)>0 || len(rhs.s)>0) { if r.s==rhs.s { v=1 } } els if op=="==" && lv==rv { v=1 }
     if op=="!=" && (len(r.s)>0 || len(rhs.s)>0) { if r.s!=rhs.s { v=1 } } els if op=="!=" && lv!=rv { v=1 }
     if op=="<" && lv<rv { v=1 }
     if op==">" && lv>rv { v=1 }
     if op=="<=" && lv<=rv { v=1 }
     if op==">=" && lv>=rv { v=1 }
-    r=Res{e:e, v:v, s:"", a_off:0-1, a_len:0, f:0}
+    r=Res{e:e, v:v, s:"", a_off:0-1, a_len:0, f:3}
   }
   ret r
 }
@@ -1008,13 +1016,13 @@ fn e_and(var e:Eval)->Res {
       // Short-circuit: skip only this operand; a following ||
       // still gets evaluated by e_expr.
       e=e_skip_expr(e)
-      r=Res{e:e, v:0, s:"", a_off:0-1, a_len:0, f:0}
+      r=Res{e:e, v:0, s:"", a_off:0-1, a_len:0, f:3}
     } els {
       let rhs:Res=e_bitor(e)
       e=rhs.e
       var v:i64=0
       if rhs.v!=0 { v=1 }
-      r=Res{e:e, v:v, s:"", a_off:0-1, a_len:0, f:0}
+      r=Res{e:e, v:v, s:"", a_off:0-1, a_len:0, f:3}
     }
   }
   ret r
@@ -1031,13 +1039,13 @@ fn e_expr(var e:Eval)->Res {
         e=e_adv(e)
         e=e_skip_expr(e)
       }
-      r=Res{e:e, v:1, s:"", a_off:0-1, a_len:0, f:0}
+      r=Res{e:e, v:1, s:"", a_off:0-1, a_len:0, f:3}
     } els {
       let rhs:Res=e_and(e)
       e=rhs.e
       var v:i64=0
       if rhs.v!=0 { v=1 }
-      r=Res{e:e, v:v, s:"", a_off:0-1, a_len:0, f:0}
+      r=Res{e:e, v:v, s:"", a_off:0-1, a_len:0, f:3}
     }
   }
   ret r
@@ -1107,6 +1115,7 @@ fn e_stmt(var e:Eval)->Eval {
       if r.a_off>=0 { inferred="array" }
       elif r.f==2 { inferred="str" }
       elif r.f==1 { inferred="f64" }
+      elif r.f==3 { inferred="bol" }
       els { inferred="i64" }
     }
     e.var_types=e.var_types+name+":"+inferred+"|"
@@ -1127,6 +1136,7 @@ fn e_stmt(var e:Eval)->Eval {
     var dval:i64=r.v
     var dkind:i64=r.f
     if (declared_type=="f64" || declared_type=="f32" || declared_type=="float") && r.f==0 { dval=r.v*1000; dkind=1 }
+    if (declared_type=="bol" || declared_type=="bool") && r.f==0 { dkind=3 }
     e.vals[vidx]=dval
     e.floats[vidx]=dkind
     ret e
@@ -1449,6 +1459,7 @@ fn e_stmt(var e:Eval)->Eval {
     var akind:i64=r.f
     let atype:str=e_var_type(e,name)
     if (atype=="f64" || atype=="f32" || atype=="float") && r.f==0 { aval=r.v*1000; akind=1 }
+    if (atype=="bol" || atype=="bool") && r.f==0 { akind=3 }
     var e3:Eval=e_var_set(e,name,aval)
     let fidx:i32=e_var_index(e3,name)
     if fidx>=0 { e3.floats[fidx]=akind }
@@ -1498,6 +1509,7 @@ fn interpret_mode_args(src_in:str,trace_mode:i32,break_word:str,prog_args:array)
         var ckind:i64=cr.f
         if (ctype=="f64" || ctype=="f32" || ctype=="float") && ckind==0 { cval=cval*1000; ckind=1 }
         if ctype=="str" && ckind==0 { ckind=2 }
+        if (ctype=="bol" || ctype=="bool") && ckind==0 { ckind=3 }
         e=e_range_check(e,ctype,cval)
         if scan_blob_index(e.const_names,cname)<0 {
           e.const_names=e.const_names+cname+"|"

@@ -22,6 +22,8 @@ fn main()->i32 {
 }
 ```
 
+- `out(a,b)` prints space-separated on one line; `bol` prints
+  `true`/`false`; `out()` prints a blank line.
 - Compact spellings: `els`, `whl`, `ret`, `brk`, `cnt`, `bol`, `v0d`
   (legacy `else`/`while`/`return`/`break`/`continue`/`bool`/`void` also work;
   write `ret`, not `return`, in new code).

@@ -6,13 +6,13 @@
 // link with as/ld for now; writing ELF bytes directly is a later stage,
 // as are user functions, strings, arrays and structs.
 // Subset: integer/boolean values, variables, assignment, if/els, whl,
-// for ranges, brk/cnt, ret, out(integer). Lexical block scope:
+// for ranges, brk/cnt, ret, out(int/bol, space-separated). Lexical block scope:
 // inner declarations shadow outer ones in distinct slots and the
 // outer binding returns at the closing brace.
 
 use "file_scanner.tk"
 
-stc Gen { src:str, tokens:array, pos:i32, names:str, code:str, label_id:i32, err_count:i32, break_labels:array, cont_labels:array }
+stc Gen { src:str, tokens:array, pos:i32, names:str, code:str, label_id:i32, err_count:i32, break_labels:array, cont_labels:array, var_types:str }
 
 fn cg_text(var g:Gen)->str {
   if g.pos>=len(g.tokens) { ret "" }
@@ -42,6 +42,42 @@ fn cg_declare(var g:Gen,name:str)->Gen {
   ret g
 }
 
+fn cg_var_type(var g:Gen,name:str)->str {
+  ret scan_blob_value(g.var_types,name)
+}
+// Is the expression at g.pos bol? Literal, bol variable, !x, or
+// a top-level comparison/logical operator. Restores g.pos.
+fn cg_expr_is_bol(var g:Gen)->bol {
+  let save_pos:i32=g.pos
+  var result:bol=false
+  let first:str=cg_text(g)
+  if first=="true" || first=="false" || first=="!" { result=true }
+  let vtype:str=cg_var_type(g,first)
+  if vtype=="bol" || vtype=="bool" { result=true }
+  if !result {
+    var depth:i32=0
+    var at:i32=save_pos
+    var prev:str=""
+    whl at<len(g.tokens) {
+      g.pos=at
+      let w:str=cg_text(g)
+      if w=="(" || w=="[" { depth=depth+1 }
+      if w==")" || w=="]" {
+        if depth==0 { brk }
+        depth=depth-1
+      }
+      if depth==0 {
+        if w=="," || w=="}" || w==";" { brk }
+        if w=="==" || w=="!=" || w=="<" || w==">" || w=="<=" || w==">=" || w=="&&" || w=="||" { result=true; brk }
+        if at>save_pos && prev!="+" && prev!="-" && prev!="*" && prev!="/" && prev!="%" && prev!="&" && prev!="|" && prev!="^" && prev!="<<" && prev!=">>" && prev!="." && prev!="(" && prev!="[" && prev!="!" && prev!="~" && w!="+" && w!="-" && w!="*" && w!="/" && w!="%" && w!="&" && w!="|" && w!="^" && w!="<<" && w!=">>" && w!="." && w!="(" && w!="[" { brk }
+      }
+      prev=w
+      at=at+1
+    }
+  }
+  g.pos=save_pos
+  ret result
+}
 fn cg_drop_last(values:array)->array {
   var out_arr:array=[]
   for i in 0..len(values)-1 { out_arr=push(out_arr,values[i]) }
@@ -229,6 +265,7 @@ fn cg_expr(var g:Gen)->Gen {
 
 fn cg_block(var g:Gen)->Gen {
   let saved_names:str=g.names
+  let saved_types:str=g.var_types
   g=cg_accept(g,"{")
   whl !cg_is(g,"}") && g.pos<len(g.tokens) && g.err_count==0 {
     g=cg_stmt(g)
@@ -236,6 +273,7 @@ fn cg_block(var g:Gen)->Gen {
   }
   g=cg_accept(g,"}")
   g.names=saved_names
+  g.var_types=saved_types
   ret g
 }
 
@@ -245,12 +283,15 @@ fn cg_stmt(var g:Gen)->Gen {
     g=cg_adv(g)
     let name:str=cg_text(g)
     g=cg_adv(g)
-    if cg_is(g,":") { g=cg_adv(g); g=cg_adv(g) }
+    var declared:str=""
+    if cg_is(g,":") { g=cg_adv(g); declared=cg_text(g); g=cg_adv(g) }
     g=cg_accept(g,"=")
+    let inferred_bol:bol=cg_expr_is_bol(g)
     // Initializer first: it reads an outer variable of the
     // same name before the shadow exists.
     g=cg_expr(g)
     g=cg_declare(g,name)
+    if len(declared)>0 { g.var_types=g.var_types+name+":"+declared+"|" } els if inferred_bol { g.var_types=g.var_types+name+":bol|" } els { g.var_types=g.var_types+name+":i64|" }
     let slot:i32=cg_slot(g,name)
     ret cg_emit(g,"  mov %rax, -"+scan_num_text((slot+1)*8)+"(%rbp)")
   }
@@ -272,11 +313,20 @@ fn cg_stmt(var g:Gen)->Gen {
     ret cg_emit(g,"  jmp .L"+scan_num_text(target_val))
   }
   if text=="out" || text=="print" {
+    // C reference: space-separated on one line, bol true/false,
+    // out() a blank line.
     g=cg_adv(g)
     g=cg_accept(g,"(")
-    g=cg_expr(g)
+    var first:bol=true
+    whl !cg_is(g,")") && g.pos<len(g.tokens) {
+      if !first { g=cg_accept(g,","); g=cg_emit(g,"  call tk_print_space") }
+      first=false
+      let is_bol:bol=cg_expr_is_bol(g)
+      g=cg_expr(g)
+      if is_bol { g=cg_emit(g,"  call tk_print_bool") } els { g=cg_emit(g,"  call tk_print_int_raw") }
+    }
     g=cg_accept(g,")")
-    ret cg_emit(g,"  call tk_print_int")
+    ret cg_emit(g,"  call tk_print_newline")
   }
   if text=="if" {
     g=cg_adv(g)
@@ -435,6 +485,28 @@ fn cg_print_routine()->str {
     + ".Lprint_write:\n  mov %r9, %rdx\n"
     + "  mov $1, %rax\n  mov $1, %rdi\n  syscall\n"
     + "  leave\n  ret\n"
+    + "tk_print_int_raw:\n"
+    + "  push %rbp\n  mov %rsp, %rbp\n  sub $64, %rsp\n"
+    + "  mov %rax, %rcx\n  lea -1(%rbp), %rsi\n  mov $0, %r9\n  mov $0, %r10\n"
+    + "  cmp $0, %rcx\n  jge .Lpraw_zero\n  mov $1, %r10\n  neg %rcx\n"
+    + ".Lpraw_zero:\n  cmp $0, %rcx\n  jne .Lpraw_loop\n"
+    + "  movb $48, (%rsi)\n  inc %r9\n  jmp .Lpraw_write\n"
+    + ".Lpraw_loop:\n  cmp $0, %rcx\n  je .Lpraw_sign\n"
+    + "  mov %rcx, %rax\n  cqo\n  mov $10, %r8\n  idiv %r8\n"
+    + "  mov %rax, %rcx\n  add $48, %rdx\n  movb %dl, (%rsi)\n  dec %rsi\n  inc %r9\n"
+    + "  jmp .Lpraw_loop\n"
+    + ".Lpraw_sign:\n  cmp $0, %r10\n  je .Lpraw_write\n"
+    + "  movb $45, (%rsi)\n  inc %r9\n"
+    + ".Lpraw_write:\n  lea -1(%rbp), %rsi\n  sub %r9, %rsi\n  inc %rsi\n  mov %r9, %rdx\n"
+    + "  mov $1, %rax\n  mov $1, %rdi\n  syscall\n"
+    + "  leave\n  ret\n"
+    + "tk_print_bool:\n"
+    + "  cmp $0, %rax\n  je .Lbool_false\n"
+    + "  lea tk_true_msg(%rip), %rsi\n  mov $4, %rdx\n  jmp .Lbool_write\n"
+    + ".Lbool_false:\n  lea tk_false_msg(%rip), %rsi\n  mov $5, %rdx\n"
+    + ".Lbool_write:\n  mov $1, %rax\n  mov $1, %rdi\n  syscall\n  ret\n"
+    + "tk_print_space:\n  lea tk_space_msg(%rip), %rsi\n  mov $1, %rdx\n  mov $1, %rax\n  mov $1, %rdi\n  syscall\n  ret\n"
+    + "tk_print_newline:\n  lea tk_newline_msg(%rip), %rsi\n  mov $1, %rdx\n  mov $1, %rax\n  mov $1, %rdi\n  syscall\n  ret\n"
     + "tk_ovf_trap:\n"
     + "  mov $1, %rax\n  mov $2, %rdi\n  lea tk_ovf_msg(%rip), %rsi\n  mov $35, %rdx\n  syscall\n"
     + "  mov $60, %rax\n  mov $1, %rdi\n  syscall\n"
@@ -448,11 +520,15 @@ fn cg_print_routine()->str {
     + "tk_step_msg: .ascii \"Tk runtime error: for loop step cannot be zero\\n\"\n"
     + "tk_ovf_msg: .ascii \"Tk runtime error: integer overflow\\n\"\n"
     + "tk_shift_msg: .ascii \"Tk runtime error: shift count out of range\\n\"\n"
+    + "tk_true_msg: .ascii \"true\"\n"
+    + "tk_false_msg: .ascii \"false\"\n"
+    + "tk_space_msg: .ascii \" \"\n"
+    + "tk_newline_msg: .ascii \"\\n\"\n"
     + "  .text\n"
 }
 
 fn codegen(src:str)->str {
-  var g:Gen=Gen{src:src, tokens:scan_text(src), pos:0, names:"|", code:"", label_id:1, err_count:0, break_labels:[], cont_labels:[]}
+  var g:Gen=Gen{src:src, tokens:scan_text(src), pos:0, names:"|", code:"", label_id:1, err_count:0, break_labels:[], cont_labels:[], var_types:"|"}
   var at:i32=0
   var found:i32=0-1
   whl at+1<len(g.tokens) && found<0 {
@@ -482,7 +558,7 @@ fn codegen(src:str)->str {
 }
 
 fn main()->i32 {
-  let sample:str="fn main()->i32 { var total:i64=0; for i in 0..10 { total=total+i } out(total); if total==45 { out(1) } els { out(0) } ret 0 }"
+  let sample:str="fn main()->i32 { var total:i64=0; for i in 0..10 { total=total+i } out(total,total==45,true); var ok=total>10; out(ok,false); out(); ret 0 }"
   let asm_text:str=codegen(sample)
   if len(asm_text)==0 { out("Tk-written codegen: FAIL"); ret 1 }
   if !fs.write("build/codegen_test.s",asm_text) { out("Tk-written codegen: FAIL write"); ret 1 }

@@ -84,6 +84,7 @@ test: $(TK)
 	./$(TK) run tests/logic_precedence.tk
 	./$(TK) run tests/bol_comparison.tk
 	./$(TK) run tests/out_values.tk
+	./$(TK) run tests/out_bool_multi.tk
 	! ./$(TK) check tests/invalid_int_comparison.tk
 	! ./$(TK) check tests/invalid_chained_comparison.tk
 	! ./$(TK) check tests/invalid_int_literal.tk
@@ -242,7 +243,7 @@ test-native: $(TK)
 	./$(TK) build compiler/native_codegen.tk -o build/native_codegen.tke
 	./build/native_codegen.tke
 	@chmod +x build/tk_native_test && ./build/tk_native_test > build/tk_native_out.txt && grep -qx 45 build/tk_native_out.txt && grep -qx 55 build/tk_native_out.txt && grep -qx 42 build/tk_native_out.txt && grep -qx "Tk strings work" build/tk_native_out.txt && grep -qx 15 build/tk_native_out.txt && grep -qx 84 build/tk_native_out.txt && grep -qx 4 build/tk_native_out.txt && grep -qx 99 build/tk_native_out.txt && grep -qx 40 build/tk_native_out.txt && grep -qx 179 build/tk_native_out.txt && grep -qx 5 build/tk_native_out.txt && grep -qx "hello fs" build/tk_native_out.txt && grep -qx 65 build/tk_native_out.txt && grep -qx 67 build/tk_native_out.txt && grep -qx "hello tk" build/tk_native_out.txt && grep -qx ell build/tk_native_out.txt && grep -qx 6 build/tk_native_out.txt && grep -qx 1 build/tk_native_out.txt && echo "Tk source-to-ELF executable: PASS"
-	@if command -v as >/dev/null && command -v ld >/dev/null; then as build/codegen_test.s -o build/codegen_test.o && ld build/codegen_test.o -o build/codegen_test && ./build/codegen_test | grep -qx 45 && echo "Tk codegen executable: PASS"; fi
+	@if command -v as >/dev/null && command -v ld >/dev/null; then as build/codegen_test.s -o build/codegen_test.o && ld build/codegen_test.o -o build/codegen_test && ./build/codegen_test > build/codegen_out.txt && grep -qx "45 true true" build/codegen_out.txt && grep -qx "true false" build/codegen_out.txt && echo "Tk codegen executable: PASS"; fi
 	./build/win64_codegen.tke
 	./$(TK) build tests/geom_stdlib.tk -o build/geom_stdlib.tke
 	./build/geom_stdlib.tke
